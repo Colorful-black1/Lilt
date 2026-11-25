@@ -53,6 +53,10 @@ import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
 import dev.lilt.player.playback.PlaybackService
+import dev.lilt.player.playback.playbackMode
+import dev.lilt.player.playback.repeatMode
+import dev.lilt.player.playback.repeatSetting
+import dev.lilt.player.playback.shuffleEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -634,27 +638,18 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         controller?.let(::publish)
     }
 
-    fun toggleShuffle() {
+    /**
+     * One transport button cycles in-order, repeat-all, repeat-one and
+     * shuffle. Shuffle and repeat are exclusive, which keeps the icon
+     * unambiguous; the choice is still persisted in the existing settings.
+     */
+    fun cyclePlaybackMode() {
         val player = controller ?: return
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
-        settings.setShuffle(player.shuffleModeEnabled)
-        publish(player)
-    }
-
-    fun cycleRepeat() {
-        val player = controller ?: return
-        player.repeatMode = when (player.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
-        settings.setRepeatMode(
-            when (player.repeatMode) {
-                Player.REPEAT_MODE_ALL -> "all"
-                Player.REPEAT_MODE_ONE -> "one"
-                else -> "off"
-            }
-        )
+        val next = playbackMode(player.shuffleModeEnabled, player.repeatMode).next()
+        player.shuffleModeEnabled = next.shuffleEnabled
+        player.repeatMode = next.repeatMode
+        settings.setShuffle(next.shuffleEnabled)
+        settings.setRepeatMode(next.repeatSetting)
         publish(player)
     }
 

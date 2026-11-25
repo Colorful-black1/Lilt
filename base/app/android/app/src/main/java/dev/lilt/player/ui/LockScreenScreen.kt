@@ -35,14 +35,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -77,7 +72,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
 import dev.lilt.player.LockScreenState
 import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.library.activeLrcLine
@@ -98,8 +92,7 @@ fun LockScreenScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    onCyclePlaybackMode: () -> Unit,
     onToggleFavorite: () -> Unit,
     onUnlock: () -> Unit,
 ) {
@@ -217,58 +210,31 @@ fun LockScreenScreen(
                 val subtitle = listOf(state.artist, state.album)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Balance the heart so the title block stays centred.
-                    Spacer(Modifier.size(40.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                    Text(
+                        state.title.ifBlank { t("Nothing playing", "暂无播放") },
+                        color = Color.White,
+                        style = if (compact) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (subtitle.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            state.title.ifBlank { t("Nothing playing", "暂无播放") },
-                            color = Color.White,
-                            style = if (compact) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
+                            subtitle,
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                        if (subtitle.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                subtitle,
-                                color = Color.White.copy(alpha = 0.72f),
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        enabled = state.hasTrack,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (isFavorite) {
-                                t("Remove favorite", "取消收藏")
-                            } else {
-                                t("Favorite", "收藏")
-                            },
-                            tint = if (isFavorite) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.White.copy(alpha = 0.82f)
-                            },
-                            modifier = Modifier.size(if (compact) 22.dp else 24.dp),
                         )
                     }
                 }
@@ -295,11 +261,12 @@ fun LockScreenScreen(
                     playSize = playSize,
                     sideSize = sideSize,
                     transportIcon = transportIcon,
+                    isFavorite = isFavorite,
                     onPlayPause = onPlayPause,
                     onPrevious = onPrevious,
                     onNext = onNext,
-                    onToggleShuffle = onToggleShuffle,
-                    onCycleRepeat = onCycleRepeat,
+                    onCyclePlaybackMode = onCyclePlaybackMode,
+                    onToggleFavorite = onToggleFavorite,
                 )
                 Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
                 UnlockHint(onUnlock = onUnlock)
@@ -517,11 +484,12 @@ private fun LockScreenTransport(
     playSize: Dp,
     sideSize: Dp,
     transportIcon: Dp,
+    isFavorite: Boolean,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    onCyclePlaybackMode: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
     val iconSize = if (compact) 26.dp else 28.dp
     Row(
@@ -529,18 +497,14 @@ private fun LockScreenTransport(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            IconButton(onClick = onToggleShuffle, enabled = state.hasTrack) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = t("Shuffle", "随机播放"),
-                    tint = if (state.shuffle) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White.copy(alpha = 0.82f)
-                    },
-                    modifier = Modifier.size(iconSize),
-                )
-            }
+            FavoriteButton(
+                favorite = isFavorite,
+                enabled = state.hasTrack,
+                onClick = onToggleFavorite,
+                activeTint = MaterialTheme.colorScheme.primary,
+                inactiveTint = Color.White.copy(alpha = 0.82f),
+                iconSize = if (compact) 24.dp else 26.dp,
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
@@ -584,22 +548,15 @@ private fun LockScreenTransport(
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            IconButton(onClick = onCycleRepeat, enabled = state.hasTrack) {
-                Icon(
-                    if (state.repeatMode == Player.REPEAT_MODE_ONE) {
-                        Icons.Rounded.RepeatOne
-                    } else {
-                        Icons.Rounded.Repeat
-                    },
-                    contentDescription = t("Repeat", "循环"),
-                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White.copy(alpha = 0.82f)
-                    },
-                    modifier = Modifier.size(iconSize),
-                )
-            }
+            PlaybackModeButton(
+                shuffle = state.shuffle,
+                repeatMode = state.repeatMode,
+                enabled = state.hasTrack,
+                onClick = onCyclePlaybackMode,
+                activeTint = MaterialTheme.colorScheme.primary,
+                inactiveTint = Color.White.copy(alpha = 0.82f),
+                iconSize = iconSize,
+            )
         }
     }
 }

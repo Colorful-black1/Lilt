@@ -16,6 +16,10 @@ import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.data.MusicRepository
 import dev.lilt.player.data.SettingsStore
 import dev.lilt.player.playback.PlaybackService
+import dev.lilt.player.playback.playbackMode
+import dev.lilt.player.playback.repeatMode
+import dev.lilt.player.playback.repeatSetting
+import dev.lilt.player.playback.shuffleEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,27 +166,13 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
         c.seekTo(positionMs.coerceAtLeast(0L))
     }
 
-    fun toggleShuffle() {
+    fun cyclePlaybackMode() {
         val c = controller ?: return
-        c.shuffleModeEnabled = !c.shuffleModeEnabled
-        settings.setShuffle(c.shuffleModeEnabled)
-        publish(c)
-    }
-
-    fun cycleRepeat() {
-        val c = controller ?: return
-        c.repeatMode = when (c.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
-        settings.setRepeatMode(
-            when (c.repeatMode) {
-                Player.REPEAT_MODE_ALL -> "all"
-                Player.REPEAT_MODE_ONE -> "one"
-                else -> "off"
-            }
-        )
+        val next = playbackMode(c.shuffleModeEnabled, c.repeatMode).next()
+        c.shuffleModeEnabled = next.shuffleEnabled
+        c.repeatMode = next.repeatMode
+        settings.setShuffle(next.shuffleEnabled)
+        settings.setRepeatMode(next.repeatSetting)
         publish(c)
     }
 

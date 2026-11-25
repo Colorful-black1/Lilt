@@ -86,6 +86,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   the middle, above the title, instead of a card at the bottom. Tapping the lyric block
   opens an immersive full-screen sheet with centred, auto-scrolling lines, tap-to-seek,
   source label, offset controls, seek bar and transport; the pencil opens the editor.
+  The now-playing and full-screen lyrics transports put the favourite heart on the left
+  and one playback-mode button on the right, so the heart is no longer in the top-right
+  app bar. The mode button cycles in-order, list loop, single loop and shuffle and shows
+  a short label under its icon.
 - **System-bar aware layout.** The home mini player and the player transport apply the
   platform `navigationBars` inset, so their buttons sit above both gesture navigation and
   the taller 3-button navigation bar. No fixed bar height is assumed.
@@ -96,8 +100,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   state as the library and the in-app player; the lyrics button toggles the floating lyric
   overlay and explains the overlay permission when it is missing.
 - **Lock-screen player.** With a track loaded, locking the phone shows a full-screen Lilt
-  player with the clock, album art, title, seek bar, shuffle on the left, repeat on the
-  right, the favourite heart beside the title, and a centred previous/play/next row.
+  player with the clock, album art, title, seek bar, the favourite heart on the left, one
+  playback-mode button on the right, and a centred previous/play/next row. The title is
+  centred without a top-right heart. The mode button cycles in-order, list loop, single
+  loop and shuffle; its icon and label show the current state, and the choice is shared
+  with the app and saved in settings.
   Saved LRC lyrics appear below the title in a five-line
   window that highlights the current line and slides as playback advances; the line wraps
   to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
@@ -105,8 +112,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   never bypasses the secure keyguard.
   The setting defaults on and can be turned off or previewed in **Settings → Lock screen**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
-- **Session restore and playback-mode memory.** Shuffle and repeat are saved in settings
-  and survive a restart. The playback service writes the last queue, song, index and
+- **Session restore and playback-mode memory.** The single playback-mode control writes
+  shuffle/repeat to settings and survives a restart. The playback service writes the last
+  queue, song, index and
   position to a local session file every five seconds and on pause, seek, task removal and
   destroy. A cold start loads it paused, shows the saved song in the mini player, and Play
   continues from the same position; it never autoplays. Missing files are skipped and tag
@@ -250,7 +258,7 @@ Android Keystore AES key and is excluded from backups. Media3 also declares
 ## Verification in this workspace
 
 - `./gradlew assembleDebug` passes and produces the APK above.
-- `./gradlew testDebugUnitTest` passes 65 unit tests for M3U round trips, path imports,
+- `./gradlew testDebugUnitTest` passes 68 unit tests for M3U round trips, path imports,
   include/exclude filtering, album/artist grouping, sorting, search grouping, the letter
   index, filename tag fallback and track-prefix handling, LRC parsing, lyric offsets,
   floating lyric line windows and font clamping, widget progress/time formatting, backup

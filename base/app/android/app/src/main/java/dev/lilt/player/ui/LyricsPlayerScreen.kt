@@ -30,9 +30,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -59,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.Player
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.library.activeLrcLine
@@ -79,6 +75,7 @@ fun LyricsPlayerScreen(
 ) {
     val player by vm.player.collectAsStateWithLifecycle()
     val songs by vm.allSongs.collectAsStateWithLifecycle()
+    val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val activeMediaId = if (player.mediaId > 0) player.mediaId else mediaId
     val stored by remember(activeMediaId) { vm.lyricsFor(activeMediaId) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -313,7 +310,12 @@ fun LyricsPlayerScreen(
             Spacer(Modifier.height(4.dp))
             SeekBar(state = player, onSeek = vm::seekTo)
             Spacer(Modifier.height(4.dp))
-            LyricsTransport(player = player, vm = vm)
+            LyricsTransport(
+                player = player,
+                isFavorite = song != null && song.mediaId in favoriteIds,
+                onToggleFavorite = { song?.let { vm.toggleFavorite(it.mediaId) } },
+                vm = vm,
+            )
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -336,7 +338,12 @@ fun LyricsPlayerScreen(
 }
 
 @Composable
-private fun LyricsTransport(player: PlayerUiState, vm: LiltViewModel) {
+private fun LyricsTransport(
+    player: PlayerUiState,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    vm: LiltViewModel,
+) {
     CenteredTransport(
         isPlaying = player.isPlaying,
         onPrevious = vm::previous,
@@ -346,26 +353,19 @@ private fun LyricsTransport(player: PlayerUiState, vm: LiltViewModel) {
         sideSize = 50.dp,
         iconSize = 34.dp,
         leading = {
-            IconButton(onClick = vm::toggleShuffle) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    t("Shuffle", "随机"),
-                    tint = if (player.shuffle) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            FavoriteButton(
+                favorite = isFavorite,
+                enabled = player.mediaId > 0L,
+                onClick = onToggleFavorite,
+            )
         },
         trailing = {
-            IconButton(onClick = vm::cycleRepeat) {
-                Icon(
-                    if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
-                    else Icons.Rounded.Repeat,
-                    t("Repeat", "循环"),
-                    tint = if (player.repeatMode != Player.REPEAT_MODE_OFF)
-                        MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PlaybackModeButton(
+                shuffle = player.shuffle,
+                repeatMode = player.repeatMode,
+                enabled = player.mediaId > 0L,
+                onClick = vm::cyclePlaybackMode,
+            )
         },
     )
 }

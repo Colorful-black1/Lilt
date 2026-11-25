@@ -41,6 +41,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
@@ -82,6 +85,8 @@ import dev.lilt.player.PlayerUiState
 import dev.lilt.player.data.PlaylistSummary
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.clampLyricsOffset
+import dev.lilt.player.playback.PlaybackMode
+import dev.lilt.player.playback.playbackMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
@@ -548,6 +553,96 @@ fun CenteredTransport(
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             trailing?.invoke()
         }
+    }
+}
+
+/**
+ * One transport button cycles in-order, repeat-all, repeat-one and shuffle.
+ * The icon and accent colour always describe the active mode.
+ */
+@Composable
+fun PlaybackModeButton(
+    shuffle: Boolean,
+    repeatMode: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeTint: Color = MaterialTheme.colorScheme.primary,
+    inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconSize: Dp = 24.dp,
+) {
+    val mode = playbackMode(shuffle, repeatMode)
+    val icon = when (mode) {
+        PlaybackMode.Sequential -> Icons.Rounded.PlaylistPlay
+        PlaybackMode.LoopAll -> Icons.Rounded.Repeat
+        PlaybackMode.RepeatOne -> Icons.Rounded.RepeatOne
+        PlaybackMode.Shuffle -> Icons.Rounded.Shuffle
+    }
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+        val tint = when {
+            !enabled -> inactiveTint.copy(alpha = 0.38f)
+            mode == PlaybackMode.Sequential -> inactiveTint
+            else -> activeTint
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                icon,
+                contentDescription = playbackModeDescription(mode),
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+            Text(
+                playbackModeShortLabel(mode),
+                color = tint,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun playbackModeShortLabel(mode: PlaybackMode): String = when (mode) {
+    PlaybackMode.Sequential -> t("Order", "顺序")
+    PlaybackMode.LoopAll -> t("Loop", "列表")
+    PlaybackMode.RepeatOne -> t("One", "单曲")
+    PlaybackMode.Shuffle -> t("Shuffle", "随机")
+}
+
+@Composable
+private fun playbackModeDescription(mode: PlaybackMode): String = when (mode) {
+    PlaybackMode.Sequential -> t("Play in order", "顺序播放")
+    PlaybackMode.LoopAll -> t("Repeat all", "列表循环")
+    PlaybackMode.RepeatOne -> t("Repeat one", "单曲循环")
+    PlaybackMode.Shuffle -> t("Shuffle", "随机播放")
+}
+
+@Composable
+fun FavoriteButton(
+    favorite: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeTint: Color = MaterialTheme.colorScheme.primary,
+    inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconSize: Dp = 24.dp,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+        Icon(
+            if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = if (favorite) {
+                t("Remove favorite", "取消收藏")
+            } else {
+                t("Favorite", "收藏")
+            },
+            tint = when {
+                !enabled -> inactiveTint.copy(alpha = 0.38f)
+                favorite -> activeTint
+                else -> inactiveTint
+            },
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

@@ -33,17 +33,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
@@ -153,20 +148,6 @@ fun PlayerScreen(
                 title = t("Now playing", "正在播放"),
                 onBack = onBack,
                 actions = {
-                    IconButton(
-                        onClick = { if (current != null) vm.toggleFavorite(current.mediaId) },
-                        enabled = current != null,
-                    ) {
-                        Icon(
-                            if (current != null && current.mediaId in favoriteIds)
-                                Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (current != null && current.mediaId in favoriteIds)
-                                t("Remove favorite", "取消收藏") else t("Favorite", "收藏"),
-                            tint = if (current != null && current.mediaId in favoriteIds)
-                                MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     IconButton(onClick = onOpenQueues) {
                         Icon(Icons.Rounded.QueueMusic, t("Queues", "队列"))
                     }
@@ -296,26 +277,19 @@ fun PlayerScreen(
                     onPlayPause = vm::togglePlayPause,
                     onNext = vm::next,
                     leading = {
-                        IconButton(onClick = vm::toggleShuffle) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                t("Shuffle", "随机"),
-                                tint = if (state.shuffle) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        FavoriteButton(
+                            favorite = current != null && current.mediaId in favoriteIds,
+                            enabled = current != null,
+                            onClick = { current?.let { vm.toggleFavorite(it.mediaId) } },
+                        )
                     },
                     trailing = {
-                        IconButton(onClick = vm::cycleRepeat) {
-                            Icon(
-                                if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE)
-                                    Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                t("Repeat", "循环"),
-                                tint = if (state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF)
-                                    MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        PlaybackModeButton(
+                            shuffle = state.shuffle,
+                            repeatMode = state.repeatMode,
+                            enabled = current != null,
+                            onClick = vm::cyclePlaybackMode,
+                        )
                     },
                 )
                 if (speed != 1f) {

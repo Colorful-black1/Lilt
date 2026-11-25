@@ -36,5 +36,5 @@ window geometry alongside the existing queue, song and position state.
 
 ```text
 dist/Lilt-0.2.2-win64/Lilt.exe        12,055,552 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,515,751 bytes
+dist/Lilt-0.2.2-win64-portable.zip    18,515,809 bytes
 ```
