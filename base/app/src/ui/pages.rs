@@ -1,4 +1,4 @@
-use crate::app::{filter_and_sort, LiltApp, Modal};
+use crate::app::{filter_and_sort, sort_song_indices, LiltApp, Modal};
 use crate::audio::AudioEngine;
 use crate::i18n::{albums, songs_lower, tracks};
 use crate::icons::{self, Icon};
@@ -170,7 +170,7 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         .filter(|info| !info.direct.is_empty())
                         .map(|info| info.path.clone())
                         .collect();
-                    folders.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+                    folders.sort_by_key(|p| pinyin_sort_key(&p.to_string_lossy()));
                     common::folder_grid(app, ui, palette, &folders);
                 } else {
                     common::folder_grid(app, ui, palette, &roots);
@@ -206,6 +206,7 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             } else {
                 all_under.clone()
             };
+            let rows = sort_song_indices(&app.songs, rows, app.sort, app.sort_desc);
             if rows.is_empty() {
                 widgets::empty_state(
                     ui,
@@ -228,6 +229,9 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         .font(display_font(16.0))
                         .color(palette.text),
                     );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        sort_menu(app, ui, palette);
+                    });
                 });
                 ui.add_space(6.0);
                 let context_keys: Vec<String> = all_under
@@ -1943,6 +1947,17 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     });
 }
 
+fn settings_tab_label(app: &LiltApp, tab: SettingsTab) -> &'static str {
+    match tab {
+        SettingsTab::General => app.t("General", "通用"),
+        SettingsTab::Library => app.t("Library", "曲库"),
+        SettingsTab::Lyrics => app.t("Lyrics", "歌词"),
+        SettingsTab::Desktop => app.t("Desktop", "桌面"),
+        SettingsTab::Data => app.t("Data", "数据"),
+        SettingsTab::About => app.t("About", "关于"),
+    }
+}
+
 fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
     page_header(
         app,
@@ -1956,12 +1971,30 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
         ),
         |_app, _ui| {},
     );
+    let mut selected_tab = app.settings_tab;
+    ui.horizontal_wrapped(|ui| {
+        for tab in SettingsTab::ALL {
+            if widgets::chip(
+                ui,
+                settings_tab_label(app, tab),
+                selected_tab == tab,
+                palette,
+            )
+            .clicked()
+            {
+                selected_tab = tab;
+            }
+        }
+    });
+    app.settings_tab = selected_tab;
+    ui.add_space(10.0);
+    let active_tab = app.settings_tab;
     let mut rescan = false;
     let screenshot_offset = std::env::var("LILT_SETTINGS_SCROLL")
         .ok()
         .and_then(|value| value.parse::<f32>().ok());
     let mut settings_scroll = egui::ScrollArea::vertical()
-        .id_salt("settings_scroll")
+        .id_salt(("settings_scroll", active_tab as u8))
         .max_height(ui.available_height())
         .auto_shrink([false, false]);
     if let Some(offset) = screenshot_offset {
@@ -1969,6 +2002,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
     }
     settings_scroll
         .show(ui, |ui| {
+            if active_tab == SettingsTab::General {
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Appearance", "外观"), "");
                 ui.add_space(8.0);
@@ -2057,6 +2091,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             });
             ui.add_space(12.0);
             sound_output_card(app, ui, palette);
+            }
+            if active_tab == SettingsTab::Library {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(
@@ -2363,6 +2399,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     }
                 });
             });
+            }
+            if active_tab == SettingsTab::General {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Playback", "播放"), "");
@@ -2535,6 +2573,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
+            }
+            if active_tab == SettingsTab::Lyrics {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(
@@ -2598,6 +2638,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             });
             ui.add_space(12.0);
             online_lyrics_card(app, ui, palette);
+            }
+            if active_tab == SettingsTab::General {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Audio", "音频"), "");
@@ -2635,6 +2677,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
+            }
+            if active_tab == SettingsTab::Desktop {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(
@@ -2940,6 +2984,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     );
                 }
             });
+            }
+            if active_tab == SettingsTab::Data {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(
@@ -3020,6 +3066,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
+            }
+            if active_tab == SettingsTab::About {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("About", "关于"), "");
@@ -3038,7 +3086,20 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     .color(palette.muted),
                 );
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::primary_button(
+                        ui,
+                        app.t("Check for updates", "检查更新"),
+                        Some(Icon::Refresh),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        if !app.update_status.active() {
+                            app.start_update_check();
+                        }
+                        app.modal = Some(Modal::About);
+                    }
                     if widgets::ghost_button(
                         ui,
                         app.t("Keyboard shortcuts", "键盘快捷键"),
@@ -3062,6 +3123,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                 });
                 let _ = compact;
             });
+            }
         });
     if rescan {
         app.start_scan();

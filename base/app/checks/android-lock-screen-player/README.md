@@ -54,7 +54,7 @@ intended heart / previous / play / next / 词 order.
   dragging the seek bar refreshes the highlighted line.
 - The playback service starts it on `SCREEN_OFF`/`SCREEN_ON` when a track is
   loaded, playback is not idle/ended, the keyguard is locked, and
-  **Settings → Lock screen → Show the player on the lock screen** is on.
+  **Settings → Playback → Lock screen → Show the player on the lock screen** is on.
 - Swiping up, tapping the hint, or pressing back finishes the activity and
   reveals the system keyguard. Unlocking with the system (including
   fingerprint/face) is observed through `ACTION_USER_PRESENT` and a keyguard
@@ -121,7 +121,7 @@ refreshed for the final heart-left / single-mode-button layout.
 - A 720 × 1280 / 320 dpi override gave a 360 × 640 dp layout with a three-line
   window; the heart, mode button, clock, cover, title, lyrics, seek bar and
   transport all fit without overlap.
-- `Settings → Lock screen` off: the system keyguard appears with no Lilt
+- `Settings → Playback → Lock screen` off: the system keyguard appears with no Lilt
   overlay. `Preview lock screen` still works.
 - Upgraded over the earlier 0.2.2 install with `adb install -r -d`; the 38-song
   library, favourite state, queues and lyrics remained.
@@ -129,12 +129,12 @@ refreshed for the final heart-left / single-mode-button layout.
   saved lyrics show "暂无歌词" until lyrics are added in the app.
 
 ```text
-PC:      73 passed, 0 failed, 1 ignored
-Android: 68 passed, 0 failed
+PC:      75 passed, 0 failed, 1 ignored
+Android: 69 passed, 0 failed
 ```
 
 ```text
-dist/Lilt-0.2.2-win64/Lilt.exe        12,055,552 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,515,809 bytes
-base/app/Lilt-0.2.2-debug.apk         21,963,930 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,675,300 bytes
+base/app/Lilt-0.2.2-debug.apk         25,144,408 bytes
 ```

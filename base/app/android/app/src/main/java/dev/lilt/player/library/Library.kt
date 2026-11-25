@@ -73,15 +73,13 @@ object FolderTree {
         fun freeze(node: MutableNode): FolderNode = FolderNode(
             path = node.path,
             name = node.name,
-            directSongs = node.direct.sortedWith(
-                compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            ),
+            directSongs = node.direct.sortedBy { PinyinSort.sortKey(it.title) },
             children = node.children.values
-                .sortedBy { it.name.lowercase() }
+                .sortedBy { PinyinSort.sortKey(it.name) }
                 .map(::freeze),
         )
 
-        return roots.values.sortedBy { it.name.lowercase() }.map(::freeze)
+        return roots.values.sortedBy { PinyinSort.sortKey(it.name) }.map(::freeze)
     }
 
     fun find(nodes: List<FolderNode>, path: String): FolderNode? {

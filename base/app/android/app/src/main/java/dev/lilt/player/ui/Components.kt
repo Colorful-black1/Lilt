@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,14 +54,17 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +87,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.data.PlaylistSummary
 import dev.lilt.player.data.SongEntity
@@ -435,6 +443,223 @@ fun PlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+fun QueueButton(count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Rounded.QueueMusic,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(t("Playback queue", "播放队列"), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (count == 1) t("1 track", "1 首") else t("$count tracks", "$count 首"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QueueSheet(
+    state: PlayerUiState,
+    songsById: Map<Long, SongEntity>,
+    onDismiss: () -> Unit,
+    onPlayIndex: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onSaveQueue: () -> Unit,
+    onOpenQueues: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editing by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Playback queue", "播放队列"), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (state.itemCount == 1) t("1 track", "1 首") else t("${state.itemCount} tracks", "${state.itemCount} 首"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.itemCount > 1) {
+                    TextButton(onClick = { editing = !editing }) {
+                        Text(if (editing) t("Done", "完成") else t("Edit", "编辑"))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (state.queueIds.isEmpty()) {
+                EmptyState(
+                    title = t("The queue is empty", "队列为空"),
+                    body = t("Play a song to build a queue.", "播放一首歌来建立队列。"),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                ) {
+                    itemsIndexed(state.queueIds, key = { index, id -> "$index-$id" }) { index, id ->
+                        val song = songsById[id]
+                        val current = index == state.index
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    else Color.Transparent
+                                )
+                                .clickable(enabled = !editing) { onPlayIndex(index) }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${index + 1}",
+                                modifier = Modifier.width(26.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (current) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AlbumArt(
+                                albumId = song?.albumId ?: -1L,
+                                modifier = Modifier.size(40.dp),
+                                corner = 8.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    song?.title ?: t("Unknown track", "未知歌曲"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (current) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    song?.artist ?: "",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (editing) {
+                                IconButton(
+                                    onClick = { onMove(index, index - 1) },
+                                    enabled = index > 0,
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, t("Move up", "上移"))
+                                }
+                                IconButton(
+                                    onClick = { onMove(index, index + 1) },
+                                    enabled = index < state.queueIds.lastIndex,
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, t("Move down", "下移"))
+                                }
+                                IconButton(onClick = { onRemove(index) }) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        t("Remove from queue", "从队列移除"),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            } else if (current) {
+                                Icon(
+                                    Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onSaveQueue) {
+                    Text(t("Save as queue", "保存为队列"))
+                }
+                TextButton(onClick = onOpenQueues) {
+                    Text(t("Manage queues", "管理队列"))
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text(t("Close", "关闭")) }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+fun PlayerQueueBar(
+    vm: LiltViewModel,
+    state: PlayerUiState,
+    onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
+) {
+    val allSongs by vm.allSongs.collectAsStateWithLifecycle()
+    val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
+    var showQueue by remember { mutableStateOf(false) }
+    var showSaveQueue by remember { mutableStateOf(false) }
+
+    Column {
+        if (state.itemCount > 0) {
+            QueueButton(state.itemCount) { showQueue = true }
+        }
+        MiniPlayer(
+            state = state,
+            onOpen = onOpenPlayer,
+            onToggle = vm::togglePlayPause,
+            onNext = vm::next,
+        )
+    }
+
+    if (showQueue) {
+        QueueSheet(
+            state = state,
+            songsById = songsById,
+            onDismiss = { showQueue = false },
+            onPlayIndex = vm::playQueueIndex,
+            onMove = vm::moveCurrentQueueItem,
+            onRemove = vm::removeCurrentQueueItem,
+            onSaveQueue = {
+                showQueue = false
+                showSaveQueue = true
+            },
+            onOpenQueues = {
+                showQueue = false
+                onOpenQueues()
+            },
+        )
+    }
+    if (showSaveQueue) {
+        TextPromptDialog(
+            title = t("Save the current queue", "保存当前队列"),
+            initial = t("Queue", "队列"),
+            onDismiss = { showSaveQueue = false },
+            onConfirm = {
+                vm.saveCurrentQueue(it)
+                showSaveQueue = false
+            },
+        )
     }
 }
 

@@ -217,6 +217,7 @@ pub struct LiltApp {
 
     pub page: Page,
     pub detail: Option<DetailPage>,
+    pub settings_tab: SettingsTab,
     pub folder_path: Option<PathBuf>,
     pub home_tab: HomeTab,
     pub folder_layout: FolderLayout,
@@ -351,6 +352,17 @@ impl LiltApp {
             "songs" => Page::Songs,
             _ => Page::Folders,
         };
+        let initial_settings_tab = match std::env::var("LILT_SETTINGS_TAB")
+            .unwrap_or_default()
+            .as_str()
+        {
+            "library" => SettingsTab::Library,
+            "lyrics" => SettingsTab::Lyrics,
+            "desktop" => SettingsTab::Desktop,
+            "data" => SettingsTab::Data,
+            "about" => SettingsTab::About,
+            _ => SettingsTab::General,
+        };
 
         let saved_shuffle = state.settings.shuffle;
         let saved_repeat = state.settings.repeat;
@@ -368,6 +380,7 @@ impl LiltApp {
             scan_error: None,
             page: initial_page,
             detail: None,
+            settings_tab: initial_settings_tab,
             folder_path: None,
             home_tab: HomeTab::Folders,
             folder_layout: FolderLayout::Grid,
@@ -866,9 +879,9 @@ impl LiltApp {
             artist.album_count = albums.len();
         }
         let mut albums: Vec<AlbumEntry> = album_map.into_values().collect();
-        albums.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        albums.sort_by(|a, b| pinyin_sort_key(&a.name).cmp(&pinyin_sort_key(&b.name)));
         let mut artists: Vec<ArtistEntry> = artist_map.into_values().collect();
-        artists.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        artists.sort_by(|a, b| pinyin_sort_key(&a.name).cmp(&pinyin_sort_key(&b.name)));
         self.albums = albums;
         self.artists = artists;
     }
@@ -3760,7 +3773,7 @@ impl LiltApp {
             }
         }
         let mut out: Vec<MissingFile> = entries.into_values().collect();
-        out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        out.sort_by(|a, b| pinyin_sort_key(&a.title).cmp(&pinyin_sort_key(&b.title)));
         out
     }
 
@@ -3907,14 +3920,16 @@ impl LiltApp {
             }
         }
         songs.sort_by(|a, b| {
-            self.songs[*a]
-                .display_title()
-                .to_lowercase()
-                .cmp(&self.songs[*b].display_title().to_lowercase())
+            pinyin_sort_key(self.songs[*a].display_title())
+                .cmp(&pinyin_sort_key(self.songs[*b].display_title()))
         });
-        albums.sort_by(|a, b| self.albums[*a].name.cmp(&self.albums[*b].name));
-        artists.sort_by(|a, b| self.artists[*a].name.cmp(&self.artists[*b].name));
-        folders.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+        albums.sort_by(|a, b| {
+            pinyin_sort_key(&self.albums[*a].name).cmp(&pinyin_sort_key(&self.albums[*b].name))
+        });
+        artists.sort_by(|a, b| {
+            pinyin_sort_key(&self.artists[*a].name).cmp(&pinyin_sort_key(&self.artists[*b].name))
+        });
+        folders.sort_by_key(|p| p.file_name().map(|n| pinyin_sort_key(&n.to_string_lossy())));
         SearchResults {
             songs,
             albums,
@@ -4628,34 +4643,35 @@ pub fn filter_and_sort(
         })
         .map(|(index, _)| index)
         .collect();
+    sort_song_indices(songs, indices, sort, desc)
+}
+
+/// Sorts an arbitrary subset of song indices with the same text collation as
+/// the library list. Folder pages use this so their rows follow the selected
+/// sort mode without changing the main library preference.
+pub fn sort_song_indices(
+    songs: &[Song],
+    mut indices: Vec<usize>,
+    sort: SortMode,
+    desc: bool,
+) -> Vec<usize> {
     indices.sort_by(|a, b| {
         let sa = &songs[*a];
         let sb = &songs[*b];
         let ordering = match sort {
-            SortMode::Title => sa
-                .display_title()
-                .to_lowercase()
-                .cmp(&sb.display_title().to_lowercase()),
-            SortMode::Artist => sa
-                .display_artist()
-                .to_lowercase()
-                .cmp(&sb.display_artist().to_lowercase())
-                .then(
-                    sa.display_album()
-                        .to_lowercase()
-                        .cmp(&sb.display_album().to_lowercase()),
-                )
+            SortMode::Title => {
+                pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title()))
+            }
+            SortMode::Artist => pinyin_sort_key(sa.display_artist())
+                .cmp(&pinyin_sort_key(sb.display_artist()))
+                .then(pinyin_sort_key(sa.display_album()).cmp(&pinyin_sort_key(sb.display_album())))
                 .then(sa.track.cmp(&sb.track)),
-            SortMode::Album => sa
-                .display_album()
-                .to_lowercase()
-                .cmp(&sb.display_album().to_lowercase())
+            SortMode::Album => pinyin_sort_key(sa.display_album())
+                .cmp(&pinyin_sort_key(sb.display_album()))
                 .then(sa.disc.cmp(&sb.disc))
                 .then(sa.track.cmp(&sb.track))
                 .then(
-                    sa.display_title()
-                        .to_lowercase()
-                        .cmp(&sb.display_title().to_lowercase()),
+                    pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title())),
                 ),
             SortMode::Duration => sa
                 .duration
@@ -4668,18 +4684,16 @@ pub fn filter_and_sort(
                 .cmp(&sb.last_played.unwrap_or(0)),
             SortMode::Plays => sa.play_count.cmp(&sb.play_count),
             SortMode::Track => sa.disc.cmp(&sb.disc).then(sa.track.cmp(&sb.track)).then(
-                sa.display_title()
-                    .to_lowercase()
-                    .cmp(&sb.display_title().to_lowercase()),
+                pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title())),
             ),
             SortMode::Filename => sa
                 .path
                 .file_name()
-                .map(|n| n.to_string_lossy().to_lowercase())
+                .map(|n| pinyin_sort_key(&n.to_string_lossy()))
                 .cmp(
                     &sb.path
                         .file_name()
-                        .map(|n| n.to_string_lossy().to_lowercase()),
+                        .map(|n| pinyin_sort_key(&n.to_string_lossy())),
                 ),
         };
         if desc {

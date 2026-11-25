@@ -6,6 +6,7 @@
 //! file). Size and duration are never enough on their own: constant-bitrate
 //! files of the same length would otherwise look identical.
 
+use crate::model::pinyin_sort_key;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +66,10 @@ pub fn find_duplicate_groups(candidates: &[DuplicateCandidate]) -> Vec<Duplicate
 
 fn group_label(candidates: &[DuplicateCandidate], group: &DuplicateGroup) -> (String, String) {
     let first = &candidates[group.songs[0]];
-    (first.title.to_lowercase(), first.artist.to_lowercase())
+    (
+        pinyin_sort_key(&first.title),
+        pinyin_sort_key(&first.artist),
+    )
 }
 
 fn union_by_duration(
@@ -104,7 +108,7 @@ fn keep_order(a: &DuplicateCandidate, b: &DuplicateCandidate) -> std::cmp::Order
     b.bitrate
         .cmp(&a.bitrate)
         .then_with(|| b.size.cmp(&a.size))
-        .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        .then_with(|| pinyin_sort_key(&a.title).cmp(&pinyin_sort_key(&b.title)))
 }
 
 pub fn format_size(bytes: u64) -> String {

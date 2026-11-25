@@ -50,16 +50,16 @@ fun findDuplicateGroups(candidates: List<DuplicateCandidate>): List<DuplicateGro
                 indices.sortedWith(
                     compareByDescending<Int> { candidates[it].bitrate }
                         .thenByDescending { candidates[it].size }
-                        .thenBy { candidates[it].title.lowercase() }
+                        .thenBy { PinyinSort.sortKey(candidates[it].title) }
                         .thenBy { it },
                 ),
             )
         }
         .sortedWith(
             compareBy<DuplicateGroup> {
-                candidates[it.indices.first()].title.lowercase()
+                PinyinSort.sortKey(candidates[it.indices.first()].title)
             }.thenBy {
-                candidates[it.indices.first()].artist.lowercase()
+                PinyinSort.sortKey(candidates[it.indices.first()].artist)
             }.thenBy { it.indices.first() },
         )
 }

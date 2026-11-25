@@ -59,6 +59,7 @@ fun PlaylistScreen(
     playlistId: Long,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
     onEditTags: (Long) -> Unit,
 ) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -80,6 +81,14 @@ fun PlaylistScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        bottomBar = {
+            PlayerQueueBar(
+                vm = vm,
+                state = player,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
+            )
+        },
         topBar = {
             AppBar(
                 title = when {

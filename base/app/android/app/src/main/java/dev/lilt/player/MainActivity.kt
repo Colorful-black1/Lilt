@@ -223,6 +223,7 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 playlistId = id,
                 onBack = { nav.popBackStack() },
                 onOpenPlayer = { nav.navigate("player") },
+                onOpenQueues = { nav.navigate("queues") },
                 onEditTags = { nav.navigate("tags/$it") },
             )
         }
@@ -235,6 +236,7 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 albumId = albumId,
                 onBack = { nav.popBackStack() },
                 onOpenPlayer = { nav.navigate("player") },
+                onOpenQueues = { nav.navigate("queues") },
                 onEditTags = { nav.navigate("tags/$it") },
             )
         }
@@ -245,6 +247,7 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 artistName = name,
                 onBack = { nav.popBackStack() },
                 onOpenPlayer = { nav.navigate("player") },
+                onOpenQueues = { nav.navigate("queues") },
                 onEditTags = { nav.navigate("tags/$it") },
             )
         }

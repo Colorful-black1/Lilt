@@ -111,14 +111,14 @@ completion, so it verifies generation rather than only authentication. The API k
 stored with the OS user protection (Windows DPAPI; Android Keystore AES/GCM) and is
 excluded from backups.
 
-On desktop, **Settings → Developer → Developer mode** writes AI request/result lines to
+On desktop, **Settings → Data → Developer → Developer mode** writes AI request/result lines to
 `developer.log`: provider, model, endpoint, elapsed time, HTTP status or error, and the
 returned character/line count. The API key is never logged, and the log is appended rather
 than truncated when developer mode is re-enabled.
 
 ## Privacy and control
 
-- **Settings → Online lyrics** has a master switch. Turning it off stops both automatic
+- **Settings → Lyrics → Online lyrics** has a master switch. Turning it off stops both automatic
   LRCLIB lookups and the AI button.
 - The AI key can be removed at any time.
 - The lookup cache can be cleared; clearing it does not delete lyrics.

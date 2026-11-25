@@ -29,12 +29,12 @@ window geometry alongside the existing queue, song and position state.
 
 ## Verification
 
-- `cargo test`: **73 passed, 0 failed, 1 ignored**. The new model test covers
+- `cargo test`: **75 passed, 0 failed, 1 ignored**. The new model test covers
   old state files (defaults) and a full geometry/mode round trip; the backup
   test includes shuffle/repeat.
 - Windows release build and portable package complete successfully.
 
 ```text
-dist/Lilt-0.2.2-win64/Lilt.exe        12,055,552 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,515,809 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,675,300 bytes
 ```

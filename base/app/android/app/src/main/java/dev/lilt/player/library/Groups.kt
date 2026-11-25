@@ -1,7 +1,6 @@
 package dev.lilt.player.library
 
 import dev.lilt.player.data.SongEntity
-import java.util.Locale
 
 const val UNKNOWN_ALBUM = "Unknown album"
 const val UNKNOWN_ARTIST = "Unknown artist"
@@ -35,7 +34,7 @@ object LibraryGroups {
             .map { (name, tracks) ->
                 val ordered = tracks.sortedWith(
                     compareBy<SongEntity> { if (it.track > 0) it.track else Int.MAX_VALUE }
-                        .thenBy { it.title.lowercase(Locale.ROOT) },
+                        .thenBy { PinyinSort.sortKey(it.title) },
                 )
                 AlbumGroup(
                     name = name,
@@ -45,15 +44,15 @@ object LibraryGroups {
                     songs = ordered,
                 )
             }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .sortedBy { PinyinSort.sortKey(it.name) }
 
     fun artists(songs: List<SongEntity>): List<ArtistGroup> =
         songs.groupBy { it.artist.ifBlank { UNKNOWN_ARTIST } }
             .map { (name, tracks) ->
                 ArtistGroup(
                     name = name,
-                    songs = tracks.sortedBy { it.title.lowercase(Locale.ROOT) },
+                    songs = tracks.sortedBy { PinyinSort.sortKey(it.title) },
                 )
             }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .sortedBy { PinyinSort.sortKey(it.name) }
 }

@@ -167,6 +167,23 @@ class LibraryTest {
     }
 
     @Test
+    fun sortByTitleUsesPinyinForChinese() {
+        val songs = listOf(
+            song(1, title = "周杰伦"),
+            song(2, title = "夜曲"),
+            song(3, title = "晴天"),
+            song(4, title = "阿杜"),
+            song(5, title = "白安"),
+            song(6, title = "ABC"),
+        )
+        val sorted = sortSongs(songs, emptyMap(), SongSort.Title, descending = false)
+        assertEquals(
+            listOf("ABC", "阿杜", "白安", "晴天", "夜曲", "周杰伦"),
+            sorted.map { it.title },
+        )
+    }
+
+    @Test
     fun sortByPlayCountUsesUserState() {
         val songs = listOf(song(1), song(2), song(3))
         val states = mapOf(
@@ -192,7 +209,10 @@ class LibraryTest {
     fun letterIndexBucketsLatinAndEverythingElse() {
         assertEquals('G', letterOf("glass horizon"))
         assertEquals('A', letterOf("  Aurora"))
-        assertEquals('#', letterOf("北方的风"))
+        assertEquals('B', letterOf("北方的风"))
+        assertEquals('Q', letterOf("晴天"))
+        assertEquals('Y', letterOf("《夜曲》"))
+        assertEquals('Z', letterOf("周杰伦"))
         assertEquals('#', letterOf("42"))
         assertEquals('#', letterOf("   "))
     }

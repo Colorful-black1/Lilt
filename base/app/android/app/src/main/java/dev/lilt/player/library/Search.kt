@@ -47,11 +47,11 @@ fun searchLibrary(
     val folderHits = songs.filter { matches(it.folder) }
         .groupBy { it.folder }
         .map { (path, tracks) -> FolderHit(path, tracks) }
-        .sortedBy { it.path.lowercase(Locale.ROOT) }
+        .sortedBy { PinyinSort.sortKey(it.path) }
     val playlistHits = playlists.filter { matches(it.name) }
 
     return SearchResults(
-        songs = songHits.sortedBy { it.title.lowercase(Locale.ROOT) },
+        songs = songHits.sortedBy { PinyinSort.sortKey(it.title) },
         albums = albumHits,
         artists = artistHits,
         folders = folderHits,

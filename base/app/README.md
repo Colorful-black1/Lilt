@@ -21,7 +21,7 @@ cargo build
 ```
 
 Release builds use the Windows GUI subsystem, so double-clicking `lilt.exe` does not open
-a terminal. For diagnostics, enable **Settings → Developer → Developer mode**; Lilt opens a
+a terminal. For diagnostics, enable **Settings → Data → Developer → Developer mode**; Lilt opens a
 separate `Lilt developer console` window that tails `developer.log`. Closing that window
 does not stop playback, and logs live in the data folder below. AI requests, results,
 errors and model/connection tests are logged there with the API key redacted; the log is
@@ -46,9 +46,11 @@ Optional size for layout checks:
 cargo run -- --screenshot shots/720.png --size 720x1280
 ```
 
-For a settings-page check, `LILT_PAGE=settings` opens Settings first, and
-`LILT_SETTINGS_SCROLL=1050` starts its scroll area at the Playback card (used by the
-screenshots in `checks/`). For lyric checks, `LILT_START_PAGE=now`, `LILT_LYRICS=1`,
+For a settings-page check, `LILT_PAGE=settings` opens Settings first;
+`LILT_SETTINGS_TAB=about` (or `library`, `lyrics`, `desktop`, `data`) selects a
+category, and `LILT_SETTINGS_SCROLL=1050` still starts the scroll area at an
+offset (used by the screenshots in `checks/`). For lyric checks,
+`LILT_START_PAGE=now`, `LILT_LYRICS=1`,
 `LILT_LYRICS_OFFSET=500` and `LILT_PAUSE_AFTER_SEEK=1` open the now-playing page with the
 lyrics tab selected at a fixed position with an offset applied. For tray and hotkey checks,
 `LILT_DESKTOP_LOG=<file>` appends native action lines (tray click, tray menu, hotkey,
@@ -67,7 +69,7 @@ directly.
 ## No sound?
 
 Windows sometimes sends a program to an output that is not the one you are listening to
-(for example an HDMI monitor with no speakers). Open **Settings → Audio → Sound output**,
+(for example an HDMI monitor with no speakers). Open **Settings → General → Sound output**,
 pick the speakers or headphones, and press **Test**; a short confirmation tone plays on
 that output. You can also list the outputs from a terminal:
 
@@ -123,6 +125,11 @@ Set `LILT_DATA_DIR` to use a different data folder.
   short accent underline. Clicking any timed line seeks to it. The **Details** tab keeps Up
   next and the file card. The **Queue** button opens the play queue as a right-side drawer
   over the player, with X/Escape to close; the list page uses the same drawer.
+- **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
+  lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
+  page has the same sort menu as the song list, with title/artist/album/duration/date/
+  plays/last-played/track/filename and ascending or descending order. Settings is grouped
+  into General, Library, Lyrics, Desktop, Data and About categories.
 - Up to 20 named queues with unique names, no duplicates, remembered positions, loading
   from a playlist, M3U export, and the target's Replace/Merge policy for same-name
   creation (Replace is the default).
@@ -151,7 +158,7 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - **Stop after this song.** The now-playing panel has a one-shot **Stop after this song**
   button. It drops an already queued gapless track, pauses when the current song ends and
   keeps the queue in place; pressing prev/next or starting another context cancels it.
-- **Duplicate songs.** **Settings → Find duplicate songs** groups tracks with the same
+- **Duplicate songs.** **Settings → Library → Duplicate songs** groups tracks with the same
   normalised title and artist and a length within two seconds (case, spaces and punctuation
   are ignored). Each group puts the highest-bitrate, then largest copy first and marks it
   **KEEP**, with format, bitrate, size, duration and full path for every copy. Play or open
@@ -163,7 +170,7 @@ Set `LILT_DATA_DIR` to use a different data folder.
   it. Choose **Locate…** and pick the moved file inside a library folder; Lilt moves the song
   state to the new key, refreshes the library immediately and rewrites playlist/queue
   references.
-- **Local backup & restore.** **Settings → Backup & restore** exports one versioned JSON
+- **Local backup & restore.** **Settings → Data → Backup & restore** exports one versioned JSON
   file with playlists, queues, favourites, play counts, last positions, bookmarks, lyrics
   and offsets, tag overrides, EQ profiles, recent searches and settings. Restore validates
   the app, format and platform, stops playback, replaces the user data, saves the state and
@@ -174,7 +181,7 @@ Set `LILT_DATA_DIR` to use a different data folder.
   lyric line seeks to its adjusted time. The now-playing sheet follows playback and keeps
   the active line in the middle. Settings has lyric font size (10–24 px) and opacity
   (30–100%) sliders with a live preview.
-- **Manual update check.** **Settings → About & updates** shows the current version and the
+- **Manual update check.** **Settings → About → Check for updates** shows the current version and the
   GitHub Releases URL. **Check for updates** queries the latest public release; when a newer
   tag exists, the Windows portable zip is downloaded automatically to the first writable
   updates folder (`Downloads/Lilt Updates`, the app data folder, or `%TEMP%/Lilt Updates`).
@@ -190,7 +197,7 @@ Set `LILT_DATA_DIR` to use a different data folder.
   the bottom, and both use the same per-song offset and opacity settings as the now-playing
   panel. The active line fills from left to right as it is sung: the already-played part uses
   the played colour and the remaining part uses the unplayed colour. Both colours can be
-  changed in **Settings → Desktop integration** and previewed live; the next line uses the
+  changed in **Settings → Desktop → Desktop integration** and previewed live; the next line uses the
   unplayed colour at lower opacity. Lines never wrap or ellipsize; the font shrinks to fit
   so the full text is visible even in a narrow window. Text is drawn with a dark outline.
   When unlocked the overlay is a
@@ -219,7 +226,7 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - Global hotkeys work while another app is focused: `Ctrl+Alt+Space` (play/pause),
   left/right (previous/next), up/down (volume ±5%) and `L` (desktop lyrics). Tray,
   close-to-tray, global hotkeys, desktop lyrics, lock, lyric size and the mini player are
-  all in **Settings → Desktop integration**.
+  all in **Settings → Desktop → Desktop integration**.
 - 10-band equalizer at the target's exact frequencies and Q, 22 target presets, three
   preamp modes, bass boost, virtualizer, 0–200 balance, headroom suggestion and five
   stored device profiles; changes apply to the live audio source and persist after

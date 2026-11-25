@@ -171,12 +171,11 @@ where
     }
 
     songs.sort_by(|a, b| {
-        a.artist
-            .to_lowercase()
-            .cmp(&b.artist.to_lowercase())
-            .then(a.album.to_lowercase().cmp(&b.album.to_lowercase()))
+        pinyin_sort_key(&a.artist)
+            .cmp(&pinyin_sort_key(&b.artist))
+            .then(pinyin_sort_key(&a.album).cmp(&pinyin_sort_key(&b.album)))
             .then(a.track.cmp(&b.track))
-            .then(a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            .then(pinyin_sort_key(&a.title).cmp(&pinyin_sort_key(&b.title)))
     });
     (songs, stats)
 }

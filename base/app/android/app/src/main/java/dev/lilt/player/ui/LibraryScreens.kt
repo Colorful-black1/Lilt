@@ -63,6 +63,7 @@ import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.library.AlbumGroup
 import dev.lilt.player.library.ArtistGroup
 import dev.lilt.player.library.LibraryGroups
+import dev.lilt.player.library.PinyinSort
 import dev.lilt.player.library.SongSort
 import dev.lilt.player.library.letterForSong
 import dev.lilt.player.library.sortSongs
@@ -148,7 +149,7 @@ fun LibraryBrowser(
     val recent = remember(songs) {
         songs.sortedWith(
             compareByDescending<SongEntity> { it.dateAdded }
-                .thenBy { it.title.lowercase(Locale.ROOT) }
+                .thenBy { PinyinSort.sortKey(it.title) }
         )
     }
     val mostPlayed = remember(songs, states) {
@@ -156,7 +157,7 @@ fun LibraryBrowser(
             .sortedWith(
                 compareByDescending<SongEntity> { states[it.mediaId]?.playCount ?: 0 }
                     .thenByDescending { states[it.mediaId]?.lastPlayedAt ?: 0L }
-                    .thenBy { it.title.lowercase(Locale.ROOT) }
+                    .thenBy { PinyinSort.sortKey(it.title) }
             )
     }
     val songsById = remember(songs) { songs.associateBy { it.mediaId } }
@@ -609,7 +610,7 @@ private fun SelectionBar(
 }
 
 @Composable
-private fun SortMenu(
+fun SortMenu(
     expanded: Boolean,
     sort: SongSort,
     descending: Boolean,

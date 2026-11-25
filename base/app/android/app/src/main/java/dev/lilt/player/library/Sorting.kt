@@ -2,7 +2,6 @@ package dev.lilt.player.library
 
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.data.SongStateEntity
-import java.util.Locale
 
 /** Sort keys shared by the library list and the persisted preference. */
 enum class SongSort(val id: String) {
@@ -22,7 +21,7 @@ enum class SongSort(val id: String) {
     }
 }
 
-private fun text(value: String): String = value.lowercase(Locale.ROOT)
+private fun text(value: String): String = PinyinSort.sortKey(value)
 
 /**
  * Returns a new list ordered by [sort]. Ties always fall back to the title and
@@ -59,10 +58,7 @@ fun sortSongs(
     return if (descending) songs.sortedWith(comparator.reversed()) else songs.sortedWith(comparator)
 }
 
-/** First-grapheme bucket used by the A-Z index strip. Non-Latin titles use '#'. */
-fun letterOf(value: String): Char {
-    val first = value.trim().firstOrNull()?.uppercaseChar() ?: return '#'
-    return if (first in 'A'..'Z') first else '#'
-}
+/** First-letter bucket used by the A-Z index strip. Han titles use pinyin. */
+fun letterOf(value: String): Char = PinyinSort.initial(value)
 
 fun letterForSong(song: SongEntity): Char = letterOf(song.title)

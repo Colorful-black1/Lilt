@@ -54,6 +54,7 @@ fun AlbumDetailScreen(
     albumId: Long,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
     onEditTags: (Long) -> Unit,
 ) {
     val songs by vm.songs.collectAsStateWithLifecycle()
@@ -70,11 +71,11 @@ fun AlbumDetailScreen(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         topBar = { AppBar(title = album?.name ?: t("Album", "专辑"), onBack = onBack) },
         bottomBar = {
-            MiniPlayer(
+            PlayerQueueBar(
+                vm = vm,
                 state = player,
-                onOpen = onOpenPlayer,
-                onToggle = vm::togglePlayPause,
-                onNext = vm::next,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
             )
         },
     ) { inner ->
@@ -135,6 +136,7 @@ fun ArtistDetailScreen(
     artistName: String,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
     onEditTags: (Long) -> Unit,
 ) {
     val songs by vm.songs.collectAsStateWithLifecycle()
@@ -149,11 +151,11 @@ fun ArtistDetailScreen(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         topBar = { AppBar(title = artist?.name ?: t("Artist", "艺术家"), onBack = onBack) },
         bottomBar = {
-            MiniPlayer(
+            PlayerQueueBar(
+                vm = vm,
                 state = player,
-                onOpen = onOpenPlayer,
-                onToggle = vm::togglePlayPause,
-                onNext = vm::next,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
             )
         },
     ) { inner ->

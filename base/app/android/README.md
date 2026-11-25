@@ -46,13 +46,13 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 3. Open Lilt and allow audio access. The first scan starts automatically; the refresh
    button scans again.
 4. For the notification controls on Android 13+, allow notifications when asked.
-5. Optional: open **Settings → Floating lyrics** and turn on **Show over other apps**. If
+5. Optional: open **Settings → Lyrics → Floating lyrics** and turn on **Show over other apps**. If
    Android opens the display-over-other-apps screen, allow Lilt there; this is needed for
    the floating lyric overlay and for the lock-screen player to appear automatically. The
    now-playing page's **词** button shows or hides the floating lyrics, and **Lock position
    and controls** can be undone in Settings.
 6. The media notification now also has a **heart** (favourite) and **词** (floating lyrics)
-   action. **Settings → Lock screen** has the lock-screen player switch and a preview
+   action. **Settings → Playback → Lock screen** has the lock-screen player switch and a preview
    action.
 
 This debug APK is for testing and sideloading, not for a store listing. A store build
@@ -73,13 +73,20 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   history and bookmarks.** Album and artist detail pages support play all, shuffle, queue
   and playlist actions. Favourite hearts appear in the library, folder, playlist, search
   and now-playing screens.
-- **List tools** on the song views: title, artist, album, duration, date added, play count,
-  last played, track number and file name sorting with an ascending/descending toggle that
-  survives restarts; multi-select for batch favourite, queue and playlist actions; an A–Z
-  index strip when sorted by title; per-playlist multi-select removal; and a **locate
-  current song** button in the app bar and song-list header.
+- **List tools** on the song views and folder pages: title, artist, album, duration, date
+  added, play count, last played, track number and file name sorting with an
+  ascending/descending toggle that survives restarts. Chinese titles, artists, albums and
+  folders use pinyin collation, and the A–Z strip uses the pinyin initial. Multi-select
+  supports batch favourite, queue and playlist actions; per-playlist multi-select removal
+  and a **locate current song** button remain in the app bar and song-list header.
+- **Playback queue sheet.** Song-list pages show a queue bar above the mini player. It opens
+  the live queue from the bottom, highlights the current row, and supports tap-to-play,
+  move up/down, remove, save as a named queue and opening queue management.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse.
+- **Grouped settings.** The settings root has General, Library, Playback, Lyrics, Data and
+  About categories, each with its own back stack. The About page keeps the manual update
+  check and install flow.
 - **Lyrics** are stored per song in Room, support LRC timestamps with the current line
   highlighted in the player, plain text, and import from a local `.lrc`/`.txt` document.
 - **Lyrics-first player.** The now-playing page shows the current and next lyric line in
@@ -110,7 +117,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
   (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern screen; it
   never bypasses the secure keyguard.
-  The setting defaults on and can be turned off or previewed in **Settings → Lock screen**.
+  The setting defaults on and can be turned off or previewed in **Settings → Playback → Lock screen**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
 - **Session restore and playback-mode memory.** The single playback-mode control writes
   shuffle/repeat to settings and survives a restart. The playback service writes the last
@@ -145,7 +152,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   current LRC line with the same per-song offset and opacity, plus a separate 18–44 sp
   maximum size; the line auto-shrinks so it fits on one row. The line is filled from left
   to right as it is sung; the played and unplayed colours can be customised in
-  **Settings → Floating lyrics** and previewed there. It needs the optional
+  **Settings → Lyrics → Floating lyrics** and previewed there. It needs the optional
   **display over other apps** permission; Settings opens the system screen when it is
   missing. Unlocked mode is a small semi-transparent card with a drag grip, lock and close
   buttons. Locked mode removes the card and buttons completely, leaves only the outlined
@@ -159,7 +166,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   elapsed/total time, progress and previous/play-pause/next buttons; tapping the card opens
   Lilt. The playback service pushes state to it on changes and once a second while playing,
   and the transport buttons use a short-lived MediaController, so widget, app and
-  notification stay in step. Add it from **Settings → Floating lyrics → Add home screen
+  notification stay in step. Add it from **Settings → Lyrics → Floating lyrics → Add home screen
   widget**. The launcher's pin support varies; a fallback instruction is shown when pinning
   is unavailable.
 - **A-B loop.** The now-playing screen has A, B and Clear controls. A marker uses the
@@ -171,7 +178,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   the position every 100 ms and pauses in the last 180 ms of the track, then seeks to 0:00
   so the same song remains loaded. Changing tracks clears the toggle. Because the check
   runs in the existing service, it also works with the screen off or the app backgrounded.
-- **Duplicate songs.** **Settings → Duplicate songs** groups tracks with the same
+- **Duplicate songs.** **Settings → Library → Duplicate songs** groups tracks with the same
   normalised title and artist and a length within two seconds. Each group marks the
   highest-bitrate, then largest copy **KEEP** and lists format, estimated bitrate, size,
   duration and folder path for every copy; tap a row to play that copy. The screen only
@@ -179,11 +186,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Missing-file re-linking.** A MediaStore rescan deletes rows for files that moved, but
   playlists, queues, favourites, lyrics, bookmarks and history keep their old ids. Room v8
   stores the last-known title, artist, album, folder and file name in `missing_songs`
-  before the stale overview row is removed. **Settings → Missing files** lists each orphan
+  before the stale overview row is removed. **Settings → Library → Missing files** lists each orphan
   with the playlists/queues and saved data that point at it. Pick a replacement from the
   current library and one Room transaction rewrites every reference and removes the old
   missing row; conflicts keep the existing row for the new id.
-- **Local backup and restore.** **Settings → Backup & restore** writes one versioned JSON
+- **Local backup and restore.** **Settings → Data → Backup & restore** writes one versioned JSON
   file through the system file picker. It contains playlists, queues, favourites, play
   counts, history, bookmarks, lyrics and offsets, tag overrides, folder rules, recent
   searches, EQ settings (including shuffle/repeat) and app settings; audio files and the

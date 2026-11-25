@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.FileDownload
@@ -63,6 +64,8 @@ import dev.lilt.player.data.ScanState
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.FolderNode
 import dev.lilt.player.library.FolderTree
+import dev.lilt.player.library.SongSort
+import dev.lilt.player.library.sortSongs
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 
@@ -140,11 +143,11 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            MiniPlayer(
+            PlayerQueueBar(
+                vm = vm,
                 state = player,
-                onOpen = onOpenPlayer,
-                onToggle = vm::togglePlayPause,
-                onNext = vm::next,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
             )
         },
     ) { inner ->
@@ -310,6 +313,14 @@ private fun FolderBrowser(
     val allHere = node?.let { FolderTree.recursiveSongs(it) } ?: tree.flatMap { FolderTree.recursiveSongs(it) }
     val seed = folderPath.hashCode().toLong()
     val currentId = player.mediaId
+    val states by vm.songStates.collectAsStateWithLifecycle()
+    val sortId by vm.songSort.collectAsStateWithLifecycle()
+    val descending by vm.songSortDescending.collectAsStateWithLifecycle()
+    val sort = SongSort.fromId(sortId)
+    var sortMenu by remember { mutableStateOf(false) }
+    val orderedSongs = remember(displaySongs, states, sort, descending) {
+        sortSongs(displaySongs, states, sort, descending)
+    }
 
     LazyColumn(modifier = modifier.fillMaxSize()) {
         item {
@@ -395,16 +406,41 @@ private fun FolderBrowser(
                 )
             }
         }
-        if (displaySongs.isNotEmpty()) {
-            item { SectionTitle(t("Tracks here", "此处的歌曲")) }
-            items(displaySongs, key = { it.mediaId }) { song ->
+        if (orderedSongs.isNotEmpty()) {
+            item {
+                SectionTitle(t("Tracks here", "此处的歌曲")) {
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) {
+                            Icon(
+                                Icons.Rounded.Sort,
+                                contentDescription = t("Sort", "排序"),
+                            )
+                        }
+                        SortMenu(
+                            expanded = sortMenu,
+                            sort = sort,
+                            descending = descending,
+                            onDismiss = { sortMenu = false },
+                            onSort = {
+                                vm.setSongSort(it.id)
+                                sortMenu = false
+                            },
+                            onToggleDirection = {
+                                vm.setSongSortDescending(!descending)
+                                sortMenu = false
+                            },
+                        )
+                    }
+                }
+            }
+            items(orderedSongs, key = { it.mediaId }) { song ->
                 SongRow(
                     song = song,
                     isCurrent = song.mediaId == currentId,
                     isFavorite = song.mediaId in favoriteIds,
                     onToggleFavorite = { onToggleFavorite(song.mediaId) },
                     onClick = {
-                        vm.playSongs(displaySongs, displaySongs.indexOf(song))
+                        vm.playSongs(orderedSongs, orderedSongs.indexOf(song))
                         onOpenPlayer()
                     },
                     onAction = { onSongAction(song, it) },

@@ -1,6 +1,8 @@
+use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const EQ_BANDS: usize = 10;
@@ -942,6 +944,28 @@ impl Song {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Library,
+    Lyrics,
+    Desktop,
+    Data,
+    About,
+}
+
+impl SettingsTab {
+    pub const ALL: [SettingsTab; 6] = [
+        SettingsTab::General,
+        SettingsTab::Library,
+        SettingsTab::Lyrics,
+        SettingsTab::Desktop,
+        SettingsTab::Data,
+        SettingsTab::About,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Folders,
@@ -1103,7 +1127,7 @@ impl FolderIndex {
         for info in index.folders.values_mut() {
             info.children.sort_by_key(|p| {
                 p.file_name()
-                    .map(|s| s.to_string_lossy().to_lowercase())
+                    .map(|s| pinyin_sort_key(&s.to_string_lossy()))
                     .unwrap_or_default()
             });
         }
@@ -1119,11 +1143,74 @@ impl FolderIndex {
     }
 }
 
+/// Collation key for user-facing names. Han characters become their plain
+/// pinyin syllables so Chinese titles sort next to Latin ones by sound rather
+/// than by Unicode code point. Leading punctuation is ignored so a title like
+/// "《夜曲》" still lands under Y.
+pub fn pinyin_sort_key(text: &str) -> String {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some(key) = map.get(text) {
+            return key.clone();
+        }
+    }
+
+    let mut key = String::with_capacity(text.len());
+    let mut started = false;
+    for ch in text.chars() {
+        if !started {
+            if !ch.is_alphanumeric() {
+                continue;
+            }
+            started = true;
+        }
+        if let Some(pinyin) = ch.to_pinyin() {
+            key.push_str(pinyin.plain());
+        } else {
+            for lower in ch.to_lowercase() {
+                key.push(lower);
+            }
+        }
+    }
+    let key = if key.is_empty() {
+        text.trim().to_lowercase()
+    } else {
+        key
+    };
+    if let Ok(mut map) = cache.lock() {
+        map.insert(text.to_owned(), key.clone());
+    }
+    key
+}
+
+/// A-Z bucket used by the index rail. Han characters use the first letter of
+/// their pinyin; anything that is not a Latin letter falls into `#`.
+pub fn pinyin_initial(text: &str) -> char {
+    for ch in text.chars() {
+        if !ch.is_alphanumeric() {
+            continue;
+        }
+        if let Some(pinyin) = ch.to_pinyin() {
+            return pinyin
+                .plain()
+                .chars()
+                .next()
+                .map(|c| c.to_ascii_uppercase())
+                .unwrap_or('#');
+        }
+        let upper = ch.to_ascii_uppercase();
+        return if upper.is_ascii_uppercase() {
+            upper
+        } else {
+            '#'
+        };
+    }
+    '#'
+}
+
 pub fn chars_for_index(text: &str) -> char {
-    text.chars()
-        .find(|c| c.is_alphanumeric())
-        .map(|c| c.to_ascii_uppercase())
-        .unwrap_or('#')
+    pinyin_initial(text)
 }
 
 #[cfg(test)]
@@ -1187,6 +1274,48 @@ mod tests {
         assert_eq!(eq.headroom_db, 6.0);
         assert_eq!(eq.boost_db, 2.0);
         assert_eq!(eq.balance, 100.0);
+    }
+
+    #[test]
+    fn pinyin_keys_sort_chinese_by_pronunciation() {
+        let mut titles = vec![
+            "周杰伦",
+            "夜曲",
+            "晴天",
+            "后来",
+            "白安",
+            "阿杜",
+            "爱你",
+            "ABC",
+        ];
+        titles.sort_by_key(|title| pinyin_sort_key(title));
+        assert_eq!(
+            titles,
+            vec![
+                "ABC",
+                "阿杜",
+                "爱你",
+                "白安",
+                "后来",
+                "晴天",
+                "夜曲",
+                "周杰伦"
+            ]
+        );
+    }
+
+    #[test]
+    fn pinyin_initial_handles_han_latin_digits_and_punctuation() {
+        assert_eq!(chars_for_index("阿杜"), 'A');
+        assert_eq!(chars_for_index("白安"), 'B');
+        assert_eq!(chars_for_index("后来"), 'H');
+        assert_eq!(chars_for_index("晴天"), 'Q');
+        assert_eq!(chars_for_index("夜曲"), 'Y');
+        assert_eq!(chars_for_index("周杰伦"), 'Z');
+        assert_eq!(chars_for_index("  ABC"), 'A');
+        assert_eq!(chars_for_index("42"), '#');
+        assert_eq!(chars_for_index("《夜曲》"), 'Y');
+        assert_eq!(chars_for_index(""), '#');
     }
 
     #[test]

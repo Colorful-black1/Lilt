@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -88,6 +89,7 @@ data class PlayerUiState(
     val hasPrevious: Boolean = false,
     val itemCount: Int = 0,
     val index: Int = 0,
+    val queueIds: List<Long> = emptyList(),
 )
 
 data class EqUiState(
@@ -260,8 +262,14 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     private var lastQueueSaveIndex = -1
     private var lastQueueSavePosition = -1L
     private var queueSaveGuardUntil = 0L
+    private var cachedQueueIds: List<Long> = emptyList()
+    private var queueIdsDirty = true
 
     private val listener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            queueIdsDirty = true
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             countedMediaId = -1L
             _abLoop.value = AbLoopUiState()
@@ -380,6 +388,12 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun publish(player: Player) {
         val item = player.currentMediaItem
+        if (queueIdsDirty) {
+            cachedQueueIds = (0 until player.mediaItemCount).mapNotNull { index ->
+                player.getMediaItemAt(index).mediaId.toLongOrNull()
+            }
+            queueIdsDirty = false
+        }
         _player.value = PlayerUiState(
             mediaId = item?.mediaId?.toLongOrNull() ?: -1L,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
@@ -396,6 +410,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             hasPrevious = player.hasPreviousMediaItem(),
             itemCount = player.mediaItemCount,
             index = player.currentMediaItemIndex.coerceAtLeast(0),
+            queueIds = cachedQueueIds,
         )
     }
 
@@ -438,6 +453,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         queueSaveGuardUntil = SystemClock.elapsedRealtime() + 1_500
         countedMediaId = -1L
         _stopAfterNotice.value = false
+        queueIdsDirty = true
         player.setMediaItems(
             songs.map(::songMediaItem),
             startIndex.coerceIn(0, songs.lastIndex),
@@ -493,10 +509,44 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         val player = controller ?: return
         val index = player.currentMediaItemIndex
         player.addMediaItem(index + 1, songMediaItem(song))
+        queueIdsDirty = true
+        publish(player)
     }
 
     fun addToQueue(song: SongEntity) {
-        controller?.addMediaItem(songMediaItem(song))
+        val player = controller ?: return
+        player.addMediaItem(songMediaItem(song))
+        queueIdsDirty = true
+        publish(player)
+    }
+
+    /** Plays the row at [index] in the live queue without rebuilding it. */
+    fun playQueueIndex(index: Int) {
+        val player = controller ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        player.seekToDefaultPosition(index)
+        player.play()
+        publish(player)
+    }
+
+    /** Moves a row in the live queue; named queues keep their own order. */
+    fun moveCurrentQueueItem(from: Int, to: Int) {
+        val player = controller ?: return
+        if (from !in 0 until player.mediaItemCount) return
+        if (to !in 0 until player.mediaItemCount) return
+        if (from == to) return
+        player.moveMediaItem(from, to)
+        queueIdsDirty = true
+        publish(player)
+    }
+
+    /** Removes a row from the live queue and lets Media3 pick the next item. */
+    fun removeCurrentQueueItem(index: Int) {
+        val player = controller ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        player.removeMediaItem(index)
+        queueIdsDirty = true
+        publish(player)
     }
 
     fun saveCurrentQueue(name: String) {

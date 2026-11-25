@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -36,10 +37,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,12 +69,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -98,6 +107,45 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private enum class SettingsCategory {
+    Home,
+    General,
+    Library,
+    Playback,
+    Lyrics,
+    Data,
+}
+
+@Composable
+private fun SettingsCategory.title(): String = when (this) {
+    SettingsCategory.Home -> t("Settings", "设置")
+    SettingsCategory.General -> t("General", "通用")
+    SettingsCategory.Library -> t("Library", "曲库")
+    SettingsCategory.Playback -> t("Playback", "播放")
+    SettingsCategory.Lyrics -> t("Lyrics", "歌词")
+    SettingsCategory.Data -> t("Data", "数据")
+}
+
+@Composable
+private fun SettingsCategory.summary(): String = when (this) {
+    SettingsCategory.Home -> ""
+    SettingsCategory.General -> t("Theme, accent colour and language", "主题、强调色与语言")
+    SettingsCategory.Library -> t("Folder rules, scanning, duplicates and missing files", "文件夹规则、扫描、重复与失效文件")
+    SettingsCategory.Playback -> t("Equalizer, fades, queues and the lock-screen player", "均衡器、淡入淡出、队列与锁屏播放器")
+    SettingsCategory.Lyrics -> t("Display, online lyrics and floating lyrics", "显示、在线歌词与悬浮歌词")
+    SettingsCategory.Data -> t("Backup and restore", "备份与恢复")
+}
+
+@Composable
+private fun SettingsCategory.icon(): ImageVector = when (this) {
+    SettingsCategory.Home -> Icons.Rounded.Tune
+    SettingsCategory.General -> Icons.Rounded.Tune
+    SettingsCategory.Library -> Icons.Rounded.LibraryMusic
+    SettingsCategory.Playback -> Icons.Rounded.PlayCircle
+    SettingsCategory.Lyrics -> Icons.Rounded.Lyrics
+    SettingsCategory.Data -> Icons.Rounded.Backup
+}
 
 @Composable
 fun SettingsScreen(
@@ -238,14 +286,40 @@ fun SettingsScreen(
         }
     }
 
+    var categoryName by rememberSaveable { mutableStateOf(SettingsCategory.Home.name) }
+    val category = SettingsCategory.valueOf(categoryName)
+    val settingsScroll = rememberScrollState()
+    BackHandler(enabled = category != SettingsCategory.Home) {
+        categoryName = SettingsCategory.Home.name
+    }
+    LaunchedEffect(category) { settingsScroll.scrollTo(0) }
+
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-        topBar = { AppBar(title = t("Settings", "设置"), onBack = onBack) },
+        topBar = {
+            AppBar(
+                title = category.title(),
+                onBack = {
+                    if (category == SettingsCategory.Home) onBack()
+                    else categoryName = SettingsCategory.Home.name
+                },
+            )
+        },
     ) { inner ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().padding(inner).verticalScroll(settingsScroll)
                 .padding(horizontal = 18.dp),
         ) {
+            if (category == SettingsCategory.Home) {
+                SettingsCategoryList(
+                    onOpen = { categoryName = it.name },
+                    onOpenAbout = onOpenAbout,
+                )
+                Spacer(Modifier.height(40.dp))
+                return@Column
+            }
+
+            if (category == SettingsCategory.General) {
             SettingCard(t("Appearance", "外观")) {
                 SettingLabel(t("Theme", "主题"), t("Black keeps night listening calm.", "纯黑更适合夜晚聆听。"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -291,7 +365,9 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            }
 
+            if (category == SettingsCategory.Library) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Library", "曲库")) {
                 SettingSwitch(
@@ -362,7 +438,9 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
+            if (category == SettingsCategory.Playback) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Audio", "音频")) {
                 SettingLink(
@@ -389,7 +467,9 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            }
 
+            if (category == SettingsCategory.Lyrics) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Lyrics", "歌词")) {
                 Text(
@@ -764,7 +844,9 @@ fun SettingsScreen(
                     requestWidgetPin(context, widgetUnavailable)
                 }
             }
+            }
 
+            if (category == SettingsCategory.Playback) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Lock screen", "锁屏")) {
                 Text(
@@ -830,7 +912,9 @@ fun SettingsScreen(
                     )
                 }
             }
+            }
 
+            if (category == SettingsCategory.Data) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Backup & restore", "备份与恢复")) {
                 Text(
@@ -872,7 +956,9 @@ fun SettingsScreen(
                     )
                 }
             }
+            }
 
+            if (category == SettingsCategory.Playback) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Queues", "队列")) {
                 SettingSwitch(
@@ -889,24 +975,8 @@ fun SettingsScreen(
                     ChoicePill(t("Merge", "合并"), selected = conflict == "merge") { vm.setQueueConflict("merge") }
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
-            SettingCard(t("About", "关于")) {
-                Text(
-                    "Lilt ${UpdateChecker.currentVersion(context)}",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    t(
-                        "A local music player. No account, no tracking. Only the manual update check contacts GitHub.",
-                        "本地音乐播放器。没有账号、没有追踪；只有手动检查更新时会访问 GitHub。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingLink(t("About & updates", "关于与更新"), t("Version, update check, and what is included.", "版本、检查更新，以及包含与未包含的功能。"), onOpenAbout)
             }
+
             Spacer(Modifier.height(40.dp))
         }
     }
@@ -1094,6 +1164,86 @@ private fun FadeSlider(title: String, valueMs: Int, onChange: (Int) -> Unit) {
             valueRange = 0f..4_000f,
             steps = 15,
             onValueChangeFinished = { onChange(local.toInt()) },
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryList(
+    onOpen: (SettingsCategory) -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            SettingsCategory.General,
+            SettingsCategory.Library,
+            SettingsCategory.Playback,
+            SettingsCategory.Lyrics,
+            SettingsCategory.Data,
+        ).forEach { category ->
+            SettingsCategoryRow(
+                icon = category.icon(),
+                title = category.title(),
+                body = category.summary(),
+                onClick = { onOpen(category) },
+            )
+        }
+        SettingsCategoryRow(
+            icon = Icons.Rounded.Info,
+            title = t("About", "关于"),
+            body = t(
+                "Version, update check and what is included",
+                "版本、检查更新与包含的功能",
+            ),
+            onClick = onOpenAbout,
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryRow(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
