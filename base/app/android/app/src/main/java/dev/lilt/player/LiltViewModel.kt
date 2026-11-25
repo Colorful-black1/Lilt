@@ -200,6 +200,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val rememberQueuePositions = settings.rememberQueuePositions
     val lyricsFontSize = settings.lyricsFontSize
     val lyricsOpacity = settings.lyricsOpacity
+    val visualizer = settings.visualizer
     val floatingLyrics = settings.floatingLyrics
     val floatingLyricsLocked = settings.floatingLyricsLocked
     val floatingFontSize = settings.floatingFontSize
@@ -1031,6 +1032,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setRememberQueuePositions(value: Boolean) = settings.setRememberQueuePositions(value)
     fun setLyricsFontSize(value: Float) = settings.setLyricsFontSize(value)
     fun setLyricsOpacity(value: Float) = settings.setLyricsOpacity(value)
+    fun setVisualizer(value: Boolean) = settings.setVisualizer(value)
 
     fun setFloatingLyrics(value: Boolean) {
         settings.setFloatingLyrics(value)

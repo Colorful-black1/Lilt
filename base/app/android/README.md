@@ -97,6 +97,15 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   and one playback-mode button on the right, so the heart is no longer in the top-right
   app bar. The mode button cycles in-order, list loop, single loop and shuffle and shows
   a short label under its icon.
+- **Immersive player motion and real spectrum.** The player and full-screen lyrics take
+  their background from the current cover, fade the palette across song changes and drift
+  slowly. The cover breathes by 1.8 % only while playing, title/artist changes slide and
+  fade, lyric lines ease between emphasis sizes, and play/pause uses a short icon morph.
+  The album page has a grid/list toggle with a 30 ms stagger for the first cards. When
+  **Settings → Playback → Audio visualizer** is on, a 16-band spectrum comes from a
+  pass-through Media3 audio processor on the decoded left channel. It uses no microphone
+  permission, freezes when paused and stops analysing when the switch is off.
+  System animator scale 0 disables the continuous motion.
 - **System-bar aware layout.** The home mini player and the player transport apply the
   platform `navigationBars` inset, so their buttons sit above both gesture navigation and
   the taller 3-button navigation bar. No fixed bar height is assumed.

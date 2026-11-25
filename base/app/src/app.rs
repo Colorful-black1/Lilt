@@ -9,7 +9,7 @@ use crate::lyrics_fetch::{
 };
 use crate::model::*;
 use crate::secret;
-use crate::theme::{self, Palette};
+use crate::theme::{self, CoverPalette, Palette};
 use crate::ui::companion::{CompanionAction, CompanionSnapshot, CompanionWindows};
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
@@ -272,6 +272,7 @@ pub struct LiltApp {
     pub palette: Palette,
     pub theme_key: (ThemeMode, Accent, bool, bool),
     pub cover_cache: HashMap<String, Option<egui::TextureHandle>>,
+    pub cover_palette_cache: HashMap<String, CoverPalette>,
 
     pub sleep_deadline: Option<Instant>,
     pub sleep_total: u64,
@@ -429,6 +430,7 @@ impl LiltApp {
             palette,
             theme_key,
             cover_cache: HashMap::new(),
+            cover_palette_cache: HashMap::new(),
             sleep_deadline: None,
             sleep_total: 0,
             sleep_songs_left: None,
@@ -4059,14 +4061,7 @@ impl LiltApp {
         ctx: &egui::Context,
         song: &Song,
     ) -> Option<egui::TextureHandle> {
-        let key = format!(
-            "album:{}:{}",
-            song.album.to_lowercase(),
-            song.cover_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_default()
-        );
+        let key = cover_key(song);
         if let Some(cached) = self.cover_cache.get(&key) {
             return cached.clone();
         }
@@ -4075,19 +4070,40 @@ impl LiltApp {
         } else {
             library::read_cover(&song.path)
         };
+        let mut extracted_palette = None;
         let texture = bytes.and_then(|bytes| {
             let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
             let size = [image.width() as usize, image.height() as usize];
+            extracted_palette =
+                theme::cover_palette_from_image(image.as_raw(), self.palette.accent);
             let pixels = image.into_raw();
             let color = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
             Some(ctx.load_texture(&key, color, egui::TextureOptions::LINEAR))
         });
+        if let Some(palette) = extracted_palette {
+            self.cover_palette_cache.insert(key.clone(), palette);
+        }
         self.cover_cache.insert(key, texture.clone());
         texture
     }
 
+    /// The now-playing surface uses the actual cover, falling back to the
+    /// deterministic generated cover only when the file has no embedded art.
+    pub fn cover_palette_for(&mut self, ctx: &egui::Context, song: &Song) -> CoverPalette {
+        let key = cover_key(song);
+        if let Some(palette) = self.cover_palette_cache.get(&key) {
+            return *palette;
+        }
+        self.load_cover_texture(ctx, song);
+        self.cover_palette_cache
+            .get(&key)
+            .copied()
+            .unwrap_or_else(|| theme::cover_palette(&song.album, self.palette.accent, true))
+    }
+
     pub fn clear_cover_cache(&mut self) {
         self.cover_cache.clear();
+        self.cover_palette_cache.clear();
     }
 
     fn media_info(&self) -> MediaInfo {
@@ -4560,6 +4576,17 @@ impl LiltApp {
     }
 }
 
+fn cover_key(song: &Song) -> String {
+    format!(
+        "album:{}:{}",
+        song.album.to_lowercase(),
+        song.cover_path
+            .as_ref()
+            .map(|path| path.to_string_lossy().to_string())
+            .unwrap_or_default()
+    )
+}
+
 /// Consumes the pending gapless index only when Rodio reports that the
 /// queued source actually started. Without this guard the UI can advance on
 /// every frame while the old track is still playing.
@@ -4768,6 +4795,11 @@ impl eframe::App for LiltApp {
             || (self.desktop.is_none() && self.screenshot.is_none() && self.desktop_attempts < 3)
         {
             ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if self.now_playing && self.screenshot.is_none() {
+            // The now-playing page has a slow cover breath, drifting backdrop
+            // and a live spectrum. Keep it at display cadence while visible.
+            ctx.request_repaint_after(Duration::from_millis(16));
         }
         if self.close_after_screenshot {
             ctx.request_repaint();

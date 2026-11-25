@@ -4,8 +4,26 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +85,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -138,15 +170,22 @@ fun PlayerScreen(
         bookmarks.filter { it.mediaId == state.mediaId }.sortedBy { it.positionMs }
     }
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
-        topBar = {
+    val visualizer by vm.visualizer.collectAsStateWithLifecycle()
+    val colors = rememberCoverColors(state.albumId)
+    Box(Modifier.fillMaxSize()) {
+        ImmersiveBackdrop(colors, dim = 1f)
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
             AppBar(
                 title = t("Now playing", "正在播放"),
                 onBack = onBack,
+                containerColor = Color.Transparent,
                 actions = {
                     IconButton(onClick = onOpenQueues) {
                         Icon(Icons.Rounded.QueueMusic, t("Queues", "队列"))
@@ -183,6 +222,43 @@ fun PlayerScreen(
                                     menu = false
                                     current?.let { onOpenLyrics(it.mediaId) }
                                 },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (abLoop.startMs != null) {
+                                            t("Move A to here", "将 A 移到当前位置")
+                                        } else {
+                                            t("Set A for A-B loop", "设置 A-B 循环的 A 点")
+                                        },
+                                    )
+                                },
+                                enabled = current != null,
+                                onClick = { menu = false; vm.markAbStart() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("Set B for A-B loop", "设置 A-B 循环的 B 点")) },
+                                enabled = abLoop.startMs != null,
+                                onClick = { menu = false; vm.markAbEnd() },
+                            )
+                            if (abLoop.active) {
+                                DropdownMenuItem(
+                                    text = { Text(t("Clear A-B loop", "清除 A-B 循环")) },
+                                    onClick = { menu = false; vm.clearAbLoop() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (stopAfter) {
+                                            t("Stop after this song: on", "本曲结束后停止：开")
+                                        } else {
+                                            t("Stop after this song", "本曲结束后停止")
+                                        },
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.StopCircle, null) },
+                                onClick = { menu = false; vm.toggleStopAfter() },
                             )
                             DropdownMenuItem(
                                 text = { Text(t("Sleep timer", "睡眠定时")) },
@@ -228,7 +304,7 @@ fun PlayerScreen(
     ) { inner ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(inner)) {
             // Keep the whole control column visible on short phones (720x1280).
-            val coverSize = minOf(maxWidth * 0.72f, maxHeight * 0.30f)
+            val coverSize = minOf(maxWidth * 0.74f, maxHeight * 0.33f, 360.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -236,13 +312,24 @@ fun PlayerScreen(
                     .padding(horizontal = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(8.dp))
-                AlbumArt(
-                    albumId = state.albumId,
-                    modifier = Modifier.size(coverSize),
-                    corner = 24.dp,
-                )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(6.dp))
+                AnimatedContent(
+                    targetState = state.albumId,
+                    transitionSpec = {
+                        (fadeIn(tween(380, easing = LiltMotion.EaseOut)) +
+                            scaleIn(initialScale = 0.94f)) togetherWith
+                            (fadeOut(tween(210)) + scaleOut(targetScale = 1.035f))
+                    },
+                    label = "cover-change",
+                ) { album ->
+                    ArtworkStage(
+                        albumId = album,
+                        colors = if (album == state.albumId) colors else rememberCoverColors(album),
+                        playing = state.isPlaying,
+                        size = coverSize,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
                 CompactLyrics(
                     text = lyrics?.text,
                     fetchState = lyricsFetch,
@@ -252,23 +339,52 @@ fun PlayerScreen(
                     opacity = lyricsOpacity,
                     onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
                 )
+                Spacer(Modifier.height(10.dp))
+                AnimatedContent(
+                    targetState = state.title to state.artist,
+                    transitionSpec = {
+                        (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
+                            slideInVertically { it / 6 }) togetherWith
+                            (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
+                    },
+                    label = "track-title",
+                ) { (title, artist) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            title.ifBlank { t("Nothing playing", "暂无播放") },
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            listOf(artist, state.album)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = visualizer && state.mediaId > 0,
+                    enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
+                    exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
+                    label = "spectrum",
+                ) {
+                    SpectrumVisualizer(
+                        playing = state.isPlaying,
+                        mediaId = state.mediaId,
+                        colors = colors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, start = 18.dp, end = 18.dp),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    state.title.ifBlank { t("Nothing playing", "暂无播放") },
-                    style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    listOf(state.artist, state.album).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(18.dp))
                 SeekBar(state = state, onSeek = vm::seekTo)
                 Spacer(Modifier.height(6.dp))
                 CenteredTransport(
@@ -300,61 +416,13 @@ fun PlayerScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                val abStart = abLoop.startMs
-                val abEnd = abLoop.endMs
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (abLoop.active) {
                     Text(
-                        t("A-B", "A-B"),
+                        "A-B ${formatDuration(abLoop.startMs ?: 0L)} – ${formatDuration(abLoop.endMs ?: 0L)}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                    TextButton(onClick = vm::markAbStart) {
-                        Text(
-                            if (abStart != null) "A ${formatDuration(abStart)}"
-                            else t("Set A", "设置 A"),
-                            color = if (abStart != null) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    TextButton(onClick = vm::markAbEnd, enabled = abStart != null) {
-                        Text(
-                            if (abEnd != null) "B ${formatDuration(abEnd)}"
-                            else t("Set B", "设置 B"),
-                            color = if (abEnd != null) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    if (abStart != null) {
-                        TextButton(onClick = vm::clearAbLoop) {
-                            Text(t("Clear", "清除"))
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = vm::toggleStopAfter) {
-                        Icon(
-                            Icons.Rounded.StopCircle,
-                            null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (stopAfter) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (stopAfter) t("Stopping after this song", "本曲结束后停止")
-                            else t("Stop after this song", "本曲结束后停止"),
-                            color = if (stopAfter) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
                 }
                 if (stopAfterNotice) {
                     Text(
@@ -433,6 +501,7 @@ fun PlayerScreen(
                 }
                 Spacer(Modifier.height(18.dp))
             }
+        }
         }
     }
 
@@ -515,20 +584,105 @@ fun PlayerScreen(
 @Composable
 internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
     var dragging by remember(state.mediaId) { mutableStateOf<Float?>(null) }
-    val position = dragging ?: state.positionMs.toFloat()
     val duration = state.durationMs.coerceAtLeast(1L)
+    val target = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val smooth by animateFloatAsState(
+        targetValue = dragging ?: target,
+        animationSpec = tween(
+            durationMillis = if (dragging == null) 280 else 0,
+            easing = LinearEasing,
+        ),
+        label = "seek-progress",
+    )
+    val thumbScale by animateFloatAsState(
+        targetValue = if (dragging != null) 1.55f else 1f,
+        animationSpec = tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut),
+        label = "seek-thumb",
+    )
+    val position = dragging ?: target
+    val seekDescription = t("Playback position", "播放进度")
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = (position / duration).coerceIn(0f, 1f),
-            onValueChange = { dragging = it * duration },
-            onValueChangeFinished = {
-                dragging?.let { onSeek(it.toLong()) }
-                dragging = null
-            },
-        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .semantics {
+                    contentDescription = seekDescription
+                    progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                    setProgress { next ->
+                        onSeek((next.coerceIn(0f, 1f) * duration).toLong())
+                        true
+                    }
+                }
+                .pointerInput(state.mediaId, duration) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun fractionAt(x: Float): Float =
+                            (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        dragging = fractionAt(down.position.x)
+                        down.consume()
+                        drag(down.id) { change ->
+                            dragging = fractionAt(change.position.x)
+                            change.consume()
+                        }
+                        dragging?.let { onSeek((it * duration).toLong()) }
+                        dragging = null
+                    }
+                },
+        ) {
+            val centerY = size.height / 2f
+            val railHeight = 3.5.dp.toPx()
+            val rail = Size(size.width, railHeight)
+            val radius = CornerRadius(railHeight / 2f, railHeight / 2f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(0f, centerY - railHeight / 2f),
+                size = rail,
+                cornerRadius = radius,
+            )
+            val progressWidth = size.width * smooth
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        primaryColor,
+                        primaryColor.copy(alpha = 0.72f),
+                    ),
+                ),
+                topLeft = Offset(0f, centerY - railHeight / 2f),
+                size = Size(progressWidth, railHeight),
+                cornerRadius = radius,
+            )
+            val thumb = Offset(progressWidth.coerceIn(0f, size.width), centerY)
+            drawCircle(
+                color = primaryColor.copy(alpha = 0.20f),
+                radius = 10.dp.toPx() * thumbScale,
+                center = thumb,
+            )
+            drawCircle(
+                color = primaryColor,
+                radius = 4.5.dp.toPx() * thumbScale,
+                center = thumb,
+            )
+            drawCircle(
+                color = onPrimaryColor,
+                radius = 1.7.dp.toPx() * thumbScale,
+                center = thumb,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatDuration(position.toLong()), style = MaterialTheme.typography.bodyMedium)
-            Text(formatDuration(duration), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                formatDuration((position * duration).toLong()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (dragging != null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                formatDuration(duration),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

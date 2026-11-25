@@ -9,7 +9,9 @@ use crate::app::{AbLoop, LiltApp, LyricsStatus, Modal};
 use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, LyricsSource, Page, RepeatMode, Song};
-use crate::theme::{cover_palette, display_font, mix, with_alpha, Palette};
+use crate::spectrum::BANDS;
+use crate::theme::{cover_palette, display_font, mix, with_alpha, CoverPalette, Palette};
+use crate::ui::motion;
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke,
@@ -28,7 +30,42 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         .as_ref()
         .map(|s| s.album.clone())
         .unwrap_or_else(|| "Lilt".to_owned());
-    let cp = cover_palette(&seed, palette.accent, true);
+    let target_palette = current
+        .as_ref()
+        .map(|song| app.cover_palette_for(ctx, song))
+        .unwrap_or_else(|| cover_palette(&seed, palette.accent, true));
+    let anim_seconds = if motion::reduce_motion() {
+        0.0
+    } else {
+        motion::BACKDROP_SECONDS
+    };
+    let cp = CoverPalette {
+        base: motion::animated_color(ctx, "np-base", target_palette.base, anim_seconds),
+        deep: motion::animated_color(ctx, "np-deep", target_palette.deep, anim_seconds),
+        tint: motion::animated_color(ctx, "np-tint", target_palette.tint, anim_seconds),
+        glow: motion::animated_color(ctx, "np-glow", target_palette.glow, anim_seconds),
+        ink: target_palette.ink,
+        stripe: target_palette.stripe,
+    };
+    let now = ctx.input(|input| input.time) as f32;
+    let reduce_motion = motion::reduce_motion();
+    let breath_id = egui::Id::new("now_playing_breath_energy");
+    let mut breath_energy = ctx
+        .data(|data| data.get_temp::<f32>(breath_id))
+        .unwrap_or(0.0);
+    let delta = ctx.input(|input| input.stable_dt).clamp(0.0, 0.1);
+    let target_energy = if app.playing && !reduce_motion {
+        1.0
+    } else {
+        0.0
+    };
+    breath_energy += (target_energy - breath_energy) * (delta * 2.3).clamp(0.0, 1.0);
+    ctx.data_mut(|data| data.insert_temp(breath_id, breath_energy));
+    let breath = if reduce_motion {
+        1.0
+    } else {
+        1.0 + 0.012 * breath_energy * (now * std::f32::consts::TAU / 12.0).sin()
+    };
     let ink = Color32::from_rgb(0xF8, 0xF3, 0xEA);
     let ink_muted = with_alpha(ink, 155);
     let mut op = palette;
@@ -143,21 +180,40 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                 mix(cp.deep, Color32::BLACK, 0.82),
             );
             let clip = ui.painter().with_clip_rect(rect);
+            let drift = if reduce_motion {
+                0.0
+            } else {
+                (now * 0.018).sin() * 0.045
+            };
+            let pulse = if app.playing && !reduce_motion {
+                0.5 + 0.5 * (now * 0.42).sin()
+            } else {
+                0.0
+            };
+            let short = rect.width().min(rect.height());
             clip.circle_filled(
                 egui::pos2(
-                    rect.right() - rect.width() * 0.10,
-                    rect.top() + rect.height() * 0.08,
+                    rect.right() - rect.width() * (0.10 + drift),
+                    rect.top() + rect.height() * (0.08 + drift * 0.55),
                 ),
-                rect.width().min(rect.height()) * 0.34,
-                with_alpha(cp.tint, 26),
+                short * (0.34 + pulse * 0.02),
+                with_alpha(cp.tint, 28 + (pulse * 7.0) as u8),
             );
             clip.circle_filled(
                 egui::pos2(
-                    rect.left() + rect.width() * 0.04,
+                    rect.left() + rect.width() * (0.04 + drift * 0.4),
                     rect.bottom() - rect.height() * 0.04,
                 ),
-                rect.width().min(rect.height()) * 0.28,
-                with_alpha(cp.glow, 22),
+                short * 0.28,
+                with_alpha(cp.glow, 24 + (pulse * 5.0) as u8),
+            );
+            clip.circle_filled(
+                egui::pos2(
+                    rect.left() + rect.width() * 0.72,
+                    rect.bottom() + rect.height() * 0.16,
+                ),
+                short * 0.40,
+                with_alpha(cp.base, 26),
             );
 
             let content_width = (screen.width() - OUTER_MARGIN * 2.0)
@@ -223,6 +279,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 ink_muted,
                                 left_w,
                                 body_h,
+                                breath,
                                 &mut toggle_fav,
                                 &mut open_queue,
                                 &mut locate_current,
@@ -423,6 +480,7 @@ fn left_column(
     ink_muted: Color32,
     left_w: f32,
     body_h: f32,
+    breath: f32,
     toggle_fav: &mut bool,
     open_queue: &mut bool,
     locate_current: &mut bool,
@@ -432,17 +490,26 @@ fn left_column(
     let offset = ((body_h - (cover + 175.0)) * 0.5).clamp(0.0, 100.0);
     ui.add_space(offset);
     let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(cover), Sense::hover());
-    ui.painter()
-        .rect_filled(cover_rect.expand(6.0), 18.0, with_alpha(Color32::BLACK, 90));
+    let display_rect = Rect::from_center_size(cover_rect.center(), Vec2::splat(cover * breath));
+    ui.painter().rect_filled(
+        display_rect.expand(8.0),
+        20.0,
+        with_alpha(Color32::BLACK, 110),
+    );
+    ui.painter().rect_filled(
+        display_rect.expand(3.0),
+        17.0,
+        with_alpha(palette.accent, 18),
+    );
     if let Some(texture) = texture {
         ui.put(
-            cover_rect,
+            display_rect,
             egui::Image::new(texture)
-                .fit_to_exact_size(cover_rect.size())
+                .fit_to_exact_size(display_rect.size())
                 .corner_radius(14.0),
         );
     } else {
-        widgets::draw_cover(ui.painter(), cover_rect, seed, palette);
+        widgets::draw_cover(ui.painter(), display_rect, seed, palette);
     }
     ui.add_space(14.0);
     ui.set_width(left_w);
@@ -498,6 +565,15 @@ fn left_column(
             song.bitrate
         );
         ui.add(egui::Label::new(RichText::new(quality).size(9.5).color(ink_muted)).truncate());
+    }
+    if app.state.settings.audio_visualizer {
+        let values = app
+            .audio
+            .as_ref()
+            .map(|audio| audio.spectrum())
+            .unwrap_or([0.0; BANDS]);
+        ui.add_space(8.0);
+        widgets::spectrum_bars(ui, &values, palette, left_w.min(320.0), 42.0);
     }
     ui.add_space(10.0);
     ui.horizontal(|ui| {
@@ -740,14 +816,43 @@ fn right_pane(
         for (index, (time, line)) in lyrics.iter().enumerate() {
             let active = Some(index) == active_line;
             let played = active_line.is_some_and(|current| index < current);
-            let color = if active {
+            let base_color = if active {
                 active_color
             } else if played {
                 played_color
             } else {
                 unplayed_color
             };
-            let size = if active { lyric_size + 3.0 } else { lyric_size };
+            let target_size = if active { lyric_size + 3.0 } else { lyric_size };
+            let size_id = egui::Id::new((
+                "now_playing_lyric_size",
+                current.map(|song| song.key.clone()),
+                index,
+            ));
+            let emphasis_id = egui::Id::new((
+                "now_playing_lyric_emphasis",
+                current.map(|song| song.key.clone()),
+                index,
+            ));
+            let size = if motion::reduce_motion() {
+                target_size
+            } else {
+                ui.ctx()
+                    .animate_value_with_time(size_id, target_size, motion::FAST_SECONDS)
+            };
+            let emphasis = if motion::reduce_motion() {
+                1.0
+            } else {
+                ui.ctx().animate_value_with_time(
+                    emphasis_id,
+                    if active { 1.0 } else { 0.76 },
+                    motion::FAST_SECONDS,
+                )
+            };
+            let color = with_alpha(
+                base_color,
+                (base_color.a() as f32 * emphasis).clamp(0.0, 255.0) as u8,
+            );
             let response = lyric_line(ui, width, line, size, color, active);
             if response.clicked() && lyrics_timed {
                 *seek = Some(

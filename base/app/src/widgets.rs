@@ -1,6 +1,6 @@
 use crate::icons::{self, Icon};
 use crate::model::{initials, Song};
-use crate::theme::{cover_palette, with_alpha, Palette};
+use crate::theme::{cover_palette, mix, with_alpha, Palette};
 use eframe::egui::{
     self, Align2, Color32, FontId, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
     Vec2,
@@ -224,20 +224,93 @@ pub fn toggle_switch(ui: &mut Ui, value: &mut bool, palette: &Palette) -> Respon
 pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let hovered = response.hovered();
-    let radius = size * 0.5;
-    if hovered {
-        ui.painter()
-            .circle_filled(rect.center(), radius + 2.0, with_alpha(palette.accent, 38));
+    let press = ui.ctx().animate_bool_with_time(
+        ui.id().with("play-press"),
+        response.is_pointer_button_down_on(),
+        0.10,
+    );
+    let morph = ui
+        .ctx()
+        .animate_bool_with_time(ui.id().with("play-morph"), playing, 0.18);
+    let radius = size * 0.5 * (1.0 - press * 0.035);
+    if hovered || press > 0.0 {
+        ui.painter().circle_filled(
+            rect.center(),
+            radius + 3.0,
+            with_alpha(palette.accent, (26.0 + press * 20.0) as u8),
+        );
     }
     ui.painter()
         .circle_filled(rect.center(), radius, palette.accent);
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(rect.center(), Vec2::splat(size * 0.46)),
-        if playing { Icon::Pause } else { Icon::Play },
-        palette.on_accent,
-        2.0,
+    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(size * 0.46));
+    if morph < 0.999 {
+        icons::paint(
+            ui.painter(),
+            icon_rect,
+            Icon::Play,
+            with_alpha(palette.on_accent, ((1.0 - morph) * 255.0) as u8),
+            2.0,
+        );
+    }
+    if morph > 0.001 {
+        icons::paint(
+            ui.painter(),
+            icon_rect,
+            Icon::Pause,
+            with_alpha(palette.on_accent, (morph * 255.0) as u8),
+            2.0,
+        );
+    }
+    response
+}
+
+/// A compact, low-cost spectrum strip. Values come from the audio source tap,
+/// so a paused player leaves the last snapshot visible instead of animating.
+pub fn spectrum_bars(
+    ui: &mut Ui,
+    values: &[f32],
+    palette: &Palette,
+    width: f32,
+    height: f32,
+) -> Response {
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width.max(20.0), height.max(18.0)), Sense::hover());
+    let painter = ui.painter();
+    let bottom = rect.bottom() - 3.0;
+    painter.line_segment(
+        [
+            egui::pos2(rect.left(), bottom + 1.0),
+            egui::pos2(rect.right(), bottom + 1.0),
+        ],
+        Stroke::new(1.0, with_alpha(palette.text, 20)),
     );
+    let any_signal = values.iter().any(|value| *value > 0.08);
+    if !any_signal {
+        painter.line_segment(
+            [
+                egui::pos2(rect.left(), bottom),
+                egui::pos2(rect.right(), bottom),
+            ],
+            Stroke::new(1.0, with_alpha(palette.accent, 42)),
+        );
+        return response;
+    }
+    let count = values.len().max(1);
+    let gap = 3.0;
+    let bar_w =
+        ((rect.width() - gap * (count.saturating_sub(1)) as f32) / count as f32).clamp(1.0, 15.0);
+    let usable = bottom - rect.top();
+    for (index, value) in values.iter().enumerate() {
+        // A gentle perceptual boost keeps quiet passages visible without
+        // turning the meter into fake full-height bars.
+        let level = value.clamp(0.0, 1.0).powf(0.62);
+        let h = (3.0 + usable * level).min(usable);
+        let x = rect.left() + index as f32 * (bar_w + gap);
+        let bar = Rect::from_min_size(egui::pos2(x, bottom - h), Vec2::new(bar_w, h));
+        let colour = mix(palette.accent, Color32::WHITE, level * 0.28);
+        painter.rect_filled(bar.expand(0.8), bar_w * 0.5, with_alpha(colour, 34));
+        painter.rect_filled(bar, bar_w * 0.5, with_alpha(colour, 190));
+    }
     response
 }
 

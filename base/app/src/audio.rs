@@ -1,5 +1,6 @@
 use crate::model::{EqProfile, EQ_BANDS, EQ_BAND_Q, EQ_FREQUENCIES};
 use crate::playback_source::PlaybackSource;
+use crate::spectrum::{Spectrum, SpectrumTap, BANDS};
 use cpal::traits::{DeviceTrait, HostTrait};
 use rodio::source::SineWave;
 use rodio::{OutputStream, OutputStreamHandle, Sink, Source};
@@ -12,6 +13,7 @@ pub struct AudioEngine {
     handle: OutputStreamHandle,
     sink: Sink,
     shared: Arc<RwLock<EqProfile>>,
+    spectrum: Arc<Spectrum>,
     device_name: String,
     volume: f32,
     speed: f32,
@@ -83,11 +85,9 @@ impl AudioEngine {
                 }
             }
         }
-        let device_name = device
-            .name()
-            .unwrap_or_else(|_| "System output".to_owned());
-        let (stream, handle) = opened
-            .map_err(|error| format!("Could not open {device_name}: {error}"))?;
+        let device_name = device.name().unwrap_or_else(|_| "System output".to_owned());
+        let (stream, handle) =
+            opened.map_err(|error| format!("Could not open {device_name}: {error}"))?;
         let sink =
             Sink::try_new(&handle).map_err(|error| format!("Could not open audio: {error}"))?;
         Ok(Self {
@@ -95,6 +95,7 @@ impl AudioEngine {
             handle,
             sink,
             shared,
+            spectrum: Arc::new(Spectrum::default()),
             device_name,
             volume: 0.8,
             speed: 1.0,
@@ -125,7 +126,17 @@ impl AudioEngine {
 
     fn make_source(&self, path: &Path) -> Result<EqSource<PlaybackSource>, String> {
         let source = PlaybackSource::open(path)?;
-        Ok(EqSource::new(source, self.shared.clone()))
+        Ok(EqSource::new(
+            source,
+            self.shared.clone(),
+            self.spectrum.clone(),
+        ))
+    }
+
+    /// Latest left-channel spectrum snapshot. If playback is paused the source
+    /// stops pulling samples, so the last values stay frozen.
+    pub fn spectrum(&self) -> [f32; BANDS] {
+        self.spectrum.values()
     }
 
     pub fn play(&mut self, path: &Path, start: f64, volume: f32, speed: f32) -> Result<(), String> {
@@ -244,7 +255,28 @@ pub(crate) fn transition_started(queued_next: bool, new_len: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::transition_started;
+    use super::{transition_started, EqSource};
+    use crate::model::EqProfile;
+    use crate::spectrum::Spectrum;
+    use rodio::source::SineWave;
+    use rodio::Source;
+    use std::sync::{Arc, RwLock};
+
+    #[test]
+    fn decoded_source_reaches_the_spectrum_tap() {
+        let shared = Arc::new(RwLock::new(EqProfile::default()));
+        let spectrum = Arc::new(Spectrum::default());
+        let source = SineWave::new(1_000.0f32).amplify(0.5);
+        let mut filtered = EqSource::new(source, shared, spectrum.clone());
+        for _ in 0..2_048 {
+            let _ = filtered.next();
+        }
+        let values = spectrum.values();
+        assert!(
+            values.iter().any(|value| *value > 0.2),
+            "spectrum stayed quiet: {values:?}"
+        );
+    }
 
     #[test]
     fn transition_requires_a_queued_source_and_one_remaining() {
@@ -339,6 +371,8 @@ impl Biquad {
 pub struct EqSource<S: Source<Item = f32>> {
     inner: S,
     shared: Arc<RwLock<EqProfile>>,
+    spectrum: Arc<Spectrum>,
+    tap: SpectrumTap,
     filters: Vec<[Biquad; EQ_BANDS]>,
     bass: Vec<Biquad>,
     channel: usize,
@@ -355,11 +389,13 @@ pub struct EqSource<S: Source<Item = f32>> {
 }
 
 impl<S: Source<Item = f32>> EqSource<S> {
-    pub fn new(inner: S, shared: Arc<RwLock<EqProfile>>) -> Self {
+    pub fn new(inner: S, shared: Arc<RwLock<EqProfile>>, spectrum: Arc<Spectrum>) -> Self {
         let channels = inner.channels().max(1) as usize;
         let sample_rate = inner.sample_rate();
         let cached = shared.read().map(|guard| guard.clone()).unwrap_or_default();
         let mut source = Self {
+            tap: SpectrumTap::new(sample_rate),
+            spectrum,
             inner,
             shared,
             filters: vec![[Biquad::default(); EQ_BANDS]; channels],
@@ -479,6 +515,9 @@ impl<S: Source<Item = f32>> Iterator for EqSource<S> {
             };
             value *= gain;
         }
+        if channel == 0 {
+            self.tap.push(value, &self.spectrum);
+        }
         self.channel = (self.channel + 1) % self.channels.max(1) as usize;
         Some(value.clamp(-1.0, 1.0))
     }
@@ -508,6 +547,7 @@ impl<S: Source<Item = f32>> Source for EqSource<S> {
     fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
         self.channel = 0;
         self.last_left = 0.0;
+        self.tap.reset();
         for channel in &mut self.filters {
             for filter in channel.iter_mut() {
                 filter.reset();

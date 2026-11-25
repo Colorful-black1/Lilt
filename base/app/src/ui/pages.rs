@@ -2676,6 +2676,22 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         }
                     },
                 );
+                let mut visualizer = app.state.settings.audio_visualizer;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Audio visualizer", "音频可视化"),
+                    app.t(
+                        "Show a 16-band spectrum measured from the decoded signal. Paused playback freezes it.",
+                        "显示来自解码音频的 16 段频谱。暂停时冻结。",
+                    ),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut visualizer, palette).clicked() {
+                            app.state.settings.audio_visualizer = visualizer;
+                            app.mark_dirty();
+                        }
+                    },
+                );
             });
             }
             if active_tab == SettingsTab::Desktop {

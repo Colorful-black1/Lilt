@@ -1,13 +1,20 @@
 package dev.lilt.player.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,18 +24,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +83,7 @@ import dev.lilt.player.library.PinyinSort
 import dev.lilt.player.library.SongSort
 import dev.lilt.player.library.letterForSong
 import dev.lilt.player.library.sortSongs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -831,23 +848,188 @@ private fun AlbumLibraryList(
         )
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Text(
-                albumCountLabel(albums.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-            )
+    var grid by rememberSaveable { mutableStateOf(true) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = when {
+            maxWidth >= 840.dp -> 5
+            maxWidth >= 620.dp -> 4
+            maxWidth >= 420.dp -> 3
+            else -> 2
         }
-        items(albums, key = { "${it.name}|${it.albumId}" }) { album ->
-            AlbumRow(
-                album = album,
-                isCurrent = album.songs.any { it.mediaId == player.mediaId },
-                onClick = { onOpenAlbum(album.name, album.albumId) },
-                onPlay = { onPlay(album) },
-            )
+        val header: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    albumCountLabel(albums.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { grid = !grid }) {
+                    Icon(
+                        if (grid) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                        contentDescription = if (grid) {
+                            t("List layout", "列表布局")
+                        } else {
+                            t("Grid layout", "网格布局")
+                        },
+                    )
+                }
+            }
         }
+        if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                itemsIndexed(
+                    albums,
+                    key = { _, album -> "${album.name}|${album.albumId}" },
+                ) { index, album ->
+                    StaggeredReveal(index) {
+                        AlbumCard(
+                            album = album,
+                            isCurrent = album.songs.any { it.mediaId == player.mediaId },
+                            onClick = { onOpenAlbum(album.name, album.albumId) },
+                            onPlay = { onPlay(album) },
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Box(Modifier.padding(horizontal = 14.dp)) { header() }
+                }
+                items(albums, key = { "${it.name}|${it.albumId}" }) { album ->
+                    AlbumRow(
+                        album = album,
+                        isCurrent = album.songs.any { it.mediaId == player.mediaId },
+                        onClick = { onOpenAlbum(album.name, album.albumId) },
+                        onPlay = { onPlay(album) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A quiet entrance that does not reserve or release layout space mid-grid. */
+@Composable
+private fun StaggeredReveal(index: Int, content: @Composable () -> Unit) {
+    val reduceMotion = LocalReduceMotion.current
+    var shown by remember(index) { mutableStateOf(reduceMotion || index > 11) }
+    LaunchedEffect(index, reduceMotion) {
+        if (!reduceMotion && !shown) {
+            delay(index * 30L)
+            shown = true
+        }
+    }
+    val alpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(220, easing = LiltMotion.EaseOut),
+        label = "album-reveal-alpha",
+    )
+    val offset by animateFloatAsState(
+        targetValue = if (shown) 0f else 10f,
+        animationSpec = tween(260, easing = LiltMotion.EaseOut),
+        label = "album-reveal-offset",
+    )
+    Box(
+        Modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = offset
+        },
+    ) { content() }
+}
+
+@Composable
+private fun AlbumCard(
+    album: AlbumGroup,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interaction, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                ),
+        ) {
+            AlbumArt(
+                albumId = album.coverAlbumId,
+                modifier = Modifier.fillMaxSize(),
+                corner = 16.dp,
+            )
+            if (isCurrent) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(16.dp),
+                        ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = t("Play album", "播放专辑"),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            album.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            album.artist,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

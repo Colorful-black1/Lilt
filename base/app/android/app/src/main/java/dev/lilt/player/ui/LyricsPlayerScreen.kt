@@ -1,5 +1,9 @@
 package dev.lilt.player.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -99,16 +104,22 @@ fun LyricsPlayerScreen(
     val active = activeLrcLine(document, player.positionMs, offsetMs)
     val listState = rememberLazyListState()
     val alpha = lyricsOpacity.coerceIn(0.35f, 1f)
+    val colors = rememberCoverColors(song?.albumId ?: -1L)
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
-        topBar = {
+    Box(Modifier.fillMaxSize()) {
+        ImmersiveBackdrop(colors, dim = 0.72f)
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
             AppBar(
                 title = song?.title ?: t("Lyrics", "歌词"),
                 onBack = onBack,
+                containerColor = Color.Transparent,
                 actions = {
                     IconButton(onClick = { onEdit(activeMediaId) }) {
                         Icon(Icons.Rounded.Edit, t("Edit lyrics", "编辑歌词"))
@@ -125,6 +136,12 @@ fun LyricsPlayerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AlbumArt(
+                    albumId = song?.albumId ?: -1L,
+                    modifier = Modifier.size(38.dp),
+                    corner = 10.dp,
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
                     listOf(song?.artist.orEmpty(), song?.album.orEmpty())
                         .filter { it.isNotBlank() }
@@ -133,6 +150,7 @@ fun LyricsPlayerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (!stored?.source.isNullOrBlank()) {
                     Spacer(Modifier.width(8.dp))
@@ -226,31 +244,58 @@ fun LyricsPlayerScreen(
                         itemsIndexed(document.lines) { index, line ->
                             val isActive = index == active
                             val played = active >= 0 && index < active
-                            val size = if (isActive) {
+                            val targetSize = if (isActive) {
                                 (lyricsFontSize + 7f).coerceIn(20f, 32f)
                             } else {
                                 (lyricsFontSize + 2f).coerceIn(15f, 24f)
                             }
+                            val size by animateFloatAsState(
+                                targetValue = targetSize,
+                                animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+                                label = "lyric-size",
+                            )
+                            val emphasis by animateFloatAsState(
+                                targetValue = when {
+                                    isActive -> 1f
+                                    played -> 0.46f
+                                    else -> 0.76f
+                                },
+                                animationSpec = tween(210, easing = LiltMotion.EaseOut),
+                                label = "lyric-emphasis",
+                            )
+                            val lineScale by animateFloatAsState(
+                                targetValue = if (isActive) 1.035f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.90f,
+                                    stiffness = 420f,
+                                ),
+                                label = "lyric-scale",
+                            )
+                            val activeBackground by animateColorAsState(
+                                targetValue = if (isActive) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                animationSpec = tween(220, easing = LiltMotion.EaseOut),
+                                label = "lyric-background",
+                            )
                             val color = when {
-                                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = alpha)
+                                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = alpha * emphasis)
                                 played -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    .copy(alpha = alpha * 0.50f)
+                                    .copy(alpha = alpha * emphasis)
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    .copy(alpha = alpha * 0.82f)
-                            }
-                            val background = if (isActive) {
-                                Modifier.background(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                                    RoundedCornerShape(14.dp),
-                                )
-                            } else {
-                                Modifier
+                                    .copy(alpha = alpha * emphasis)
                             }
                             Text(
                                 line.text,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(background)
+                                    .background(activeBackground, RoundedCornerShape(14.dp))
+                                    .graphicsLayer {
+                                        scaleX = lineScale
+                                        scaleY = lineScale
+                                    }
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable(enabled = document.timed) {
                                         vm.seekTo(lyricsSeekMs(line.timeMs, offsetMs))
@@ -271,7 +316,7 @@ fun LyricsPlayerScreen(
                             item { Spacer(Modifier.height(maxHeight / 2)) }
                         }
                     }
-                    val flatBackground = MaterialTheme.colorScheme.background
+                    val flatBackground = colors.deep.copy(alpha = 0.86f)
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -317,6 +362,7 @@ fun LyricsPlayerScreen(
                 vm = vm,
             )
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 

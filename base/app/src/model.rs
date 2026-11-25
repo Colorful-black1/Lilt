@@ -655,6 +655,8 @@ pub struct Settings {
     pub lyrics_font_size: f32,
     /// Lyric text opacity in percent, 30–100.
     pub lyrics_opacity: u8,
+    /// Draw the real-time decoded-audio spectrum on the now-playing page.
+    pub audio_visualizer: bool,
     /// `k_b_fdid`: "Fade-in volume when play", default 0, 0…4000 ms, step 250.
     pub fade_in_ms: u32,
     /// `k_b_fdod`: "Fade-out volume when pause", default 0, 0…4000 ms, step 250.
@@ -755,6 +757,7 @@ impl Default for Settings {
             playback_speed: 1.0,
             lyrics_font_size: 13.0,
             lyrics_opacity: 100,
+            audio_visualizer: true,
             // `k_b_fdid` / `k_b_fdod` default 0 ms.
             fade_in_ms: 0,
             fade_out_ms: 0,
@@ -1257,6 +1260,7 @@ mod tests {
         assert_eq!(settings.fade_out_ms, 0);
         assert_eq!(settings.lyrics_font_size, 13.0);
         assert_eq!(settings.lyrics_opacity, 100);
+        assert!(settings.audio_visualizer);
         assert!(settings.close_to_tray);
         assert!(!settings.minimize_to_tray);
         assert!(settings.global_hotkeys);

@@ -129,12 +129,12 @@ refreshed for the final heart-left / single-mode-button layout.
   saved lyrics show "暂无歌词" until lyrics are added in the app.
 
 ```text
-PC:      75 passed, 0 failed, 1 ignored
+PC:      80 passed, 0 failed, 1 ignored
 Android: 69 passed, 0 failed
 ```
 
 ```text
-dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,675,300 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,670,464 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,680,796 bytes
 base/app/Lilt-0.2.2-debug.apk         25,144,408 bytes
 ```

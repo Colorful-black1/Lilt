@@ -4,6 +4,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -187,61 +194,75 @@ fun HomeScreen(
                 }
                 else -> Unit
             }
-            if (tab == 0) {
-                FolderBrowser(
-                    vm = vm,
-                    tree = tree,
-                    node = node,
-                    songs = songs,
-                    player = player,
-                    favoriteIds = favoriteIds,
-                    folderPath = folderPath,
-                    onFolder = { folderPath = it },
-                    onRescan = vm::scan,
-                    onOpenPlayer = onOpenPlayer,
-                    onToggleFavorite = vm::toggleFavorite,
-                    onSongAction = { song, action ->
-                        when (action) {
-                            SongAction.PlayNext -> vm.enqueueNext(song)
-                            SongAction.AddToQueue -> vm.addToQueue(song)
-                            SongAction.AddToPlaylist -> songForPlaylist = song
-                            SongAction.EditTags -> onEditTags(song.mediaId)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            } else if (tab == 1) {
-                PlaylistBrowser(
-                    vm = vm,
-                    playlists = playlists,
-                    onCreate = { showNewPlaylist = true },
-                    onOpen = onOpenPlaylist,
-                    onImport = { importPlaylist.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
-                    modifier = Modifier.weight(1f),
-                )
+            if (scan is ScanState.Scanning && songs.isEmpty()) {
+                LoadingSkeleton(modifier = Modifier.weight(1f))
             } else {
-                LibraryBrowser(
-                    vm = vm,
-                    songs = songs,
-                    player = player,
-                    favoriteIds = favoriteIds,
-                    sectionName = librarySection,
-                    onSectionChange = { librarySection = it },
-                    locateRequest = locateRequest,
-                    onLocateConsumed = { locateRequest = 0 },
-                    onOpenPlayer = onOpenPlayer,
-                    onOpenAlbum = onOpenAlbum,
-                    onOpenArtist = onOpenArtist,
-                    onSongAction = { song, action ->
-                        when (action) {
-                            SongAction.PlayNext -> vm.enqueueNext(song)
-                            SongAction.AddToQueue -> vm.addToQueue(song)
-                            SongAction.AddToPlaylist -> songForPlaylist = song
-                            SongAction.EditTags -> onEditTags(song.mediaId)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
+                        slideInHorizontally { it / 18 }) togetherWith
+                        (fadeOut(tween(LiltMotion.FastMs)) +
+                            slideOutHorizontally { -it / 22 })
+                },
+                modifier = Modifier.weight(1f),
+                label = "home-tabs",
+            ) { selected ->
+                when (selected) {
+                    0 -> FolderBrowser(
+                        vm = vm,
+                        tree = tree,
+                        node = node,
+                        songs = songs,
+                        player = player,
+                        favoriteIds = favoriteIds,
+                        folderPath = folderPath,
+                        onFolder = { folderPath = it },
+                        onRescan = vm::scan,
+                        onOpenPlayer = onOpenPlayer,
+                        onToggleFavorite = vm::toggleFavorite,
+                        onSongAction = { song, action ->
+                            when (action) {
+                                SongAction.PlayNext -> vm.enqueueNext(song)
+                                SongAction.AddToQueue -> vm.addToQueue(song)
+                                SongAction.AddToPlaylist -> songForPlaylist = song
+                                SongAction.EditTags -> onEditTags(song.mediaId)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    1 -> PlaylistBrowser(
+                        vm = vm,
+                        playlists = playlists,
+                        onCreate = { showNewPlaylist = true },
+                        onOpen = onOpenPlaylist,
+                        onImport = { importPlaylist.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    else -> LibraryBrowser(
+                        vm = vm,
+                        songs = songs,
+                        player = player,
+                        favoriteIds = favoriteIds,
+                        sectionName = librarySection,
+                        onSectionChange = { librarySection = it },
+                        locateRequest = locateRequest,
+                        onLocateConsumed = { locateRequest = 0 },
+                        onOpenPlayer = onOpenPlayer,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenArtist = onOpenArtist,
+                        onSongAction = { song, action ->
+                            when (action) {
+                                SongAction.PlayNext -> vm.enqueueNext(song)
+                                SongAction.AddToQueue -> vm.addToQueue(song)
+                                SongAction.AddToPlaylist -> songForPlaylist = song
+                                SongAction.EditTags -> onEditTags(song.mediaId)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             }
         }
     }

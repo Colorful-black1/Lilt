@@ -27,7 +27,10 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -247,14 +250,18 @@ class PlaybackService : MediaSessionService() {
                     overlay?.applyState(overlayState())
                     WidgetRenderer.update(this, player)
                 }
+                "audio_visualizer" -> {
+                    AudioSpectrum.setEnabled(settingsPrefs.getBoolean(key, true))
+                }
             }
         }
     private var settingsListenerRegistered = false
 
     override fun onCreate() {
         super.onCreate()
+        AudioSpectrum.setEnabled(settingsPrefs.getBoolean("audio_visualizer", true))
         loadEffectState()
-        val exo = ExoPlayer.Builder(this)
+        val exo = ExoPlayer.Builder(this, SpectrumRenderersFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -280,6 +287,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                AudioSpectrum.reset()
                 loadOverlayLyrics(mediaItem?.mediaId?.toLongOrNull() ?: -1L)
                 updateMediaButtons()
                 maybeFetchOnlineLyrics(mediaItem)
@@ -1413,4 +1421,23 @@ class PlaybackService : MediaSessionService() {
         const val CMD_TOGGLE_FLOATING_LYRICS = "dev.lilt.player.TOGGLE_FLOATING_LYRICS"
         const val ACTION_FLOATING_REFRESH = "dev.lilt.player.FLOATING_REFRESH"
     }
+}
+
+/**
+ * Keeps the normal default audio sink, adding one pass-through processor that
+ * measures the decoded signal. No RECORD_AUDIO permission and no output-mix
+ * capture are involved.
+ */
+@UnstableApi
+private class SpectrumRenderersFactory(context: Context) :
+    DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioTrackPlaybackParams: Boolean,
+    ): AudioSink = DefaultAudioSink.Builder(context)
+        .setAudioProcessors(arrayOf(SpectrumAudioProcessor()))
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+        .build()
 }

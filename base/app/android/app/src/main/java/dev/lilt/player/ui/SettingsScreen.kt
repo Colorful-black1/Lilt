@@ -167,6 +167,7 @@ fun SettingsScreen(
     val fadeOut by vm.fadeOutMs.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
     val lyricsOpacity by vm.lyricsOpacity.collectAsStateWithLifecycle()
+    val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val floatingLyrics by vm.floatingLyrics.collectAsStateWithLifecycle()
     val floatingLocked by vm.floatingLyricsLocked.collectAsStateWithLifecycle()
     val floatingFontSize by vm.floatingFontSize.collectAsStateWithLifecycle()
@@ -458,6 +459,15 @@ fun SettingsScreen(
                     valueMs = fadeOut,
                     onChange = vm::setFadeOutMs,
                 )
+                SettingSwitch(
+                    title = t("Audio visualizer", "音频可视化"),
+                    body = t(
+                        "A 16-band spectrum measured from the decoded audio. Pauses freeze it and it never captures microphone input.",
+                        "根据解码后的音频显示 16 段频谱。暂停时冻结，不读取麦克风。",
+                    ),
+                    checked = visualizer,
+                ) { vm.setVisualizer(it) }
+                Spacer(Modifier.height(8.dp))
                 Text(
                     t(
                         "Output follows the phone's sound settings. Use the hardware volume keys while music plays.",

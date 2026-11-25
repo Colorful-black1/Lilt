@@ -420,6 +420,100 @@ fn hsv(h: f32, s: f32, v: f32) -> Color32 {
     )
 }
 
+/// Extracts a muted, dark-friendly palette from RGBA cover pixels. The cover
+/// can be any size; sampling is capped so switching albums never stalls the UI.
+pub fn cover_palette_from_image(pixels: &[u8], accent: Color32) -> Option<CoverPalette> {
+    let count = pixels.len() / 4;
+    if count == 0 {
+        return None;
+    }
+    let step = (count / 8_000).max(1);
+    let mut counts = [0u32; 512];
+    let mut sum_r = [0u64; 512];
+    let mut sum_g = [0u64; 512];
+    let mut sum_b = [0u64; 512];
+    for index in (0..count).step_by(step) {
+        let offset = index * 4;
+        let alpha = pixels[offset + 3];
+        if alpha < 160 {
+            continue;
+        }
+        let r = pixels[offset];
+        let g = pixels[offset + 1];
+        let b = pixels[offset + 2];
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        if max < 20 || min > 242 || max - min < 8 {
+            continue;
+        }
+        let bucket = ((r as usize >> 5) << 6) | ((g as usize >> 5) << 3) | (b as usize >> 5);
+        counts[bucket] += 1;
+        sum_r[bucket] += r as u64;
+        sum_g[bucket] += g as u64;
+        sum_b[bucket] += b as u64;
+    }
+
+    let mut best = None;
+    let mut best_score = 0.0f32;
+    for bucket in 0..counts.len() {
+        if counts[bucket] == 0 {
+            continue;
+        }
+        let count = counts[bucket] as f32;
+        let r = sum_r[bucket] as f32 / count;
+        let g = sum_g[bucket] as f32 / count;
+        let b = sum_b[bucket] as f32 / count;
+        let (_, saturation, value) = rgb_to_hsv(r, g, b);
+        let score = count * (0.35 + saturation) * (0.55 + value * 0.65);
+        if score > best_score {
+            best_score = score;
+            best = Some((r, g, b, counts[bucket]));
+        }
+    }
+    let (r, g, b, seen) = best?;
+    if seen < 4 {
+        return None;
+    }
+    let (hue, saturation, _) = rgb_to_hsv(r, g, b);
+    let saturation = saturation.max(0.16);
+    Some(CoverPalette {
+        base: hsv(hue, saturation * 0.62, 0.22),
+        deep: hsv(hue, saturation * 0.72, 0.09),
+        tint: hsv(hue, saturation * 0.72, 0.84),
+        glow: mix(
+            hsv((hue + 24.0) % 360.0, saturation * 0.64, 0.70),
+            accent,
+            0.26,
+        ),
+        ink: Color32::from_rgb(0xF7, 0xF2, 0xE9),
+        stripe: with_alpha(Color32::from_rgb(0xFF, 0xFF, 0xFF), 26),
+    })
+}
+
+fn rgb_to_hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let r = r / 255.0;
+    let g = g / 255.0;
+    let b = b / 255.0;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let hue = if delta <= f32::EPSILON {
+        0.0
+    } else if max == r {
+        60.0 * (((g - b) / delta) % 6.0)
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    let saturation = if max <= f32::EPSILON {
+        0.0
+    } else {
+        delta / max
+    };
+    (hue.rem_euclid(360.0), saturation, max)
+}
+
 pub fn cover_palette(seed: &str, accent: Color32, dark: bool) -> CoverPalette {
     let hash = hash_str(seed);
     let hue = (hash % 360) as f32;
@@ -435,5 +529,28 @@ pub fn cover_palette(seed: &str, accent: Color32, dark: bool) -> CoverPalette {
         glow,
         ink: Color32::from_rgb(0xF7, 0xF2, 0xE9),
         stripe: with_alpha(Color32::from_rgb(0xFF, 0xFF, 0xFF), 26),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dominant_cover_colour_keeps_its_hue() {
+        let mut pixels = Vec::new();
+        for _ in 0..128 {
+            pixels.extend_from_slice(&[225, 104, 36, 255]);
+        }
+        let palette = cover_palette_from_image(&pixels, Color32::WHITE).expect("palette");
+        assert!(palette.tint.r() > palette.tint.b());
+        assert!(palette.base.r() < palette.tint.r());
+    }
+
+    #[test]
+    fn an_empty_or_flat_cover_falls_back_to_none() {
+        assert!(cover_palette_from_image(&[], Color32::WHITE).is_none());
+        let grey = [128u8, 128, 128, 255].repeat(64);
+        assert!(cover_palette_from_image(&grey, Color32::WHITE).is_none());
     }
 }

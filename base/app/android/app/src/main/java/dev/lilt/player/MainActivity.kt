@@ -12,6 +12,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +65,7 @@ import dev.lilt.player.ui.AboutScreen
 import dev.lilt.player.ui.ArtistDetailScreen
 import dev.lilt.player.ui.DuplicatesScreen
 import dev.lilt.player.ui.HomeScreen
+import dev.lilt.player.ui.LiltMotion
 import dev.lilt.player.ui.LiltTheme
 import dev.lilt.player.ui.LyricsScreen
 import dev.lilt.player.ui.LyricsPlayerScreen
@@ -157,7 +165,19 @@ private fun LiltRoot(vm: LiltViewModel) {
 
 @Composable
 private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
-    NavHost(navController = nav, startDestination = "home") {
+    NavHost(
+        navController = nav,
+        startDestination = "home",
+        enterTransition = {
+            fadeIn(tween(220, easing = LiltMotion.EaseOut)) +
+                slideInHorizontally { it / 22 }
+        },
+        exitTransition = { fadeOut(tween(150)) },
+        popEnterTransition = { fadeIn(tween(200)) },
+        popExitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally { it / 26 }
+        },
+    ) {
         composable("home") {
             HomeScreen(
                 vm = vm,
@@ -171,7 +191,18 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 onEditTags = { nav.navigate("tags/$it") },
             )
         }
-        composable("player") {
+        composable(
+            "player",
+            enterTransition = {
+                fadeIn(tween(230)) + slideInVertically(tween(LiltMotion.ScreenMs, easing = LiltMotion.EaseOut)) { it / 3 }
+            },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(200)) },
+            popExitTransition = {
+                fadeOut(tween(190)) +
+                    slideOutVertically(tween(LiltMotion.ScreenMs, easing = LiltMotion.EaseOut)) { it / 3 }
+            },
+        ) {
             PlayerScreen(
                 vm = vm,
                 onBack = { nav.popBackStack() },
@@ -186,7 +217,15 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
             LyricsScreen(vm = vm, mediaId = id, onBack = { nav.popBackStack() })
         }
-        composable("lyrics-view/{id}") { entry ->
+        composable(
+            "lyrics-view/{id}",
+            enterTransition = {
+                fadeIn(tween(240)) + slideInVertically(tween(LiltMotion.ScreenMs, easing = LiltMotion.EaseOut)) { it / 4 }
+            },
+            popExitTransition = {
+                fadeOut(tween(190)) + slideOutVertically(tween(LiltMotion.ScreenMs)) { it / 4 }
+            },
+        ) { entry ->
             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
             LyricsPlayerScreen(
                 vm = vm,

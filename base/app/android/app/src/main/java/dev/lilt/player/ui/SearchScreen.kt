@@ -1,5 +1,10 @@
 package dev.lilt.player.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -92,66 +97,75 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { record() }),
             )
 
-            if (query.isBlank()) {
-                if (searchHistory.isEmpty()) {
-                    EmptyState(
-                        title = t("Type to search", "输入以搜索"),
-                        body = t(
-                            "Results cover songs, albums, artists, folders and playlists on this phone.",
-                            "搜索范围包括本机的歌曲、专辑、艺术家、文件夹和播放列表。",
-                        ),
+            val mode = when {
+                query.isBlank() -> 0
+                results.isEmpty -> 1
+                else -> 2
+            }
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = {
+                    fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) togetherWith
+                        fadeOut(tween(LiltMotion.FastMs))
+                },
+                modifier = Modifier.weight(1f),
+                label = "search-content",
+            ) { contentMode ->
+                when (contentMode) {
+                    0 -> if (searchHistory.isEmpty()) {
+                        EmptyState(
+                            title = t("Type to search", "输入以搜索"),
+                            body = t(
+                                "Results cover songs, albums, artists, folders and playlists on this phone.",
+                                "搜索范围包括本机的歌曲、专辑、艺术家、文件夹和播放列表。",
+                            ),
+                        )
+                    } else {
+                        SearchHistory(
+                            queries = searchHistory.map { it.query },
+                            onPick = { query = it },
+                            onClear = vm::clearSearchHistory,
+                        )
+                    }
+                    1 -> EmptyState(
+                        title = t("No matches", "没有匹配项"),
+                        body = t("Try a shorter word or a different spelling.", "试试更短的关键词或不同拼写。"),
                     )
-                } else {
-                    SearchHistory(
-                        queries = searchHistory.map { it.query },
-                        onPick = { query = it },
-                        onClear = vm::clearSearchHistory,
+                    else -> SearchResultList(
+                        results = results,
+                        query = query.trim(),
+                        player = player,
+                        favoriteIds = favoriteIds,
+                        onPlay = { list, index ->
+                            record()
+                            vm.playSongs(list, index)
+                            onOpenPlayer()
+                        },
+                        onToggleFavorite = vm::toggleFavorite,
+                        onSongAction = { song, action ->
+                            when (action) {
+                                SongAction.PlayNext -> vm.enqueueNext(song)
+                                SongAction.AddToQueue -> vm.addToQueue(song)
+                                SongAction.AddToPlaylist -> Unit
+                                SongAction.EditTags -> onEditTags(song.mediaId)
+                            }
+                        },
+                        onOpenPlaylist = {
+                            record()
+                            onOpenPlaylist(it)
+                        },
+                        onOpenAlbum = { name, id ->
+                            record()
+                            onOpenAlbum(name, id)
+                        },
+                        onOpenArtist = {
+                            record()
+                            onOpenArtist(it)
+                        },
+                        record = { record() },
                     )
                 }
-                return@Column
             }
-
-            if (results.isEmpty) {
-                EmptyState(
-                    title = t("No matches", "没有匹配项"),
-                    body = t("Try a shorter word or a different spelling.", "试试更短的关键词或不同拼写。"),
-                )
-                return@Column
-            }
-
-            SearchResultList(
-                results = results,
-                query = query.trim(),
-                player = player,
-                favoriteIds = favoriteIds,
-                onPlay = { list, index ->
-                    record()
-                    vm.playSongs(list, index)
-                    onOpenPlayer()
-                },
-                onToggleFavorite = vm::toggleFavorite,
-                onSongAction = { song, action ->
-                    when (action) {
-                        SongAction.PlayNext -> vm.enqueueNext(song)
-                        SongAction.AddToQueue -> vm.addToQueue(song)
-                        SongAction.AddToPlaylist -> Unit
-                        SongAction.EditTags -> onEditTags(song.mediaId)
-                    }
-                },
-                onOpenPlaylist = {
-                    record()
-                    onOpenPlaylist(it)
-                },
-                onOpenAlbum = { name, id ->
-                    record()
-                    onOpenAlbum(name, id)
-                },
-                onOpenArtist = {
-                    record()
-                    onOpenArtist(it)
-                },
-                record = { record() },
-            )
         }
     }
 }

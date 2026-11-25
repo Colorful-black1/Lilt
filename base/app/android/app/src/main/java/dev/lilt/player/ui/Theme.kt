@@ -60,13 +60,14 @@ private fun scheme(theme: String, accent: Color) = when (theme) {
         primary = accent,
         onPrimary = Color(0xFF201A12),
         secondary = accent,
-        background = Color(0xFF000000),
-        onBackground = Color(0xFFF1EDE6),
-        surface = Color(0xFF0C0C0F),
-        onSurface = Color(0xFFF1EDE6),
-        surfaceVariant = Color(0xFF18171D),
-        onSurfaceVariant = Color(0xFFB8B1C4),
-        outline = Color(0xFF2B2932),
+        background = Color(0xFF070709),
+        onBackground = Color(0xFFF3EFE8),
+        surface = Color(0xFF101014),
+        onSurface = Color(0xFFF3EFE8),
+        surfaceVariant = Color(0xFF1B1A21),
+        onSurfaceVariant = Color(0xFFB9B3C2),
+        outline = Color(0xFF302D38),
+        surfaceContainerHighest = Color(0xFF23212A),
     )
 }
 
@@ -90,7 +91,10 @@ fun LiltTheme(theme: String, accentId: String, language: String, content: @Compo
     val chosen = if (theme == "system") {
         if (dark) "dark" else "light"
     } else theme
-    CompositionLocalProvider(LocalLanguage provides language) {
+    CompositionLocalProvider(
+        LocalLanguage provides language,
+        LocalReduceMotion provides rememberReduceMotion(),
+    ) {
         MaterialTheme(
             colorScheme = scheme(chosen, accentColor(accentId)),
             typography = typography,

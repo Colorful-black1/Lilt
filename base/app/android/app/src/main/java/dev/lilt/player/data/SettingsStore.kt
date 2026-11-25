@@ -49,6 +49,8 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getFloat("lyrics_font_size", 15f))
     val lyricsOpacity: StateFlow<Float> =
         MutableStateFlow(prefs.getFloat("lyrics_opacity", 1f))
+    val visualizer: StateFlow<Boolean> =
+        MutableStateFlow(prefs.getBoolean("audio_visualizer", true))
     val floatingLyrics: StateFlow<Boolean> =
         MutableStateFlow(prefs.getBoolean("floating_lyrics", false))
     val floatingLyricsLocked: StateFlow<Boolean> =
@@ -105,6 +107,9 @@ class SettingsStore(context: Context) {
                 "lyrics_font_size" ->
                     (lyricsFontSize as MutableStateFlow).value =
                         prefs.getFloat(key, 15f)
+                "audio_visualizer" ->
+                    (visualizer as MutableStateFlow).value =
+                        prefs.getBoolean(key, true)
                 "shuffle" ->
                     (shuffle as MutableStateFlow).value = prefs.getBoolean(key, false)
                 "repeat_mode" ->
@@ -202,6 +207,11 @@ class SettingsStore(context: Context) {
         val cleaned = value.coerceIn(0.35f, 1f)
         prefs.edit { putFloat("lyrics_opacity", cleaned) }
         (lyricsOpacity as MutableStateFlow).value = cleaned
+    }
+
+    fun setVisualizer(value: Boolean) {
+        prefs.edit { putBoolean("audio_visualizer", value) }
+        (visualizer as MutableStateFlow).value = value
     }
 
     fun setFloatingLyrics(value: Boolean) {
@@ -320,6 +330,7 @@ class SettingsStore(context: Context) {
         rememberQueuePositions = rememberQueuePositions.value,
         lyricsFontSize = lyricsFontSize.value,
         lyricsOpacity = lyricsOpacity.value,
+        visualizer = visualizer.value,
         floatingLyrics = floatingLyrics.value,
         floatingLyricsLocked = floatingLyricsLocked.value,
         floatingFontSize = floatingFontSize.value,
@@ -356,6 +367,7 @@ class SettingsStore(context: Context) {
         setRememberQueuePositions(backup.rememberQueuePositions)
         setLyricsFontSize(backup.lyricsFontSize)
         setLyricsOpacity(backup.lyricsOpacity)
+        setVisualizer(backup.visualizer)
         setFloatingLyrics(backup.floatingLyrics)
         setFloatingLyricsLocked(backup.floatingLyricsLocked)
         setFloatingFontSize(backup.floatingFontSize)

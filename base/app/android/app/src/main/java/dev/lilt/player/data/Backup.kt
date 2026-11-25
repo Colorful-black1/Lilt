@@ -365,6 +365,7 @@ data class BackupSettings(
     val rememberQueuePositions: Boolean = true,
     val lyricsFontSize: Float = 15f,
     val lyricsOpacity: Float = 1f,
+    val visualizer: Boolean = true,
     val floatingLyrics: Boolean = false,
     val floatingLyricsLocked: Boolean = false,
     val floatingFontSize: Float = 26f,
@@ -397,6 +398,7 @@ data class BackupSettings(
         put("rememberQueuePositions", rememberQueuePositions)
         put("lyricsFontSize", lyricsFontSize)
         put("lyricsOpacity", lyricsOpacity)
+        put("visualizer", visualizer)
         put("floatingLyrics", floatingLyrics)
         put("floatingLyricsLocked", floatingLyricsLocked)
         put("floatingFontSize", floatingFontSize)
@@ -451,6 +453,7 @@ data class BackupSettings(
             rememberQueuePositions = json.booleanOr("rememberQueuePositions", true),
             lyricsFontSize = json.floatOr("lyricsFontSize", 15f, 12f, 24f),
             lyricsOpacity = json.floatOr("lyricsOpacity", 1f, 0.35f, 1f),
+            visualizer = json.booleanOr("visualizer", true),
             floatingLyrics = json.booleanOr("floatingLyrics", false),
             floatingLyricsLocked = json.booleanOr("floatingLyricsLocked", false),
             floatingFontSize = json.floatOr("floatingFontSize", 26f, 18f, 44f),

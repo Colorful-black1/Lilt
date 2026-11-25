@@ -14,6 +14,7 @@ mod lyrics_fetch;
 mod model;
 mod playback_source;
 mod secret;
+mod spectrum;
 mod theme;
 mod ui;
 mod update;

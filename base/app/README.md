@@ -125,6 +125,14 @@ Set `LILT_DATA_DIR` to use a different data folder.
   short accent underline. Clicking any timed line seeks to it. The **Details** tab keeps Up
   next and the file card. The **Queue** button opens the play queue as a right-side drawer
   over the player, with X/Escape to close; the list page uses the same drawer.
+- **Immersive player motion and real spectrum.** The player background now takes its
+  palette from the embedded cover (with a generated fallback), cross-fades when the song
+  changes and drifts slowly behind the lyrics. The cover has a 1.8 % breathing scale only
+  while playing and settles when paused; the play/pause icon morphs, lyric lines ease into
+  their emphasis, and the current line keeps the same playback clock. **Settings → General →
+  Audio → Audio visualizer** draws a 16-band spectrum measured from the decoded left channel
+  (40 Hz snapshot, frozen while paused); it is off the paint thread and respects the Windows
+  reduced-animation setting. See `../../docs/ui-motion-system.md` for the tokens.
 - **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
   lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
   page has the same sort menu as the song list, with title/artist/album/duration/date/

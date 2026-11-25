@@ -5,7 +5,30 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +37,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -66,6 +90,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -74,9 +99,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +115,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
@@ -133,6 +163,126 @@ fun artBrush(seed: Long): Brush {
     return Brush.linearGradient(listOf(pair.first, pair.second))
 }
 
+/**
+ * Four colours taken from the current cover. They are intentionally dark
+ * enough for white copy, and the fallback uses the same seed palette as the
+ * generated cover so the first frame does not flash a different hue.
+ */
+data class CoverColors(
+    val base: Color,
+    val deep: Color,
+    val tint: Color,
+    val glow: Color,
+)
+
+private val coverColorCache = LruCache<Long, CoverColors>(64)
+
+private fun hsvColor(hue: Float, saturation: Float, value: Float): Color {
+    val color = android.graphics.Color.HSVToColor(
+        floatArrayOf(
+            hue.coerceIn(0f, 360f),
+            saturation.coerceIn(0f, 1f),
+            value.coerceIn(0f, 1f),
+        ),
+    )
+    return Color(color)
+}
+
+private fun fallbackCoverColors(seed: Long): CoverColors {
+    val pair = artPalettes[(seed.absoluteValue % artPalettes.size).toInt()]
+    return CoverColors(
+        base = lerp(pair.first, Color(0xFF050507), 0.52f),
+        deep = lerp(pair.first, Color(0xFF020203), 0.78f),
+        tint = lerp(pair.second, Color.White, 0.16f),
+        glow = lerp(pair.second, pair.first, 0.26f),
+    )
+}
+
+private fun extractCoverColors(bitmap: Bitmap): CoverColors? {
+    val sampleW = minOf(bitmap.width, 56)
+    val sampleH = minOf(bitmap.height, 56)
+    if (sampleW <= 0 || sampleH <= 0) return null
+    val width = maxOf(1, bitmap.width / sampleW)
+    val height = maxOf(1, bitmap.height / sampleH)
+    val columns = bitmap.width / width
+    val rows = bitmap.height / height
+    if (columns <= 0 || rows <= 0) return null
+    val pixels = IntArray(columns * rows)
+    bitmap.getPixels(pixels, 0, columns, 0, 0, columns, rows)
+
+    val counts = IntArray(8 * 8 * 8)
+    val sumR = IntArray(counts.size)
+    val sumG = IntArray(counts.size)
+    val sumB = IntArray(counts.size)
+    val hsv = FloatArray(3)
+    for (pixel in pixels) {
+        val alpha = pixel ushr 24 and 0xFF
+        if (alpha < 160) continue
+        val r = pixel ushr 16 and 0xFF
+        val g = pixel ushr 8 and 0xFF
+        val b = pixel and 0xFF
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        if (max < 20 || min > 242 || max - min < 8) continue
+        val index = (r shr 5 shl 6) or (g shr 5 shl 3) or (b shr 5)
+        counts[index]++
+        sumR[index] += r
+        sumG[index] += g
+        sumB[index] += b
+    }
+
+    var best = -1
+    var bestScore = 0f
+    for (index in counts.indices) {
+        val count = counts[index]
+        if (count == 0) continue
+        val r = sumR[index] / count
+        val g = sumG[index] / count
+        val b = sumB[index] / count
+        android.graphics.Color.colorToHSV(android.graphics.Color.rgb(r, g, b), hsv)
+        val brightness = hsv[2].coerceIn(0f, 1f)
+        val score = count * (0.35f + hsv[1]) * (0.55f + brightness * 0.65f)
+        if (score > bestScore) {
+            bestScore = score
+            best = index
+        }
+    }
+    if (best < 0) return null
+    val count = counts[best]
+    val r = sumR[best] / count
+    val g = sumG[best] / count
+    val b = sumB[best] / count
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb(r, g, b), hsv)
+    val hue = hsv[0]
+    val sat = hsv[1].coerceAtLeast(0.16f)
+    return CoverColors(
+        base = hsvColor(hue, sat * 0.62f, 0.22f),
+        deep = hsvColor(hue, sat * 0.72f, 0.09f),
+        tint = hsvColor(hue, sat * 0.72f, 0.84f),
+        glow = hsvColor((hue + 24f) % 360f, sat * 0.64f, 0.70f),
+    )
+}
+
+@Composable
+fun rememberCoverColors(albumId: Long): CoverColors {
+    val context = LocalContext.current
+    val fallback = remember(albumId) {
+        coverColorCache.get(albumId) ?: fallbackCoverColors(albumId)
+    }
+    val colors by produceState(initialValue = fallback, albumId) {
+        coverColorCache.get(albumId)?.let {
+            value = it
+            return@produceState
+        }
+        val bitmap = loadAlbumArt(albumId, context.contentResolver) ?: return@produceState
+        extractCoverColors(bitmap)?.let {
+            coverColorCache.put(albumId, it)
+            value = it
+        }
+    }
+    return colors
+}
+
 @Composable
 fun AlbumArt(
     albumId: Long,
@@ -144,26 +294,33 @@ fun AlbumArt(
     val bitmap by produceState<Bitmap?>(initialValue = artCache.get(albumId), albumId) {
         value = loadAlbumArt(albumId, context.contentResolver)
     }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(corner))
-            .background(artBrush(albumId)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap!!.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-        } else if (showNote) {
-            Icon(
-                Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.82f),
-                modifier = Modifier.size(28.dp),
-            )
+    Crossfade(
+        targetState = bitmap,
+        animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+        label = "album-art",
+        modifier = modifier.clip(RoundedCornerShape(corner)),
+    ) { image ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(artBrush(albumId)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (image != null) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else if (showNote) {
+                Icon(
+                    Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.82f),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
     }
 }
@@ -621,7 +778,12 @@ fun PlayerQueueBar(
     var showSaveQueue by remember { mutableStateOf(false) }
 
     Column {
-        if (state.itemCount > 0) {
+        AnimatedVisibility(
+            visible = state.itemCount > 0,
+            enter = fadeIn(tween(LiltMotion.FastMs)) + expandVertically(),
+            exit = fadeOut(tween(LiltMotion.PressMs)) + shrinkVertically(),
+            label = "queue-bar",
+        ) {
             QueueButton(state.itemCount) { showQueue = true }
         }
         MiniPlayer(
@@ -665,54 +827,103 @@ fun PlayerQueueBar(
 
 @Composable
 fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
-    if (state.title.isBlank()) return
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 10.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .clickable(onClick = onOpen),
+    AnimatedVisibility(
+        visible = state.title.isNotBlank(),
+        enter = slideInVertically(
+            initialOffsetY = { it / 3 },
+            animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+        ) + fadeIn(tween(LiltMotion.FastMs)) + expandVertically(),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 4 },
+            animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
+        ) + fadeOut(tween(LiltMotion.PressMs)) + shrinkVertically(),
+        label = "mini-player",
     ) {
-        Column {
-            val progress = if (state.durationMs > 0)
-                (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AlbumArt(albumId = state.albumId, modifier = Modifier.size(42.dp), corner = 8.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        state.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            tonalElevation = 6.dp,
+            shadowElevation = 14.dp,
+            shape = shape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .clickable(onClick = onOpen),
+        ) {
+            Column {
+                val target = if (state.durationMs > 0) {
+                    (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                } else {
+                    0f
                 }
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = t("Play or pause", "播放或暂停"),
-                        tint = MaterialTheme.colorScheme.primary,
+                val progress by animateFloatAsState(
+                    targetValue = target,
+                    animationSpec = tween(520, easing = LinearEasing),
+                    label = "mini-progress",
+                )
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AlbumArt(
+                        albumId = state.albumId,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .shadow(8.dp, RoundedCornerShape(10.dp)),
+                        corner = 10.dp,
                     )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = t("Next", "下一首"))
+                    Spacer(Modifier.width(11.dp))
+                    AnimatedContent(
+                        targetState = state.title to state.artist,
+                        transitionSpec = {
+                            (fadeIn(tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut)) +
+                                slideInVertically { it / 5 }) togetherWith
+                                (fadeOut(tween(LiltMotion.PressMs)) + slideOutVertically { -it / 6 })
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = "mini-track",
+                    ) { (title, artist) ->
+                        Column {
+                            Text(
+                                title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                artist,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onToggle) {
+                        AnimatedContent(
+                            targetState = state.isPlaying,
+                            transitionSpec = {
+                                (fadeIn(tween(LiltMotion.PressMs)) +
+                                    scaleIn(initialScale = 0.72f)) togetherWith
+                                    (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
+                            },
+                            label = "mini-play",
+                        ) { playing ->
+                            Icon(
+                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = t("Play or pause", "播放或暂停"),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onNext) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = t("Next", "下一首"))
+                    }
                 }
             }
         }
@@ -752,20 +963,50 @@ fun CenteredTransport(
                     modifier = Modifier.size(iconSize),
                 )
             }
+            val playInteraction = remember { MutableInteractionSource() }
+            val shape = CircleShape
             Box(
                 modifier = Modifier
                     .size(playSize)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClick = onPlayPause),
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = shape,
+                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
+                    )
+                    .clip(shape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                            ),
+                        ),
+                    )
+                    .pressScale(playInteraction, pressedScale = 0.92f)
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onPlayPause,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = t("Play or pause", "播放或暂停"),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(if (playSize >= 70.dp) 38.dp else 34.dp),
-                )
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = {
+                        (fadeIn(tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut)) +
+                            scaleIn(initialScale = 0.68f)) togetherWith
+                            (fadeOut(tween(90)) + scaleOut(targetScale = 0.68f))
+                    },
+                    label = "play-pause",
+                ) { playing ->
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = t("Play or pause", "播放或暂停"),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(if (playSize >= 70.dp) 38.dp else 34.dp),
+                    )
+                }
             }
             IconButton(onClick = onNext, modifier = Modifier.size(sideSize)) {
                 Icon(
@@ -853,6 +1094,28 @@ fun FavoriteButton(
     inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 24.dp,
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val pop = remember { Animatable(1f) }
+    var wasFavorite by remember { mutableStateOf(favorite) }
+    LaunchedEffect(favorite) {
+        if (favorite && !wasFavorite && !reduceMotion) {
+            pop.snapTo(0.78f)
+            pop.animateTo(1.16f, spring(dampingRatio = 0.52f, stiffness = 500f))
+            pop.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f))
+        } else {
+            pop.animateTo(1f, tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut))
+        }
+        wasFavorite = favorite
+    }
+    val tint by animateColorAsState(
+        targetValue = when {
+            !enabled -> inactiveTint.copy(alpha = 0.38f)
+            favorite -> activeTint
+            else -> inactiveTint
+        },
+        animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+        label = "favorite-tint",
+    )
     IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
         Icon(
             if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -861,12 +1124,13 @@ fun FavoriteButton(
             } else {
                 t("Favorite", "收藏")
             },
-            tint = when {
-                !enabled -> inactiveTint.copy(alpha = 0.38f)
-                favorite -> activeTint
-                else -> inactiveTint
-            },
-            modifier = Modifier.size(iconSize),
+            tint = tint,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
         )
     }
 }
@@ -875,9 +1139,13 @@ fun FavoriteButton(
 fun AppBar(
     title: String,
     onBack: (() -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.background,
     actions: @Composable () -> Unit = {},
 ) {
-    Surface(color = MaterialTheme.colorScheme.background) {
+    Surface(
+        color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 18.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -950,6 +1218,53 @@ fun ConfirmDialog(
             TextButton(onClick = onDismiss) { Text(t("Cancel", "取消")) }
         },
     )
+}
+
+@Composable
+fun LoadingSkeleton(rows: Int = 6, modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
+    val pulse = if (reduceMotion) {
+        0.55f
+    } else {
+        rememberInfiniteTransition(label = "skeleton").animateFloat(
+            initialValue = 0.32f,
+            targetValue = 0.68f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1_200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "skeleton-pulse",
+        ).value
+    }
+    val block = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulse)
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        repeat(rows) { index ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(block))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(if (index % 2 == 0) 0.58f else 0.72f)
+                            .height(13.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(block),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(if (index % 3 == 0) 0.36f else 0.48f)
+                            .height(9.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(block.copy(alpha = pulse * 0.68f)),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
