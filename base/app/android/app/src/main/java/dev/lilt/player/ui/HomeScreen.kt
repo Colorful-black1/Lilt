@@ -280,35 +280,10 @@ fun HomeScreen(
 
     val pickedSong = songForPlaylist
     if (pickedSong != null) {
-        AlertDialog(
-            onDismissRequest = { songForPlaylist = null },
-            title = { Text(t("Add to playlist", "加入播放列表")) },
-            text = {
-                Column {
-                    if (playlists.isEmpty()) {
-                        Text(t("Create a playlist first.", "请先新建一个播放列表。"))
-                    }
-                    playlists.forEach { playlist ->
-                        TextButton(onClick = {
-                            vm.addToPlaylist(playlist.id, pickedSong)
-                            songForPlaylist = null
-                        }) {
-                            Text(playlist.name)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    songForPlaylist = null
-                    showNewPlaylist = true
-                }) {
-                    Text(t("New playlist", "新建播放列表"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { songForPlaylist = null }) { Text(t("Close", "关闭")) }
-            },
+        AddToPlaylistSheet(
+            vm = vm,
+            songs = listOf(pickedSong),
+            onDismiss = { songForPlaylist = null },
         )
     }
 }

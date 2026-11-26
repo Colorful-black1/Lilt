@@ -316,6 +316,25 @@ class MusicRepository(
         playlists.insertPlaylist(PlaylistEntity(name = name.trim(), createdAt = System.currentTimeMillis()))
     }
 
+    /** Creates a playlist and fills it in one transaction. */
+    suspend fun createPlaylistWithSongs(
+        name: String,
+        mediaIds: Collection<Long>,
+    ): Long = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val id = playlists.insertPlaylist(
+                PlaylistEntity(name = name.trim(), createdAt = System.currentTimeMillis()),
+            )
+            var position = 0
+            mediaIds.forEach { mediaId ->
+                if (playlists.addSong(PlaylistSongEntity(id, mediaId, position)) != -1L) {
+                    position += 1
+                }
+            }
+            id
+        }
+    }
+
     suspend fun renamePlaylist(id: Long, name: String) = withContext(Dispatchers.IO) {
         playlists.renamePlaylist(id, name.trim())
     }
@@ -327,21 +346,42 @@ class MusicRepository(
         }
     }
 
-    suspend fun addToPlaylist(playlistId: Long, mediaId: Long) = withContext(Dispatchers.IO) {
-        val position = playlists.nextPosition(playlistId)
-        playlists.addSong(PlaylistSongEntity(playlistId, mediaId, position))
-    }
-
-    suspend fun addToPlaylist(playlistId: Long, mediaIds: Collection<Long>) =
+    /** Returns true when the song was not already in the playlist. */
+    suspend fun addToPlaylist(playlistId: Long, mediaId: Long): Boolean =
         withContext(Dispatchers.IO) {
-            if (mediaIds.isEmpty()) return@withContext
+            val position = playlists.nextPosition(playlistId)
+            playlists.addSong(PlaylistSongEntity(playlistId, mediaId, position)) != -1L
+        }
+
+    /** Returns how many of the given songs were newly inserted. */
+    suspend fun addToPlaylist(playlistId: Long, mediaIds: Collection<Long>): Int =
+        withContext(Dispatchers.IO) {
+            if (mediaIds.isEmpty()) return@withContext 0
             db.withTransaction {
                 var position = playlists.nextPosition(playlistId)
+                var added = 0
                 mediaIds.forEach { id ->
-                    playlists.addSong(PlaylistSongEntity(playlistId, id, position))
-                    position += 1
+                    if (playlists.addSong(PlaylistSongEntity(playlistId, id, position)) != -1L) {
+                        position += 1
+                        added += 1
+                    }
+                }
+                added
+            }
+        }
+
+    /** Number of the given songs already present in each playlist. */
+    suspend fun playlistsContaining(mediaIds: List<Long>): Map<Long, Int> =
+        withContext(Dispatchers.IO) {
+            if (mediaIds.isEmpty()) return@withContext emptyMap()
+            val matches = mutableMapOf<Long, Int>()
+            mediaIds.chunked(500).forEach { chunk ->
+                playlists.playlistsContaining(chunk).forEach { match ->
+                    matches[match.playlistId] =
+                        (matches[match.playlistId] ?: 0) + match.matched
                 }
             }
+            matches
         }
 
     suspend fun removeFromPlaylist(playlistId: Long, mediaId: Long) = withContext(Dispatchers.IO) {

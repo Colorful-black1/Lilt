@@ -41,3 +41,12 @@ val PlaybackMode.repeatSetting: String
         PlaybackMode.RepeatOne -> "one"
         else -> "off"
     }
+
+/**
+ * What the player actually needs for this mode. Shuffle keeps looping the
+ * shuffled order so the queue never falls off the end and the next control
+ * keeps working; the UI still shows Shuffle because [playbackMode] gives
+ * shuffle priority over the internal repeat-all flag.
+ */
+val PlaybackMode.effectiveRepeatMode: Int
+    get() = if (this == PlaybackMode.Shuffle) Player.REPEAT_MODE_ALL else repeatMode

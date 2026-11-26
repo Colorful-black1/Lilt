@@ -62,7 +62,7 @@ off" behaviour and keeps the selected playback mode across restarts.
   "Unknown artist" row, confirming tag overrides are applied.
 - Reinstalled the updated 0.2.2 build over the earlier 0.2.2 install with
   `adb install -r -d`; the 38-song library and 2 favourites remained.
-- Android unit tests: **69 passed, 0 failed** (including session JSON
+- Android unit tests: **70 passed, 0 failed** (including session JSON
   round-trip, stale index/position clamping and backup shuffle/repeat fields).
 
 ```text

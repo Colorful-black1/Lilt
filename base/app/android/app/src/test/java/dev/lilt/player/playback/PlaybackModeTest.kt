@@ -51,4 +51,12 @@ class PlaybackModeTest {
         assertEquals(Player.REPEAT_MODE_OFF, PlaybackMode.Shuffle.repeatMode)
         assertEquals("off", PlaybackMode.Shuffle.repeatSetting)
     }
+
+    @Test
+    fun shuffleLoopsTheShuffledOrder() {
+        assertEquals(Player.REPEAT_MODE_ALL, PlaybackMode.Shuffle.effectiveRepeatMode)
+        assertEquals(Player.REPEAT_MODE_OFF, PlaybackMode.Sequential.effectiveRepeatMode)
+        assertEquals(Player.REPEAT_MODE_ALL, PlaybackMode.LoopAll.effectiveRepeatMode)
+        assertEquals(Player.REPEAT_MODE_ONE, PlaybackMode.RepeatOne.effectiveRepeatMode)
+    }
 }

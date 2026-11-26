@@ -57,6 +57,7 @@ fun QueueDetailScreen(
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     var reordering by rememberSaveable { mutableStateOf(false) }
+    var playlistTarget by remember { mutableStateOf<dev.lilt.player.data.SongEntity?>(null) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
@@ -175,7 +176,7 @@ fun QueueDetailScreen(
                                 when (action) {
                                     SongAction.PlayNext -> vm.enqueueNext(song)
                                     SongAction.AddToQueue -> vm.addToQueue(song)
-                                    SongAction.AddToPlaylist -> Unit
+                                    SongAction.AddToPlaylist -> playlistTarget = song
                                     SongAction.EditTags -> onEditTags(song.mediaId)
                                 }
                             },
@@ -200,5 +201,12 @@ fun QueueDetailScreen(
                 }
             }
         }
+    }
+    playlistTarget?.let { song ->
+        AddToPlaylistSheet(
+            vm = vm,
+            songs = listOf(song),
+            onDismiss = { playlistTarget = null },
+        )
     }
 }

@@ -1,4 +1,4 @@
-# UI motion and audio visualizer check
+# UI motion, playlists and audio visualizer check
 
 Branch: `feat/ui-motion-refresh`
 
@@ -47,6 +47,22 @@ audio APIs. No web framework or animation dependency was added.
     scrim;
   - 260 ms native mini-player → full-window geometry expansion on Windows;
   - reduced motion skips the page fade and the window tween.
+- Add to playlist (Android and desktop):
+  - one shared “Add to” surface with favourites, new playlist and every
+    existing playlist;
+  - multi-select: one batch can go to several playlists at once;
+  - cover thumbnails and per-playlist song counts;
+  - create-and-add from the same surface;
+  - duplicates are ignored and rows that already contain the whole batch are
+    shown as already included;
+  - entry points: player overflow, every song menu, search, album/artist
+    detail, playlist/queue detail and the batch selection toolbar.
+- Android shuffle:
+  - shuffle now loops the shuffled queue internally, so playback continues
+    instead of stopping at the end;
+  - the next control wraps at the end instead of doing nothing;
+  - the mode button still reads “Shuffle”; the internal repeat-all flag is not
+    exposed as a separate mode.
 
 ## Evidence
 
@@ -67,6 +83,10 @@ screenshots use the native `--screenshot` path at `1180 × 780`.
 | `08-pc-player-enter.png` | Mid-entrance player; the page below no longer shows through |
 | `09-android-lyrics-stable.png` | Two-line active lyric with the transport at the same height as the one-line case |
 | `10-android-lyrics-one-line.png` | One-line active lyric; the seek bar and transport stay at the same height |
+| `11-pc-add-to-playlist.png` | Desktop multi-select add-to-playlist dialog with favourites, create field and per-playlist counts |
+| `12-android-add-to-playlist.png` | Android “Add to” sheet with favourites, new playlist and already-included playlists |
+| `13-android-playlist-multi-select.png` | Two playlists checked for one batch |
+| `14-android-playlists.png` | Rock and Test playlists after the multi-select add |
 
 Desktop mini-player expansion measured with `GetWindowRect` while the expand
 button was clicked (outer bounds in screen pixels, 96 DPI):
@@ -85,7 +105,7 @@ standard window frame. Intermediate geometry is not persisted.
 ## Automated checks
 
 ```text
-Android: 69 passed, 0 failed
+Android: 70 passed, 0 failed
 PC:      81 passed, 0 failed, 1 ignored
 cargo fmt --check: passed
 ```
@@ -99,8 +119,8 @@ Final artifacts:
 
 ```text
 base/app/Lilt-0.2.2-debug.apk         25,144,408 bytes  (versionCode 4)
-dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,665,920 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,732,416 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,695,612 bytes
 ```
 
 ## Known limits

@@ -680,33 +680,7 @@ private fun BatchPlaylistDialog(
     vm: LiltViewModel,
     onDismiss: () -> Unit,
 ) {
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(t("Add ${songs.size} songs to a playlist", "将 ${songs.size} 首歌曲加入播放列表"))
-        },
-        text = {
-            Column {
-                if (playlists.isEmpty()) {
-                    Text(t("Create a playlist in the Playlists tab first.", "请先在播放列表页新建列表。"))
-                }
-                playlists.forEach { playlist ->
-                    TextButton(
-                        onClick = {
-                            vm.addSongsToPlaylist(playlist.id, songs)
-                            onDismiss()
-                        },
-                    ) {
-                        Text(playlist.name)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(t("Close", "关闭")) }
-        },
-    )
+    AddToPlaylistSheet(vm = vm, songs = songs, onDismiss = onDismiss)
 }
 
 @Composable

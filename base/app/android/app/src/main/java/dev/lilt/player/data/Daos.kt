@@ -261,7 +261,14 @@ interface PlaylistDao {
     @Query(
         """
         SELECT p.id, p.name, p.createdAt,
-               (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlistId = p.id) AS songCount
+               (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlistId = p.id) AS songCount,
+               COALESCE((
+                   SELECT s.albumId FROM playlist_songs ps
+                   INNER JOIN songs s ON s.mediaId = ps.mediaId
+                   WHERE ps.playlistId = p.id
+                   ORDER BY ps.position
+                   LIMIT 1
+               ), -1) AS coverAlbumId
         FROM playlists p
         ORDER BY p.name COLLATE NOCASE
         """
@@ -315,10 +322,20 @@ interface PlaylistDao {
     suspend fun setSongPosition(id: Long, mediaId: Long, position: Int)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun addSong(entry: PlaylistSongEntity)
+    suspend fun addSong(entry: PlaylistSongEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addSongs(entries: List<PlaylistSongEntity>)
+
+    @Query(
+        """
+        SELECT playlistId, COUNT(*) AS matched
+        FROM playlist_songs
+        WHERE mediaId IN (:mediaIds)
+        GROUP BY playlistId
+        """
+    )
+    suspend fun playlistsContaining(mediaIds: List<Long>): List<PlaylistMatch>
 
     @Query("UPDATE OR IGNORE playlist_songs SET mediaId = :newId WHERE mediaId = :oldId")
     suspend fun remapSong(oldId: Long, newId: Long)

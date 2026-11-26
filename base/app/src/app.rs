@@ -93,7 +93,8 @@ pub enum Modal {
     },
     AddToPlaylist {
         keys: Vec<String>,
-        playlist_id: Option<u64>,
+        selected: Vec<u64>,
+        favorite: bool,
         new_name: String,
     },
     LoadQueueFromPlaylist {
@@ -2649,6 +2650,18 @@ impl LiltApp {
         ));
     }
 
+    pub fn open_add_to_playlist(&mut self, keys: Vec<String>) {
+        let favorite = keys
+            .iter()
+            .all(|key| self.song_by_key(key).is_some_and(|song| song.favorite));
+        self.modal = Some(Modal::AddToPlaylist {
+            keys,
+            selected: Vec::new(),
+            favorite,
+            new_name: String::new(),
+        });
+    }
+
     pub fn create_playlist(&mut self, name: String, songs: Vec<String>) {
         let name = name.trim().to_owned();
         if name.is_empty() {
@@ -2682,7 +2695,7 @@ impl LiltApp {
         self.save_now();
     }
 
-    pub fn add_to_playlist(&mut self, id: u64, keys: Vec<String>) {
+    pub fn add_to_playlist(&mut self, id: u64, keys: Vec<String>) -> usize {
         let valid: Vec<String> = keys
             .into_iter()
             .filter(|key| self.song_by_key(key).is_some())
@@ -2699,11 +2712,17 @@ impl LiltApp {
             playlist.updated = now_secs();
         }
         self.dirty = true;
-        self.notify(format!(
-            "{} {}",
-            added,
-            self.t("songs added", "首歌曲已加入")
-        ));
+        added
+    }
+
+    pub fn set_favorite_keys(&mut self, keys: &[String], favorite: bool) {
+        for key in keys {
+            self.state.extra_mut(key).favorite = favorite;
+            if let Some(song) = self.songs.iter_mut().find(|song| song.key == *key) {
+                song.favorite = favorite;
+            }
+        }
+        self.dirty = true;
     }
 
     pub fn remove_from_playlist(&mut self, id: u64, key: &str) {
@@ -4704,6 +4723,11 @@ impl LiltApp {
                         if let Some(page) = page {
                             self.navigate(page);
                         }
+                    }
+                }
+                if std::env::var_os("LILT_ADD_TO_PLAYLIST").is_some() {
+                    if let Some(key) = self.current_key.clone() {
+                        self.open_add_to_playlist(vec![key]);
                     }
                 }
             }

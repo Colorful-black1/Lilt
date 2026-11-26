@@ -108,6 +108,12 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   three bands also drive a cover halo and background pulse. The lyric and title blocks
   reserve their tallest normal height, so a wrapping lyric does not move the seek bar or
   transport. System animator scale 0 disables the continuous motion.
+- **Add to playlist.** The player overflow, song menus, search results and batch
+  selection open one KuGou-style “Add to” sheet. It lists favourites, a new-playlist
+  action and every existing playlist with cover and count; several playlists can be
+  selected at once. Creating a playlist from the sheet adds the current song(s)
+  immediately, and duplicate songs are ignored. Shuffle now loops the shuffled queue, so
+  playback does not stop at the end and the next control always has an effect.
 - **System-bar aware layout.** The home mini player and the player transport apply the
   platform `navigationBars` inset, so their buttons sit above both gesture navigation and
   the taller 3-button navigation bar. No fixed bar height is assumed.

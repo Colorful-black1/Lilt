@@ -136,7 +136,6 @@ fun PlayerScreen(
     )
     val state by vm.player.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
     val speed by vm.playbackSpeed.collectAsStateWithLifecycle()
@@ -579,14 +578,13 @@ fun PlayerScreen(
         )
     }
     if (showPlaylistPicker) {
-        PlaylistPicker(
-            playlists = playlists,
-            onDismiss = { showPlaylistPicker = false },
-            onPick = { id ->
-                current?.let { vm.addToPlaylist(id, it) }
-                showPlaylistPicker = false
-            },
-        )
+        current?.let { song ->
+            AddToPlaylistSheet(
+                vm = vm,
+                songs = listOf(song),
+                onDismiss = { showPlaylistPicker = false },
+            )
+        }
     }
     if (aiLyrics.visible) {
         AiLyricsDialog(
@@ -1250,34 +1248,6 @@ private fun SpeedDialog(initial: Float, onDismiss: (Float?) -> Unit) {
         dismissButton = {
             TextButton(onClick = { onDismiss(null) }) { Text(t("Cancel", "取消")) }
         },
-    )
-}
-
-@Composable
-private fun PlaylistPicker(
-    playlists: List<dev.lilt.player.data.PlaylistSummary>,
-    onDismiss: () -> Unit,
-    onPick: (Long) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(t("Add to playlist", "加入播放列表")) },
-        text = {
-            Column {
-                if (playlists.isEmpty()) {
-                    Text(t("Create a playlist from the Playlists tab first.", "请先在播放列表页新建列表。"))
-                }
-                playlists.forEach { playlist ->
-                    Text(
-                        playlist.name,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(playlist.id) }
-                            .padding(vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(t("Close", "关闭")) } },
     )
 }
 

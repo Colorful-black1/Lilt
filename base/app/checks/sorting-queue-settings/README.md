@@ -15,7 +15,7 @@ was intentionally deferred to a separate branch.
 
 ```text
 PC:      cargo test                81 passed, 0 failed, 1 ignored
-Android: testDebugUnitTest         69 passed, 0 failed
+Android: testDebugUnitTest         70 passed, 0 failed
          assembleDebug             BUILD SUCCESSFUL
 ```
 
@@ -29,8 +29,8 @@ PC was captured at 1280×800 with the settings and folder pages.
 
 ```text
 base/app/Lilt-0.2.2-debug.apk         25,144,408 bytes  (versionCode 4)
-dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,665,920 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,732,416 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,695,612 bytes
 ```
 
 APK signing certificate:

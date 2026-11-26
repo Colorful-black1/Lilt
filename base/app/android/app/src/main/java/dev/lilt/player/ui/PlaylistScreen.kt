@@ -74,6 +74,7 @@ fun PlaylistScreen(
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var reordering by rememberSaveable { mutableStateOf(false) }
+    var playlistTarget by remember { mutableStateOf<dev.lilt.player.data.SongEntity?>(null) }
     val selectedSongs = songs.filter { it.mediaId in selectedIds }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         uri?.let { vm.exportPlaylist(playlistId, it) }
@@ -290,7 +291,7 @@ fun PlaylistScreen(
                                 when (action) {
                                     SongAction.PlayNext -> vm.enqueueNext(song)
                                     SongAction.AddToQueue -> vm.addToQueue(song)
-                                    SongAction.AddToPlaylist -> Unit
+                                    SongAction.AddToPlaylist -> playlistTarget = song
                                     SongAction.EditTags -> onEditTags(song.mediaId)
                                 }
                             },
@@ -339,6 +340,13 @@ fun PlaylistScreen(
                 vm.deletePlaylist(playlistId)
                 onBack()
             },
+        )
+    }
+    playlistTarget?.let { song ->
+        AddToPlaylistSheet(
+            vm = vm,
+            songs = listOf(song),
+            onDismiss = { playlistTarget = null },
         )
     }
 }

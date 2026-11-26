@@ -66,6 +66,7 @@ fun SearchScreen(
     val player by vm.player.collectAsStateWithLifecycle()
     val searchHistory by vm.searchHistory.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var playlistTarget by remember { mutableStateOf<SongEntity?>(null) }
     val results = remember(songs, playlists, query) {
         searchLibrary(songs, playlists, query)
     }
@@ -146,7 +147,7 @@ fun SearchScreen(
                             when (action) {
                                 SongAction.PlayNext -> vm.enqueueNext(song)
                                 SongAction.AddToQueue -> vm.addToQueue(song)
-                                SongAction.AddToPlaylist -> Unit
+                                SongAction.AddToPlaylist -> playlistTarget = song
                                 SongAction.EditTags -> onEditTags(song.mediaId)
                             }
                         },
@@ -167,6 +168,13 @@ fun SearchScreen(
                 }
             }
         }
+    }
+    playlistTarget?.let { song ->
+        AddToPlaylistSheet(
+            vm = vm,
+            songs = listOf(song),
+            onDismiss = { playlistTarget = null },
+        )
     }
 }
 

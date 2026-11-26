@@ -317,29 +317,5 @@ private fun AddToPlaylistDialog(
     onDismiss: () -> Unit,
 ) {
     if (song == null) return
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(t("Add to playlist", "加入播放列表")) },
-        text = {
-            Column {
-                if (playlists.isEmpty()) {
-                    Text(t("Create a playlist first.", "请先新建一个播放列表。"))
-                }
-                playlists.forEach { playlist ->
-                    TextButton(
-                        onClick = {
-                            vm.addToPlaylist(playlist.id, song)
-                            onDismiss()
-                        },
-                    ) {
-                        Text(playlist.name)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(t("Close", "关闭")) }
-        },
-    )
+    AddToPlaylistSheet(vm = vm, songs = listOf(song), onDismiss = onDismiss)
 }

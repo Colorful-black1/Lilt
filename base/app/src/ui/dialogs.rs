@@ -8,6 +8,7 @@ use crate::update::{self, UpdateStatus};
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui,
+    Vec2,
 };
 
 pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
@@ -31,12 +32,12 @@ fn open_folder_in_explorer(path: &std::path::Path) {
 }
 
 enum ModalAction {
-    CreatePlaylist(String, Vec<String>),
+    CreatePlaylist(String, Vec<String>, bool),
     RenamePlaylist(u64, String),
     CreateQueue(String, Vec<String>),
     RenameQueue(u64, String),
     AddQueue(u64, Vec<String>),
-    AddPlaylist(u64, Vec<String>),
+    AddPlaylists(Vec<u64>, Vec<String>, bool),
     LoadQueue(u64, u64),
     Bookmark(String, String),
     Tags(TagEditorState),
@@ -123,6 +124,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     action = Some(ModalAction::CreatePlaylist(
                                         name.clone(),
                                         songs.clone(),
+                                        false,
                                     ));
                                     close = true;
                                 }
@@ -247,17 +249,20 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                         }
                         Modal::AddToPlaylist {
                             keys,
-                            playlist_id,
+                            selected,
+                            favorite,
                             new_name,
                         } => {
-                            modal_header(ui, &palette, app.t("Add to playlist", "加入播放列表"), &mut close);
+                            modal_header(ui, &palette, app.t("Add to playlist", "添加到歌单"), &mut close);
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(format!("{} {}", keys.len(), app.t("songs", "首歌曲")))
                                     .size(11.0)
                                     .color(palette.muted),
                             );
-                            ui.add_space(8.0);
+                            ui.add_space(6.0);
+                            ui.checkbox(favorite, app.t("Favorites", "我喜欢"));
+                            ui.add_space(6.0);
                             let playlists = app.state.playlists.clone();
                             if playlists.is_empty() {
                                 ui.label(
@@ -268,20 +273,45 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     .size(10.5)
                                     .color(palette.faint),
                                 );
+                            } else {
+                                egui::ScrollArea::vertical()
+                                    .id_salt("add_to_playlist_scroll")
+                                    .max_height(250.0)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        for playlist in &playlists {
+                                            ui.horizontal(|ui| {
+                                                let (cover_rect, _) = ui.allocate_exact_size(
+                                                    Vec2::splat(26.0),
+                                                    Sense::hover(),
+                                                );
+                                                widgets::draw_cover(
+                                                    ui.painter(),
+                                                    cover_rect,
+                                                    &playlist.name,
+                                                    &palette,
+                                                );
+                                                let mut checked = selected.contains(&playlist.id);
+                                                let label = format!(
+                                                    "{}  ·  {}",
+                                                    playlist.name,
+                                                    crate::i18n::tracks(
+                                                        app.lang(),
+                                                        playlist.songs.len()
+                                                    )
+                                                );
+                                                if ui.checkbox(&mut checked, label).changed() {
+                                                    if checked {
+                                                        selected.push(playlist.id);
+                                                    } else {
+                                                        selected.retain(|id| *id != playlist.id);
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    });
                             }
-                            for playlist in &playlists {
-                                let selected = *playlist_id == Some(playlist.id);
-                                let label = format!(
-                                    "{}  ·  {}",
-                                    playlist.name,
-                                    crate::i18n::tracks(app.lang(), playlist.songs.len())
-                                );
-                                if ui.selectable_label(selected, label).clicked() {
-                                    action = Some(ModalAction::AddPlaylist(playlist.id, keys.clone()));
-                                    close = true;
-                                }
-                            }
-                            ui.add_space(10.0);
+                            ui.add_space(8.0);
                             ui.label(
                                 RichText::new(app.t("Or make a new playlist", "或者新建播放列表"))
                                     .size(10.5)
@@ -291,11 +321,65 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             text_field(ui, &palette, app.t("Name", "名称"), new_name);
                             ui.add_space(10.0);
                             ui.horizontal(|ui| {
-                                if widgets::primary_button(ui, app.t("Add", "加入"), Some(Icon::Plus), &palette).clicked() {
-                                    action = Some(ModalAction::CreatePlaylist(new_name.clone(), keys.clone()));
-                                    close = true;
+                                let can_add = !selected.is_empty() || *favorite;
+                                if widgets::primary_button(
+                                    ui,
+                                    app.t("Add to selected", "加入所选"),
+                                    Some(Icon::Plus),
+                                    &palette,
+                                )
+                                .clicked()
+                                {
+                                    if can_add {
+                                        action = Some(ModalAction::AddPlaylists(
+                                            selected.clone(),
+                                            keys.clone(),
+                                            *favorite,
+                                        ));
+                                        close = true;
+                                    } else {
+                                        app.notify(
+                                            app.t(
+                                                "Select a playlist or Favorites first",
+                                                "请先选择歌单或“我喜欢”",
+                                            )
+                                            .to_owned(),
+                                        );
+                                    }
                                 }
-                                if widgets::ghost_button(ui, app.t("Cancel", "取消"), None, &palette).clicked() {
+                                if widgets::primary_button(
+                                    ui,
+                                    app.t("Create and add", "新建并添加"),
+                                    Some(Icon::Plus),
+                                    &palette,
+                                )
+                                .clicked()
+                                {
+                                    if new_name.trim().is_empty() {
+                                        app.notify(
+                                            app.t(
+                                                "Give the playlist a name",
+                                                "请给歌单起个名字",
+                                            )
+                                            .to_owned(),
+                                        );
+                                    } else {
+                                        action = Some(ModalAction::CreatePlaylist(
+                                            new_name.clone(),
+                                            keys.clone(),
+                                            *favorite,
+                                        ));
+                                        close = true;
+                                    }
+                                }
+                                if widgets::ghost_button(
+                                    ui,
+                                    app.t("Cancel", "取消"),
+                                    None,
+                                    &palette,
+                                )
+                                .clicked()
+                                {
                                     close = true;
                                 }
                             });
@@ -1610,13 +1694,16 @@ fn field(ui: &mut Ui, palette: &Palette, label: &str, value: &mut String) {
 
 fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
     match action {
-        ModalAction::CreatePlaylist(name, songs) => {
+        ModalAction::CreatePlaylist(name, songs, favorite) => {
             if name.trim().is_empty() {
                 app.notify(
                     app.t("Give the playlist a name", "请给播放列表起个名字")
                         .to_owned(),
                 );
                 return;
+            }
+            if favorite {
+                app.set_favorite_keys(&songs, true);
             }
             app.create_playlist(name, songs);
         }
@@ -1637,7 +1724,29 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
             app.add_to_queue(id, keys);
             app.state.active_queue = id;
         }
-        ModalAction::AddPlaylist(id, keys) => app.add_to_playlist(id, keys),
+        ModalAction::AddPlaylists(ids, keys, favorite) => {
+            if favorite {
+                app.set_favorite_keys(&keys, true);
+            }
+            let mut added = 0;
+            for id in ids {
+                added += app.add_to_playlist(id, keys.clone());
+            }
+            if added > 0 {
+                app.notify(format!(
+                    "{} {}",
+                    added,
+                    app.t("songs added", "首歌曲已加入")
+                ));
+            } else if favorite {
+                app.notify(app.t("Added to favorites", "已加入收藏").to_owned());
+            } else {
+                app.notify(
+                    app.t("Already in the selected playlists", "已在所选歌单中")
+                        .to_owned(),
+                );
+            }
+        }
         ModalAction::LoadQueue(queue_id, playlist_id) => {
             app.load_playlist_into_queue(queue_id, playlist_id);
         }

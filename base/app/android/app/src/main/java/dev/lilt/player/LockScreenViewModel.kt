@@ -16,6 +16,7 @@ import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.data.MusicRepository
 import dev.lilt.player.data.SettingsStore
 import dev.lilt.player.playback.PlaybackService
+import dev.lilt.player.playback.effectiveRepeatMode
 import dev.lilt.player.playback.playbackMode
 import dev.lilt.player.playback.repeatMode
 import dev.lilt.player.playback.repeatSetting
@@ -170,7 +171,7 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
         val c = controller ?: return
         val next = playbackMode(c.shuffleModeEnabled, c.repeatMode).next()
         c.shuffleModeEnabled = next.shuffleEnabled
-        c.repeatMode = next.repeatMode
+        c.repeatMode = next.effectiveRepeatMode
         settings.setShuffle(next.shuffleEnabled)
         settings.setRepeatMode(next.repeatSetting)
         publish(c)

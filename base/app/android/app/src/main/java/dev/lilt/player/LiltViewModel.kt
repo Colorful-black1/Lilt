@@ -57,6 +57,7 @@ import dev.lilt.player.playback.PlaybackService
 import dev.lilt.player.playback.playbackMode
 import dev.lilt.player.playback.repeatMode
 import dev.lilt.player.playback.repeatSetting
+import dev.lilt.player.playback.effectiveRepeatMode
 import dev.lilt.player.playback.shuffleEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -583,6 +584,24 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.createPlaylist(name) }
     }
 
+    fun createPlaylistWithSongs(name: String, songs: List<SongEntity>) {
+        if (name.isBlank() || songs.isEmpty()) return
+        viewModelScope.launch {
+            repository.createPlaylistWithSongs(name, songs.map { it.mediaId })
+        }
+    }
+
+    fun addSongsToPlaylists(playlistIds: Collection<Long>, songs: List<SongEntity>) {
+        if (playlistIds.isEmpty() || songs.isEmpty()) return
+        val ids = songs.map { it.mediaId }
+        viewModelScope.launch {
+            playlistIds.forEach { id -> repository.addToPlaylist(id, ids) }
+        }
+    }
+
+    suspend fun playlistMatches(mediaIds: List<Long>): Map<Long, Int> =
+        repository.playlistsContaining(mediaIds)
+
     fun renamePlaylist(id: Long, name: String) {
         viewModelScope.launch { repository.renamePlaylist(id, name) }
     }
@@ -668,7 +687,15 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     fun next() {
         _stopAfterNotice.value = false
-        controller?.seekToNextMediaItem()
+        val player = controller ?: return
+        if (player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+        } else if (player.mediaItemCount > 0) {
+            // The end of a non-looping queue: wrap instead of leaving the
+            // button without a visible effect.
+            player.seekToDefaultPosition(0)
+            player.play()
+        }
     }
 
     /** The original restarts the current track after ten seconds. */
@@ -698,7 +725,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         val player = controller ?: return
         val next = playbackMode(player.shuffleModeEnabled, player.repeatMode).next()
         player.shuffleModeEnabled = next.shuffleEnabled
-        player.repeatMode = next.repeatMode
+        player.repeatMode = next.effectiveRepeatMode
         settings.setShuffle(next.shuffleEnabled)
         settings.setRepeatMode(next.repeatSetting)
         publish(player)
@@ -1069,12 +1096,16 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
         controller?.let { player ->
             player.setPlaybackParameters(PlaybackParameters(settings.playbackSpeed.value))
-            player.shuffleModeEnabled = settings.shuffle.value
-            player.repeatMode = when (settings.repeatMode.value) {
-                "all" -> Player.REPEAT_MODE_ALL
-                "one" -> Player.REPEAT_MODE_ONE
-                else -> Player.REPEAT_MODE_OFF
-            }
+            val mode = playbackMode(
+                settings.shuffle.value,
+                when (settings.repeatMode.value) {
+                    "all" -> Player.REPEAT_MODE_ALL
+                    "one" -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                },
+            )
+            player.shuffleModeEnabled = mode.shuffleEnabled
+            player.repeatMode = mode.effectiveRepeatMode
         }
         refreshFloatingOverlay()
         _missingFiles.value = repository.missingReferences()

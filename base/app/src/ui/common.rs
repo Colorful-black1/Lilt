@@ -134,11 +134,7 @@ pub fn selection_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     .clicked()
                 {
                     let keys = app.selection_or_current();
-                    app.modal = Some(crate::app::Modal::AddToPlaylist {
-                        keys,
-                        playlist_id: None,
-                        new_name: String::new(),
-                    });
+                    app.open_add_to_playlist(keys);
                 }
                 if ghost_button(ui, app.t("Tags", "标签"), Some(Icon::Tag), palette).clicked() {
                     app.open_tag_editor();
@@ -481,11 +477,7 @@ pub fn song_table(
                     });
                 }
                 MenuAction::Playlist(key) => {
-                    app.modal = Some(crate::app::Modal::AddToPlaylist {
-                        keys: vec![key],
-                        playlist_id: None,
-                        new_name: String::new(),
-                    });
+                    app.open_add_to_playlist(vec![key]);
                 }
                 MenuAction::Tags(key) => {
                     app.selected.clear();

@@ -184,6 +184,12 @@ data class PlaylistSummary(
     val name: String,
     val createdAt: Long,
     val songCount: Int,
+    val coverAlbumId: Long = -1L,
+)
+
+data class PlaylistMatch(
+    val playlistId: Long,
+    val matched: Int,
 )
 
 data class QueueSummary(

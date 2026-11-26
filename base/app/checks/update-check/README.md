@@ -60,11 +60,11 @@ on both platforms; the download/install code is ready for that first release.
 
 ```text
 PC:      81 passed, 0 failed, 1 ignored
-Android: 69 passed, 0 failed
+Android: 70 passed, 0 failed
 ```
 
 ```text
-dist/Lilt-0.2.2-win64/Lilt.exe        12,661,248 bytes  (PE subsystem 2)
-dist/Lilt-0.2.2-win64-portable.zip    18,665,920 bytes
+dist/Lilt-0.2.2-win64/Lilt.exe        12,732,416 bytes  (PE subsystem 2)
+dist/Lilt-0.2.2-win64-portable.zip    18,695,612 bytes
 base/app/Lilt-0.2.2-debug.apk         25,144,408 bytes
 ```

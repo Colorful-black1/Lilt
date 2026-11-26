@@ -60,7 +60,8 @@ windows can be opened without touching saved settings with `LILT_DESKTOP_LYRICS=
 can switch page or open the player at a chosen frame with
 `LILT_NAVIGATE_PAGE=albums|songs|artists|settings|folders|now` and
 `LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page fade or
-player entrance mid-flight.
+player entrance mid-flight. `LILT_ADD_TO_PLAYLIST=1` opens the multi-select
+add-to-playlist dialog at the same frame for screenshot checks.
 
 ## First launch
 
@@ -142,6 +143,11 @@ Set `LILT_DATA_DIR` to use a different data folder.
   the first three bands also drive a cover halo and background pulse. It is off the paint
   thread and respects the Windows reduced-animation setting. See
   `../../docs/ui-motion-system.md` for the tokens.
+- **Add to playlist.** The player and every song row open a multi-select “Add to
+  playlist” dialog with a favourites row, a create-and-add field, cover
+  thumbnails and per-playlist song counts. The same batch can be added to
+  several playlists at once; duplicates are ignored. The playlists page keeps
+  rename, delete, reorder and M3U import/export.
 - **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
   lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
   page has the same sort menu as the song list, with title/artist/album/duration/date/

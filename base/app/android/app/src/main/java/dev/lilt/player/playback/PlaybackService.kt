@@ -531,8 +531,7 @@ class PlaybackService : MediaSessionService() {
         loadOverlayLyrics(exo.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L)
         syncOverlay()
         WidgetRenderer.update(this, exo)
-        exo.shuffleModeEnabled = appSettings.shuffle.value
-        exo.repeatMode = repeatModeValue(appSettings.repeatMode.value)
+        applyPlaybackMode(exo)
         if (exo.isPlaying) {
             startWidgetTicker()
             startSessionTicker()
@@ -779,6 +778,16 @@ class PlaybackService : MediaSessionService() {
         else -> Player.REPEAT_MODE_OFF
     }
 
+    /** Shuffle loops the shuffled order; see PlaybackMode.effectiveRepeatMode. */
+    private fun applyPlaybackMode(player: Player) {
+        val shuffle = appSettings.shuffle.value
+        player.shuffleModeEnabled = shuffle
+        player.repeatMode = playbackMode(
+            shuffle,
+            repeatModeValue(appSettings.repeatMode.value),
+        ).effectiveRepeatMode
+    }
+
     private fun sessionSnapshot(): PlaybackSession? {
         val exo = player ?: return null
         if (exo.mediaItemCount == 0) return null
@@ -852,8 +861,7 @@ class PlaybackService : MediaSessionService() {
                     snapshot.positionMs.coerceAtLeast(0L)
                 }
                 exo.setMediaItems(ordered.map(::songMediaItem), start, startPosition)
-                exo.shuffleModeEnabled = appSettings.shuffle.value
-                exo.repeatMode = repeatModeValue(appSettings.repeatMode.value)
+                applyPlaybackMode(exo)
                 exo.prepare()
                 restoringSession = false
                 saveSession()
