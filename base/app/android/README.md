@@ -96,7 +96,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The now-playing and full-screen lyrics transports put the favourite heart on the left
   and one playback-mode button on the right, so the heart is no longer in the top-right
   app bar. The mode button cycles in-order, list loop, single loop and shuffle and shows
-  a short label under its icon.
+  a short label under its icon. The seek bar, transport and quick-action row are pinned
+  to the bottom of the player; on short screens or large font scales the cover shrinks
+  instead of pushing them off-screen.
 - **Immersive player motion and real spectrum.** The player and full-screen lyrics take
   their background from the current cover, fade the palette across song changes and drift
   slowly. The cover breathes by 1.8 % only while playing, title/artist changes slide and

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -107,6 +108,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -309,10 +311,10 @@ fun PlayerScreen(
         },
     ) { inner ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(inner)) {
-            // Keep the whole control column visible on short phones (720x1280).
-            val coverSize = minOf(maxWidth * 0.74f, maxHeight * 0.33f, 360.dp)
             // The title and lyric blocks reserve their worst-case line counts so
-            // a one-line lyric or title does not move the transport below it.
+            // a one-line lyric or title does not resize the cover. The transport
+            // and quick actions live in the pinned column below, so a long lyric
+            // can never push them off the screen.
             val headline = MaterialTheme.typography.headlineMedium
             val body = MaterialTheme.typography.bodyLarge
             val titleBlockHeight = with(LocalDensity.current) {
@@ -322,208 +324,249 @@ fun PlayerScreen(
                     if (body.lineHeight.isSp) body.lineHeight else body.fontSize * 1.2f
                 headlineLine.toDp() * 2 + bodyLine.toDp() + 6.dp
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(6.dp))
-                AnimatedContent(
-                    targetState = state.albumId,
-                    transitionSpec = {
-                        (fadeIn(tween(380, easing = LiltMotion.EaseOut)) +
-                            scaleIn(initialScale = 0.94f)) togetherWith
-                            (fadeOut(tween(210)) + scaleOut(targetScale = 1.035f))
-                    },
-                    label = "cover-change",
-                ) { album ->
-                    ArtworkStage(
-                        albumId = album,
-                        colors = if (album == state.albumId) colors else rememberCoverColors(album),
-                        playing = state.isPlaying,
-                        size = coverSize,
-                        energy = lowEnergy,
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                CompactLyrics(
-                    text = lyrics?.text,
-                    fetchState = lyricsFetch,
-                    positionMs = state.positionMs,
-                    offsetMs = lyrics?.offsetMs ?: 0,
-                    fontSize = lyricsFontSize,
-                    opacity = lyricsOpacity,
-                    onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
-                )
-                Spacer(Modifier.height(10.dp))
-                AnimatedContent(
-                    targetState = state.title to state.artist,
-                    modifier = Modifier.height(titleBlockHeight),
-                    contentAlignment = Alignment.Center,
-                    transitionSpec = {
-                        (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
-                            slideInVertically { it / 6 }) togetherWith
-                            (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
-                    },
-                    label = "track-title",
-                ) { (title, artist) ->
+            val lyricsBlockHeight = compactLyricsHeight(lyricsFontSize)
+            val showSpectrum = visualizer && state.mediaId > 0
+
+            Column(Modifier.fillMaxSize()) {
+                // Cover, lyrics, title and spectrum share the flexible upper
+                // area. The cover shrinks when the phone is short or the font is
+                // large, instead of pushing the controls out of the viewport.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val visualizerSpace = if (showSpectrum) 64.dp else 0.dp
+                    val fixedSpace = 6.dp + 16.dp + 10.dp
+                    val availableForCover = maxHeight -
+                        fixedSpace - lyricsBlockHeight - titleBlockHeight - visualizerSpace
+                    val coverSize = availableForCover
+                        .coerceAtMost(minOf(maxWidth * 0.74f, 360.dp))
+                        .coerceAtLeast(120.dp)
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            title.ifBlank { t("Nothing playing", "暂无播放") },
-                            style = MaterialTheme.typography.headlineMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            listOf(artist, state.album)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = visualizer && state.mediaId > 0,
-                    enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
-                    exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
-                    label = "spectrum",
-                ) {
-                    SpectrumVisualizer(
-                        playing = state.isPlaying,
-                        mediaId = state.mediaId,
-                        colors = colors,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, start = 18.dp, end = 18.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                SeekBar(state = state, onSeek = vm::seekTo)
-                Spacer(Modifier.height(6.dp))
-                CenteredTransport(
-                    isPlaying = state.isPlaying,
-                    onPrevious = vm::previous,
-                    onPlayPause = vm::togglePlayPause,
-                    onNext = vm::next,
-                    leading = {
-                        FavoriteButton(
-                            favorite = current != null && current.mediaId in favoriteIds,
-                            enabled = current != null,
-                            onClick = { current?.let { vm.toggleFavorite(it.mediaId) } },
-                        )
-                    },
-                    trailing = {
-                        PlaybackModeButton(
-                            shuffle = state.shuffle,
-                            repeatMode = state.repeatMode,
-                            enabled = current != null,
-                            onClick = vm::cyclePlaybackMode,
-                        )
-                    },
-                )
-                if (speed != 1f) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        t("Speed %.2f×".format(speed), "速度 %.2f×".format(speed)),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                if (abLoop.active) {
-                    Text(
-                        "A-B ${formatDuration(abLoop.startMs ?: 0L)} – ${formatDuration(abLoop.endMs ?: 0L)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                if (stopAfterNotice) {
-                    Text(
-                        t("Stopped after this song", "本曲结束后已停止"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                if (sleep.active) {
-                    SleepStatus(sleep)
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    QuickAction(t("Sleep", "定时"), Icons.Rounded.Timer) { showSleep = true }
-                    QuickAction(t("Speed", "速度"), Icons.Rounded.Speed) { showSpeed = true }
-                    QuickAction(t("Bookmark", "书签"), Icons.Rounded.BookmarkAdd) {
-                        bookmarkPosition = state.positionMs
-                        showBookmark = true
-                    }
-                    QuickAction(
-                        t("Queues", "队列"),
-                        Icons.Rounded.QueueMusic,
-                        onClick = onOpenQueues,
-                    )
-                    QuickAction(
-                        label = t("Overlay", "词"),
-                        icon = Icons.Rounded.Lyrics,
-                        active = floatingLyrics,
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        val enabled = !floatingLyrics
-                        vm.setFloatingLyrics(enabled)
-                        if (enabled && !Settings.canDrawOverlays(context)) {
-                            Toast.makeText(
-                                context,
-                                overlayPermissionHint,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:${context.packageName}"),
-                                    ),
+                        Spacer(Modifier.height(6.dp))
+                        AnimatedContent(
+                            targetState = state.albumId,
+                            transitionSpec = {
+                                (fadeIn(tween(380, easing = LiltMotion.EaseOut)) +
+                                    scaleIn(initialScale = 0.94f)) togetherWith
+                                    (fadeOut(tween(210)) + scaleOut(targetScale = 1.035f))
+                            },
+                            label = "cover-change",
+                        ) { album ->
+                            ArtworkStage(
+                                albumId = album,
+                                colors = if (album == state.albumId) colors else rememberCoverColors(album),
+                                playing = state.isPlaying,
+                                size = coverSize,
+                                energy = lowEnergy,
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        CompactLyrics(
+                            text = lyrics?.text,
+                            fetchState = lyricsFetch,
+                            positionMs = state.positionMs,
+                            offsetMs = lyrics?.offsetMs ?: 0,
+                            fontSize = lyricsFontSize,
+                            opacity = lyricsOpacity,
+                            reservedHeight = lyricsBlockHeight,
+                            onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AnimatedContent(
+                            targetState = state.title to state.artist,
+                            modifier = Modifier.height(titleBlockHeight),
+                            contentAlignment = Alignment.Center,
+                            transitionSpec = {
+                                (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
+                                    slideInVertically { it / 6 }) togetherWith
+                                    (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
+                            },
+                            label = "track-title",
+                        ) { (title, artist) ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    title.ifBlank { t("Nothing playing", "暂无播放") },
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    listOf(artist, state.album)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                    }
-                }
-                if (currentBookmarks.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        currentBookmarks.forEach { bookmark ->
-                            val label = bookmark.note.ifBlank {
-                                formatDuration(bookmark.positionMs)
-                            }
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                        AnimatedVisibility(
+                            visible = showSpectrum,
+                            enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
+                            exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
+                            label = "spectrum",
+                        ) {
+                            SpectrumVisualizer(
+                                playing = state.isPlaying,
+                                mediaId = state.mediaId,
+                                colors = colors,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable { vm.seekTo(bookmark.positionMs) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp, start = 18.dp, end = 18.dp),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                // Pinned controls: always visible, whatever the lyric length.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    SeekBar(state = state, onSeek = vm::seekTo)
+                    Spacer(Modifier.height(6.dp))
+                    CenteredTransport(
+                        isPlaying = state.isPlaying,
+                        onPrevious = vm::previous,
+                        onPlayPause = vm::togglePlayPause,
+                        onNext = vm::next,
+                        leading = {
+                            FavoriteButton(
+                                favorite = current != null && current.mediaId in favoriteIds,
+                                enabled = current != null,
+                                onClick = { current?.let { vm.toggleFavorite(it.mediaId) } },
+                            )
+                        },
+                        trailing = {
+                            PlaybackModeButton(
+                                shuffle = state.shuffle,
+                                repeatMode = state.repeatMode,
+                                enabled = current != null,
+                                onClick = vm::cyclePlaybackMode,
+                                modifier = Modifier.widthIn(min = 64.dp),
+                            )
+                        },
+                    )
+                    if (speed != 1f) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            t("Speed %.2f×".format(speed), "速度 %.2f×".format(speed)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (abLoop.active) {
+                        Text(
+                            "A-B ${formatDuration(abLoop.startMs ?: 0L)} – ${formatDuration(abLoop.endMs ?: 0L)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (stopAfterNotice) {
+                        Text(
+                            t("Stopped after this song", "本曲结束后已停止"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (sleep.active) {
+                        SleepStatus(sleep)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        QuickAction(
+                            t("Sleep", "定时"),
+                            Icons.Rounded.Timer,
+                            modifier = Modifier.weight(1f),
+                        ) { showSleep = true }
+                        QuickAction(
+                            t("Speed", "速度"),
+                            Icons.Rounded.Speed,
+                            modifier = Modifier.weight(1f),
+                        ) { showSpeed = true }
+                        QuickAction(
+                            t("Bookmark", "书签"),
+                            Icons.Rounded.BookmarkAdd,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            bookmarkPosition = state.positionMs
+                            showBookmark = true
+                        }
+                        QuickAction(
+                            t("Queues", "队列"),
+                            Icons.Rounded.QueueMusic,
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenQueues,
+                        )
+                        QuickAction(
+                            label = t("Overlay", "词"),
+                            icon = Icons.Rounded.Lyrics,
+                            active = floatingLyrics,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            val enabled = !floatingLyrics
+                            vm.setFloatingLyrics(enabled)
+                            if (enabled && !Settings.canDrawOverlays(context)) {
+                                Toast.makeText(
+                                    context,
+                                    overlayPermissionHint,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (currentBookmarks.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            currentBookmarks.forEach { bookmark ->
+                                val label = bookmark.note.ifBlank {
+                                    formatDuration(bookmark.positionMs)
+                                }
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable { vm.seekTo(bookmark.positionMs) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                }
             }
         }
         }
@@ -737,6 +780,18 @@ private fun SleepStatus(sleep: SleepUiState) {
 }
 
 @Composable
+private fun compactLyricsHeight(fontSize: Float): Dp {
+    val currentSize = (fontSize + 6f).coerceIn(18f, 30f)
+    val afterSize = (fontSize + 1f).coerceIn(13f, 20f)
+    // Two active lines plus one upcoming line is the tallest normal state.
+    // Reserving that height keeps the cover and title from resizing when the
+    // current lyric wraps or unwraps.
+    return with(LocalDensity.current) {
+        (currentSize * 1.35f * 2f + afterSize * 1.4f).sp.toDp() + 24.dp
+    }
+}
+
+@Composable
 private fun CompactLyrics(
     text: String?,
     fetchState: dev.lilt.player.data.LyricsFetchEntity?,
@@ -744,6 +799,7 @@ private fun CompactLyrics(
     offsetMs: Int,
     fontSize: Float,
     opacity: Float,
+    reservedHeight: Dp,
     onOpen: () -> Unit,
 ) {
     val document = remember(text) { parseLrc(text.orEmpty()) }
@@ -751,12 +807,6 @@ private fun CompactLyrics(
     val alpha = opacity.coerceIn(0.35f, 1f)
     val currentSize = (fontSize + 6f).coerceIn(18f, 30f)
     val afterSize = (fontSize + 1f).coerceIn(13f, 20f)
-    // Two active lines plus one upcoming line is the tallest normal state.
-    // Reserving that height keeps the seek bar and transport from moving when
-    // the current lyric wraps or unwraps.
-    val reservedHeight = with(LocalDensity.current) {
-        (currentSize * 1.35f * 2f + afterSize * 1.4f).sp.toDp() + 24.dp
-    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1011,6 +1061,7 @@ private fun QuickAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val tint = if (active) {
@@ -1020,11 +1071,21 @@ private fun QuickAction(
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(10.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = tint)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

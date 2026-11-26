@@ -1060,8 +1060,8 @@ fun PlaybackModeButton(
             Text(
                 playbackModeShortLabel(mode),
                 color = tint,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 maxLines = 1,
             )
         }
