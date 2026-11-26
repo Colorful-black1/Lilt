@@ -284,7 +284,7 @@ pub fn spectrum_bars(
         ],
         Stroke::new(1.0, with_alpha(palette.text, 20)),
     );
-    let any_signal = values.iter().any(|value| *value > 0.08);
+    let any_signal = values.iter().any(|value| *value > 0.03);
     if !any_signal {
         painter.line_segment(
             [
@@ -303,13 +303,13 @@ pub fn spectrum_bars(
     for (index, value) in values.iter().enumerate() {
         // A gentle perceptual boost keeps quiet passages visible without
         // turning the meter into fake full-height bars.
-        let level = value.clamp(0.0, 1.0).powf(0.62);
-        let h = (3.0 + usable * level).min(usable);
+        let level = (value.clamp(0.0, 1.0) * 1.08).powf(0.55).min(1.0);
+        let h = (4.0 + usable * level).min(usable);
         let x = rect.left() + index as f32 * (bar_w + gap);
         let bar = Rect::from_min_size(egui::pos2(x, bottom - h), Vec2::new(bar_w, h));
         let colour = mix(palette.accent, Color32::WHITE, level * 0.28);
-        painter.rect_filled(bar.expand(0.8), bar_w * 0.5, with_alpha(colour, 34));
-        painter.rect_filled(bar, bar_w * 0.5, with_alpha(colour, 190));
+        painter.rect_filled(bar.expand(0.8), bar_w * 0.5, with_alpha(colour, 38));
+        painter.rect_filled(bar, bar_w * 0.5, with_alpha(colour, 200));
     }
     response
 }

@@ -56,7 +56,11 @@ lyrics tab selected at a fixed position with an offset applied. For tray and hot
 `LILT_DESKTOP_LOG=<file>` appends native action lines (tray click, tray menu, hotkey,
 show/hide) to that file without enabling the developer console. The desktop companion
 windows can be opened without touching saved settings with `LILT_DESKTOP_LYRICS=1`,
-`LILT_DESKTOP_LYRICS_LOCKED=1` and `LILT_MINI_PLAYER=1`.
+`LILT_DESKTOP_LYRICS_LOCKED=1` and `LILT_MINI_PLAYER=1`. Transition screenshots
+can switch page or open the player at a chosen frame with
+`LILT_NAVIGATE_PAGE=albums|songs|artists|settings|folders|now` and
+`LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page fade or
+player entrance mid-flight.
 
 ## First launch
 
@@ -129,10 +133,15 @@ Set `LILT_DATA_DIR` to use a different data folder.
   palette from the embedded cover (with a generated fallback), cross-fades when the song
   changes and drifts slowly behind the lyrics. The cover has a 1.8 % breathing scale only
   while playing and settles when paused; the play/pause icon morphs, lyric lines ease into
-  their emphasis, and the current line keeps the same playback clock. **Settings → General →
-  Audio → Audio visualizer** draws a 16-band spectrum measured from the decoded left channel
-  (40 Hz snapshot, frozen while paused); it is off the paint thread and respects the Windows
-  reduced-animation setting. See `../../docs/ui-motion-system.md` for the tokens.
+  their emphasis, and the current line keeps the same playback clock. Page changes use a
+  200 ms background fade-through and the player enters with a 220 ms fade plus a 12 px
+  rise. On Windows, expanding the mini player tweens the native window from the mini
+  player's position to the saved main-window bounds over 260 ms, with reduced motion
+  skipping the tween. **Settings → General → Audio → Audio visualizer** draws a 16-band
+  spectrum measured from the decoded left channel (40 Hz snapshot, frozen while paused);
+  the first three bands also drive a cover halo and background pulse. It is off the paint
+  thread and respects the Windows reduced-animation setting. See
+  `../../docs/ui-motion-system.md` for the tokens.
 - **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
   lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
   page has the same sort menu as the song list, with title/artist/album/duration/date/

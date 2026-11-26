@@ -12,6 +12,19 @@ pub const FAST_SECONDS: f32 = 0.17;
 pub const STANDARD_SECONDS: f32 = 0.23;
 pub const EMPHASIZED_SECONDS: f32 = 0.32;
 pub const BACKDROP_SECONDS: f32 = 0.90;
+/// Fade-through when the central page changes: new content fades in from the
+/// window background instead of cutting.
+pub const PAGE_FADE_SECONDS: f32 = 0.20;
+/// The now-playing overlay fades in and lifts a few pixels.
+pub const PLAYER_ENTER_SECONDS: f32 = 0.22;
+/// Native window tween when the mini player expands into the full window.
+pub const MINI_EXPAND_SECONDS: f32 = 0.26;
+
+/// Cubic ease-out for one-shot entrances.
+pub fn ease_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
 
 pub fn reduce_motion() -> bool {
     static REDUCE: OnceLock<bool> = OnceLock::new();
@@ -49,8 +62,10 @@ fn animations_enabled() -> bool {
     true
 }
 
-/// Animates the four colour channels separately so egui can retarget an
-/// in-flight album change without a custom interpolation loop.
+/// Animates the three colour channels separately so egui can retarget an
+/// in-flight album change without a custom interpolation loop. Alpha is kept at
+/// the target value: the palette colours are opaque, and animating alpha would
+/// make a freshly opened player start transparent over the page below.
 pub fn animated_color(ctx: &Context, id: &str, target: Color32, seconds: f32) -> Color32 {
     if reduce_motion() {
         return target;
@@ -64,6 +79,6 @@ pub fn animated_color(ctx: &Context, id: &str, target: Color32, seconds: f32) ->
         channel("r", target.r()),
         channel("g", target.g()),
         channel("b", target.b()),
-        channel("a", target.a()),
+        target.a(),
     )
 }

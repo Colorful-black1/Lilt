@@ -279,6 +279,33 @@ mod tests {
     }
 
     #[test]
+    fn a_real_wav_reaches_the_spectrum_tap() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("Starter Music")
+            .join("Aurora Drift")
+            .join("01 - Glass Horizon.wav");
+        let source =
+            crate::playback_source::PlaybackSource::open(&path).expect("starter wav should decode");
+        let shared = Arc::new(RwLock::new(EqProfile::default()));
+        let spectrum = Arc::new(Spectrum::default());
+        let mut filtered = EqSource::new(source, shared, spectrum.clone());
+        for _ in 0..24_000 {
+            let _ = filtered.next();
+        }
+        let values = spectrum.values();
+        let peak = values.iter().copied().fold(0.0f32, f32::max);
+        let low = values[..4].iter().copied().fold(0.0f32, f32::max);
+        assert!(
+            peak > 0.05,
+            "decoded wav produced a silent spectrum: {values:?}"
+        );
+        assert!(
+            low > 0.02,
+            "decoded wav left the low bands silent: {values:?}"
+        );
+    }
+
+    #[test]
     fn transition_requires_a_queued_source_and_one_remaining() {
         assert!(transition_started(true, 1));
         assert!(!transition_started(true, 2));

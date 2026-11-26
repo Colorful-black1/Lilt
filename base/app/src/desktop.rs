@@ -1066,6 +1066,37 @@ mod platform {
         }
     }
 
+    /// Move and resize the root window from the UI thread. The mini player
+    /// uses this to grow into the full window; coordinates are egui points and
+    /// are scaled to the window's DPI before reaching Win32.
+    pub fn set_window_outer_rect(hwnd: isize, x: f32, y: f32, width: f32, height: f32) -> bool {
+        if hwnd == 0
+            || !x.is_finite()
+            || !y.is_finite()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width < 1.0
+            || height < 1.0
+        {
+            return false;
+        }
+        // SAFETY: the handle is the live root window reported by eframe. If it
+        // was destroyed SetWindowPos fails and the caller falls back to a
+        // normal show.
+        unsafe {
+            let dpi = GetDpiForWindow(hwnd as *mut c_void).max(96) as f32 / 96.0;
+            SetWindowPos(
+                hwnd as *mut c_void,
+                std::ptr::null_mut(),
+                (x * dpi).round() as i32,
+                (y * dpi).round() as i32,
+                (width * dpi).round() as i32,
+                (height * dpi).round() as i32,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            ) != 0
+        }
+    }
+
     /// Wake the UI thread even when the root window is hidden. `WM_PAINT` is
     /// delivered directly to the window procedure, and winit turns it into a
     /// `RedrawRequested` event, which is exactly eframe's update path.
@@ -1090,10 +1121,21 @@ mod platform {
     const COMPANION_REGION_MARGIN_X: f32 = 6.0;
     const COMPANION_REGION_MARGIN_Y: f32 = 5.0;
     const LYRICS_RESIZE_EDGE: f32 = 8.0;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
 
     #[link(name = "user32")]
     extern "system" {
         fn PostMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> i32;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            flags: u32,
+        ) -> i32;
         fn EnumWindows(
             callback: unsafe extern "system" fn(*mut c_void, isize) -> i32,
             lparam: isize,
@@ -1324,6 +1366,16 @@ mod platform {
 
     pub fn wake_main_window(_hwnd: isize) {}
 
+    pub fn set_window_outer_rect(
+        _hwnd: isize,
+        _x: f32,
+        _y: f32,
+        _width: f32,
+        _height: f32,
+    ) -> bool {
+        false
+    }
+
     pub fn configure_companion_window(
         _title: &str,
         _kind: CompanionWindowKind,
@@ -1338,6 +1390,12 @@ pub use platform::*;
 /// Wake the root window from companion viewports on any platform.
 pub fn wake_main_window(hwnd: isize) {
     platform::wake_main_window(hwnd);
+}
+
+/// Move and resize the root window in egui points. Returns false when the
+/// platform cannot apply the geometry, so callers can skip the animation.
+pub fn set_window_outer_rect(hwnd: isize, x: f32, y: f32, width: f32, height: f32) -> bool {
+    platform::set_window_outer_rect(hwnd, x, y, width, height)
 }
 
 /// Apply the native rounded shape and, for the lyric window, the click-through

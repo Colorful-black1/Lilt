@@ -93,6 +93,25 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
             crate::ui::pages::render_page(app, ui, &palette, compact);
         });
 
+    // Fade-through between pages. The new page is already laid out underneath;
+    // a short background scrim fades out so navigation reads as one motion
+    // instead of a hard cut. Reduced motion skips it entirely.
+    if let Some(started) = app.page_transition_at {
+        let t = (started.elapsed().as_secs_f32() / crate::ui::motion::PAGE_FADE_SECONDS)
+            .clamp(0.0, 1.0);
+        if t >= 1.0 || crate::ui::motion::reduce_motion() {
+            app.page_transition_at = None;
+        } else {
+            let reveal = crate::ui::motion::ease_out_cubic(t);
+            let alpha = ((1.0 - reveal) * 232.0).round() as u8;
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Middle,
+                egui::Id::new("page_fade"),
+            ))
+            .rect_filled(ctx.available_rect(), 0.0, with_alpha(palette.bg, alpha));
+        }
+    }
+
     if app.now_playing {
         crate::ui::dialogs::now_playing(app, ctx);
     }

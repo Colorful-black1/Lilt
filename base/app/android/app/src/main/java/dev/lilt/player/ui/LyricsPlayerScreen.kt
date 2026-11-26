@@ -90,6 +90,7 @@ fun LyricsPlayerScreen(
     val aiKeySaved by vm.aiKeySaved.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
     val lyricsOpacity by vm.lyricsOpacity.collectAsStateWithLifecycle()
+    val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
     val candidates by vm.candidates.collectAsStateWithLifecycle()
 
@@ -105,9 +106,14 @@ fun LyricsPlayerScreen(
     val listState = rememberLazyListState()
     val alpha = lyricsOpacity.coerceIn(0.35f, 1f)
     val colors = rememberCoverColors(song?.albumId ?: -1L)
+    val lowEnergy = rememberLowBandEnergy(
+        playing = player.isPlaying,
+        mediaId = activeMediaId,
+        enabled = visualizer,
+    )
 
     Box(Modifier.fillMaxSize()) {
-        ImmersiveBackdrop(colors, dim = 0.72f)
+        ImmersiveBackdrop(colors, dim = 0.72f, energy = lowEnergy)
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()

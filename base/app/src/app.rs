@@ -202,6 +202,19 @@ struct PlayFade {
     start_volume: f32,
 }
 
+/// Native geometry tween used when the mini player grows into the full
+/// window. All values are outer-window egui points; `to_inner` is kept for the
+/// final viewport command that re-syncs winit with the destination size.
+#[derive(Clone, Copy, Debug)]
+struct MiniExpand {
+    started: Instant,
+    from_pos: egui::Pos2,
+    from_size: egui::Vec2,
+    to_pos: egui::Pos2,
+    to_size: egui::Vec2,
+    to_inner: egui::Vec2,
+}
+
 pub struct LiltApp {
     pub state: Persisted,
     pub songs: Vec<Song>,
@@ -307,6 +320,13 @@ pub struct LiltApp {
     window_geometry_guard_until: Instant,
     desktop_attempts: u8,
     desktop_next_try: Instant,
+    /// Hash of the page/detail/folder location, used to start the fade-through.
+    page_marker: Option<u64>,
+    pub page_transition_at: Option<Instant>,
+    pub now_playing_since: Option<Instant>,
+    was_now_playing: bool,
+    main_window_hwnd: isize,
+    mini_expand: Option<MiniExpand>,
 }
 
 impl LiltApp {
@@ -464,6 +484,12 @@ impl LiltApp {
             window_geometry_guard_until: Instant::now(),
             desktop_attempts: 0,
             desktop_next_try: Instant::now() + Duration::from_millis(800),
+            page_marker: None,
+            page_transition_at: None,
+            now_playing_since: None,
+            was_now_playing: false,
+            main_window_hwnd: 0,
+            mini_expand: None,
         };
 
         app.companions.set_saved_geometry(
@@ -936,6 +962,7 @@ impl LiltApp {
     fn remember_window_geometry(&mut self, ctx: &egui::Context) {
         if self.screenshot.is_some()
             || self.hidden_to_tray
+            || self.mini_expand.is_some()
             || Instant::now() < self.window_geometry_guard_until
         {
             return;
@@ -1018,6 +1045,126 @@ impl LiltApp {
         }
         if changed {
             self.dirty = true;
+        }
+    }
+
+    /// Detect location and overlay changes once per frame. The page fade uses
+    /// a hash so every entry point (`navigate`, detail links, folder opens,
+    /// back) triggers the same transition without touching each call site.
+    fn track_transition_state(&mut self) {
+        let marker = self.page_marker_hash();
+        match self.page_marker {
+            None => self.page_marker = Some(marker),
+            Some(previous) if previous != marker => {
+                self.page_marker = Some(marker);
+                self.page_transition_at = Some(Instant::now());
+            }
+            _ => {}
+        }
+        if self.now_playing && !self.was_now_playing {
+            self.now_playing_since = Some(Instant::now());
+        } else if !self.now_playing && self.was_now_playing {
+            self.now_playing_since = None;
+        }
+        self.was_now_playing = self.now_playing;
+    }
+
+    fn page_marker_hash(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (self.page as u8).hash(&mut hasher);
+        match &self.detail {
+            None => 0u8.hash(&mut hasher),
+            Some(DetailPage::Album(name)) => {
+                1u8.hash(&mut hasher);
+                name.hash(&mut hasher);
+            }
+            Some(DetailPage::Artist(name)) => {
+                2u8.hash(&mut hasher);
+                name.hash(&mut hasher);
+            }
+            Some(DetailPage::Playlist(id)) => {
+                3u8.hash(&mut hasher);
+                id.hash(&mut hasher);
+            }
+            Some(DetailPage::Queue(id)) => {
+                4u8.hash(&mut hasher);
+                id.hash(&mut hasher);
+            }
+        }
+        self.folder_path.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Start the native mini-player → main-window geometry tween. The main
+    /// window is already visible; it jumps to the mini player's location at the
+    /// smallest legal desktop size, then grows back to its saved bounds.
+    fn start_mini_expand(&mut self, ctx: &egui::Context) {
+        if !cfg!(target_os = "windows")
+            || self.screenshot.is_some()
+            || self.main_window_hwnd == 0
+            || crate::ui::motion::reduce_motion()
+        {
+            return;
+        }
+        let (minimized, maximized, outer, inner) = ctx.input(|input| {
+            let viewport = input.viewport();
+            (
+                viewport.minimized.unwrap_or(false),
+                viewport.maximized.unwrap_or(false),
+                viewport.outer_rect,
+                viewport.inner_rect,
+            )
+        });
+        if self.hidden_to_tray || minimized || maximized {
+            return;
+        }
+        let (Some(outer), Some(inner)) = (outer, inner) else {
+            return;
+        };
+        if inner.width() < 200.0 || inner.height() < 200.0 {
+            return;
+        }
+        let geometry = self.companions.geometry();
+        let (Some(mini_pos), Some(mini_size)) = (geometry.mini_position, geometry.mini_size) else {
+            return;
+        };
+        let frame = (outer.size() - inner.size()).max(egui::Vec2::ZERO);
+        let start_size = egui::vec2(720.0, 540.0).min(inner.size()) + frame;
+        let start_pos = mini_pos + mini_size * 0.5 - start_size * 0.5;
+        if start_pos.distance(outer.min) < 2.0 && (start_size - outer.size()).length() < 2.0 {
+            return;
+        }
+        self.mini_expand = Some(MiniExpand {
+            started: Instant::now(),
+            from_pos: start_pos,
+            from_size: start_size,
+            to_pos: outer.min,
+            to_size: outer.size(),
+            to_inner: inner.size(),
+        });
+        self.window_geometry_guard_until = Instant::now() + Duration::from_millis(700);
+    }
+
+    fn update_mini_expand(&mut self, ctx: &egui::Context) {
+        let Some(expand) = self.mini_expand else {
+            return;
+        };
+        let t = (expand.started.elapsed().as_secs_f32() / crate::ui::motion::MINI_EXPAND_SECONDS)
+            .clamp(0.0, 1.0);
+        let eased = crate::ui::motion::ease_out_cubic(t);
+        let pos = expand.from_pos + (expand.to_pos - expand.from_pos) * eased;
+        let size = expand.from_size + (expand.to_size - expand.from_size) * eased;
+        let applied =
+            desktop::set_window_outer_rect(self.main_window_hwnd, pos.x, pos.y, size.x, size.y);
+        if !applied || t >= 1.0 {
+            self.mini_expand = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(expand.to_inner));
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(expand.to_pos));
+            self.window_geometry_guard_until = Instant::now() + Duration::from_millis(800);
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
 
@@ -4213,6 +4360,7 @@ impl LiltApp {
                 CompanionAction::ShowMain => {
                     self.state.settings.mini_player = false;
                     self.mark_dirty();
+                    self.start_mini_expand(ctx);
                     self.show_main_window(ctx);
                 }
                 CompanionAction::CloseMini => {
@@ -4228,6 +4376,7 @@ impl LiltApp {
                     self.state.settings.mini_player = false;
                     self.now_playing = true;
                     self.mark_dirty();
+                    self.start_mini_expand(ctx);
                     self.show_main_window(ctx);
                 }
             }
@@ -4289,6 +4438,7 @@ impl LiltApp {
             if let Ok(handle) = frame.window_handle() {
                 if let RawWindowHandle::Win32(win32) = handle.as_raw() {
                     let hwnd = win32.hwnd.get();
+                    self.main_window_hwnd = hwnd;
                     self.companions.set_main_window(hwnd);
                     if let Some(desktop) = self.desktop.as_mut() {
                         desktop.set_main_window(hwnd);
@@ -4530,6 +4680,34 @@ impl LiltApp {
             return;
         }
         self.frame_count += 1;
+        #[cfg(debug_assertions)]
+        {
+            let navigate_at = std::env::var("LILT_NAVIGATE_FRAME")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(119);
+            if self.frame_count == navigate_at {
+                // Screenshot automation hook: capture a page/overlay transition
+                // mid-fade.
+                if let Ok(name) = std::env::var("LILT_NAVIGATE_PAGE") {
+                    if name == "now" {
+                        self.now_playing = true;
+                    } else {
+                        let page = match name.as_str() {
+                            "songs" => Some(Page::Songs),
+                            "albums" => Some(Page::Albums),
+                            "artists" => Some(Page::Artists),
+                            "settings" => Some(Page::Settings),
+                            "folders" => Some(Page::Folders),
+                            _ => None,
+                        };
+                        if let Some(page) = page {
+                            self.navigate(page);
+                        }
+                    }
+                }
+            }
+        }
         let scan_ready = !self.scanning && self.scan_rx.is_none();
         if self.frame_count >= 120 && scan_ready && !self.screenshot_requested {
             let wait = std::env::var("LILT_SCREENSHOT_WAIT")
@@ -4760,6 +4938,7 @@ impl eframe::App for LiltApp {
         self.apply_window_geometry(ctx);
         self.update_desktop(ctx, frame);
         self.handle_companion_actions(ctx);
+        self.update_mini_expand(ctx);
         self.update_theme(ctx);
         self.poll_scan();
         self.poll_lyrics_fetch();
@@ -4769,6 +4948,7 @@ impl eframe::App for LiltApp {
         self.poll_update();
         self.handle_shortcuts(ctx);
         self.load_current_lyrics();
+        self.track_transition_state();
         if let Some(toast) = &self.toast {
             if toast.born.elapsed() > Duration::from_secs(3) {
                 self.toast = None;
@@ -4799,6 +4979,9 @@ impl eframe::App for LiltApp {
         if self.now_playing && self.screenshot.is_none() {
             // The now-playing page has a slow cover breath, drifting backdrop
             // and a live spectrum. Keep it at display cadence while visible.
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+        if self.page_transition_at.is_some() || self.mini_expand.is_some() {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
         if self.close_after_screenshot {

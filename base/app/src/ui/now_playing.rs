@@ -66,6 +66,46 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     } else {
         1.0 + 0.012 * breath_energy * (now * std::f32::consts::TAU / 12.0).sin()
     };
+    // Real low-band energy from the decoder tap. The slow sine stays as an
+    // ambient drift, while the bass adds the visible pulse when the visualizer
+    // is enabled. Without it the background simply keeps its old gentle motion.
+    let spectrum_values = if app.state.settings.audio_visualizer {
+        app.audio.as_ref().map(|audio| audio.spectrum())
+    } else {
+        None
+    };
+    let low_target = spectrum_values
+        .map(|values| (values[0] + values[1] + values[2]) / 3.0)
+        .unwrap_or(0.0);
+    let low_id = egui::Id::new("now_playing_low_energy");
+    let mut low_energy = ctx.data(|data| data.get_temp::<f32>(low_id)).unwrap_or(0.0);
+    let low_target = if app.playing && !reduce_motion {
+        low_target
+    } else {
+        0.0
+    };
+    let low_rate = if low_target > low_energy { 14.0 } else { 3.5 };
+    low_energy += (low_target - low_energy) * (delta * low_rate).clamp(0.0, 1.0);
+    ctx.data_mut(|data| data.insert_temp(low_id, low_energy));
+    let audio_pulse = if app.state.settings.audio_visualizer {
+        low_energy
+    } else {
+        0.0
+    };
+    // One-shot entrance for the overlay: content rises a few pixels while the
+    // deep backdrop scrim clears. The cover itself starts slightly smaller.
+    let enter = if reduce_motion {
+        1.0
+    } else {
+        app.now_playing_since
+            .map(|started| {
+                motion::ease_out_cubic(
+                    started.elapsed().as_secs_f32() / motion::PLAYER_ENTER_SECONDS,
+                )
+            })
+            .unwrap_or(0.0)
+    };
+    let lift = (1.0 - enter) * 12.0;
     let ink = Color32::from_rgb(0xF8, 0xF3, 0xEA);
     let ink_muted = with_alpha(ink, 155);
     let mut op = palette;
@@ -170,6 +210,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     egui::Area::new(egui::Id::new("now_playing_overlay"))
         .fixed_pos(screen.min)
         .order(egui::Order::Foreground)
+        .fade_in(false)
         .show(ctx, |ui| {
             ui.set_min_size(screen.size());
             let rect = ui.max_rect();
@@ -196,16 +237,22 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                     rect.right() - rect.width() * (0.10 + drift),
                     rect.top() + rect.height() * (0.08 + drift * 0.55),
                 ),
-                short * (0.34 + pulse * 0.02),
-                with_alpha(cp.tint, 28 + (pulse * 7.0) as u8),
+                short * (0.34 + pulse * 0.02 + audio_pulse * 0.035),
+                with_alpha(
+                    cp.tint,
+                    (28.0 + pulse * 7.0 + audio_pulse * 30.0).round() as u8,
+                ),
             );
             clip.circle_filled(
                 egui::pos2(
                     rect.left() + rect.width() * (0.04 + drift * 0.4),
                     rect.bottom() - rect.height() * 0.04,
                 ),
-                short * 0.28,
-                with_alpha(cp.glow, 24 + (pulse * 5.0) as u8),
+                short * (0.28 + audio_pulse * 0.03),
+                with_alpha(
+                    cp.glow,
+                    (24.0 + pulse * 5.0 + audio_pulse * 26.0).round() as u8,
+                ),
             );
             clip.circle_filled(
                 egui::pos2(
@@ -226,7 +273,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                 Layout::top_down(Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.add_space(14.0);
+                    ui.add_space(14.0 + lift);
 
                     ui.allocate_ui_with_layout(
                         Vec2::new(content_width, 26.0),
@@ -275,11 +322,14 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 texture.as_ref(),
                                 &seed,
                                 &palette,
+                                cp.glow,
+                                audio_pulse,
+                                spectrum_values,
                                 ink,
                                 ink_muted,
                                 left_w,
                                 body_h,
-                                breath,
+                                breath * (0.96 + 0.04 * enter),
                                 &mut toggle_fav,
                                 &mut open_queue,
                                 &mut locate_current,
@@ -351,6 +401,15 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                     });
                 },
             );
+            if enter < 1.0 {
+                // The overlay starts on the deep backdrop colour and clears in
+                // one short fade, which hides the hard cut from the page below.
+                ui.painter().rect_filled(
+                    rect,
+                    0.0,
+                    with_alpha(cp.deep, ((1.0 - enter) * 225.0).round() as u8),
+                );
+            }
         });
 
     if app.queue_drawer {
@@ -476,6 +535,9 @@ fn left_column(
     texture: Option<&egui::TextureHandle>,
     seed: &str,
     palette: &Palette,
+    glow_color: Color32,
+    glow_energy: f32,
+    spectrum: Option<[f32; BANDS]>,
     ink: Color32,
     ink_muted: Color32,
     left_w: f32,
@@ -491,6 +553,14 @@ fn left_column(
     ui.add_space(offset);
     let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(cover), Sense::hover());
     let display_rect = Rect::from_center_size(cover_rect.center(), Vec2::splat(cover * breath));
+    // The halo is driven by the real low bands, so bass notes visibly bloom
+    // around the cover while quiet passages settle back to a thin edge.
+    let halo = display_rect.expand(10.0 + 18.0 * glow_energy);
+    ui.painter().rect_filled(
+        halo,
+        24.0,
+        with_alpha(glow_color, (14.0 + 52.0 * glow_energy).round() as u8),
+    );
     ui.painter().rect_filled(
         display_rect.expand(8.0),
         20.0,
@@ -567,13 +637,10 @@ fn left_column(
         ui.add(egui::Label::new(RichText::new(quality).size(9.5).color(ink_muted)).truncate());
     }
     if app.state.settings.audio_visualizer {
-        let values = app
-            .audio
-            .as_ref()
-            .map(|audio| audio.spectrum())
-            .unwrap_or([0.0; BANDS]);
-        ui.add_space(8.0);
-        widgets::spectrum_bars(ui, &values, palette, left_w.min(320.0), 42.0);
+        if let Some(values) = spectrum {
+            ui.add_space(8.0);
+            widgets::spectrum_bars(ui, &values, palette, left_w.min(320.0), 42.0);
+        }
     }
     ui.add_space(10.0);
     ui.horizontal(|ui| {

@@ -104,8 +104,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The album page has a grid/list toggle with a 30 ms stagger for the first cards. When
   **Settings → Playback → Audio visualizer** is on, a 16-band spectrum comes from a
   pass-through Media3 audio processor on the decoded left channel. It uses no microphone
-  permission, freezes when paused and stops analysing when the switch is off.
-  System animator scale 0 disables the continuous motion.
+  permission, freezes when paused and stops analysing when the switch is off. The first
+  three bands also drive a cover halo and background pulse. The lyric and title blocks
+  reserve their tallest normal height, so a wrapping lyric does not move the seek bar or
+  transport. System animator scale 0 disables the continuous motion.
 - **System-bar aware layout.** The home mini player and the player transport apply the
   platform `navigationBars` inset, so their buttons sit above both gesture navigation and
   the taller 3-button navigation bar. No fixed bar height is assumed.

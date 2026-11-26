@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -172,8 +173,13 @@ fun PlayerScreen(
 
     val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val colors = rememberCoverColors(state.albumId)
+    val lowEnergy = rememberLowBandEnergy(
+        playing = state.isPlaying,
+        mediaId = state.mediaId,
+        enabled = visualizer,
+    )
     Box(Modifier.fillMaxSize()) {
-        ImmersiveBackdrop(colors, dim = 1f)
+        ImmersiveBackdrop(colors, dim = 1f, energy = lowEnergy)
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -305,6 +311,17 @@ fun PlayerScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(inner)) {
             // Keep the whole control column visible on short phones (720x1280).
             val coverSize = minOf(maxWidth * 0.74f, maxHeight * 0.33f, 360.dp)
+            // The title and lyric blocks reserve their worst-case line counts so
+            // a one-line lyric or title does not move the transport below it.
+            val headline = MaterialTheme.typography.headlineMedium
+            val body = MaterialTheme.typography.bodyLarge
+            val titleBlockHeight = with(LocalDensity.current) {
+                val headlineLine =
+                    if (headline.lineHeight.isSp) headline.lineHeight else headline.fontSize * 1.2f
+                val bodyLine =
+                    if (body.lineHeight.isSp) body.lineHeight else body.fontSize * 1.2f
+                headlineLine.toDp() * 2 + bodyLine.toDp() + 6.dp
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -327,6 +344,7 @@ fun PlayerScreen(
                         colors = if (album == state.albumId) colors else rememberCoverColors(album),
                         playing = state.isPlaying,
                         size = coverSize,
+                        energy = lowEnergy,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -342,6 +360,8 @@ fun PlayerScreen(
                 Spacer(Modifier.height(10.dp))
                 AnimatedContent(
                     targetState = state.title to state.artist,
+                    modifier = Modifier.height(titleBlockHeight),
+                    contentAlignment = Alignment.Center,
                     transitionSpec = {
                         (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
                             slideInVertically { it / 6 }) togetherWith
@@ -349,7 +369,11 @@ fun PlayerScreen(
                     },
                     label = "track-title",
                 ) { (title, artist) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Text(
                             title.ifBlank { t("Nothing playing", "暂无播放") },
                             style = MaterialTheme.typography.headlineMedium,
@@ -725,9 +749,17 @@ private fun CompactLyrics(
     val lines = floatingLyricLines(document, positionMs, offsetMs)
     val alpha = opacity.coerceIn(0.35f, 1f)
     val currentSize = (fontSize + 6f).coerceIn(18f, 30f)
+    val afterSize = (fontSize + 1f).coerceIn(13f, 20f)
+    // Two active lines plus one upcoming line is the tallest normal state.
+    // Reserving that height keeps the seek bar and transport from moving when
+    // the current lyric wraps or unwraps.
+    val reservedHeight = with(LocalDensity.current) {
+        (currentSize * 1.35f * 2f + afterSize * 1.4f).sp.toDp() + 24.dp
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (document.isEmpty) Modifier else Modifier.height(reservedHeight))
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpen)
             .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -778,11 +810,11 @@ private fun CompactLyrics(
                 Text(
                     lines.after,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
-                        fontSize = (fontSize + 1f).coerceIn(13f, 20f).sp,
-                        lineHeight = ((fontSize + 1f) * 1.4f).sp,
+                        fontSize = afterSize.sp,
+                        lineHeight = (afterSize * 1.4f).sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha * 0.85f),
                 )

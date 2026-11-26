@@ -50,8 +50,10 @@ fun ImmersiveBackdrop(
     colors: CoverColors,
     modifier: Modifier = Modifier,
     dim: Float = 1f,
+    energy: Float = 0f,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val pulse = if (reduceMotion) 0f else energy.coerceIn(0f, 1f)
     val base by animateColorAsState(
         targetValue = colors.base,
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
@@ -100,11 +102,11 @@ fun ImmersiveBackdrop(
             x = size.width * (0.82f + drift * 0.05f),
             y = size.height * (0.12f + drift * 0.035f),
         )
-        val firstRadius = size.width.coerceAtLeast(size.height) * 0.62f
+        val firstRadius = size.width.coerceAtLeast(size.height) * (0.62f + pulse * 0.05f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    tint.copy(alpha = 0.28f * dim),
+                    tint.copy(alpha = (0.28f + pulse * 0.12f) * dim),
                     Color.Transparent,
                 ),
                 center = firstCenter,
@@ -117,11 +119,11 @@ fun ImmersiveBackdrop(
             x = size.width * (0.08f + drift * 0.08f),
             y = size.height * (0.66f - drift * 0.05f),
         )
-        val secondRadius = size.width.coerceAtLeast(size.height) * 0.52f
+        val secondRadius = size.width.coerceAtLeast(size.height) * (0.52f + pulse * 0.04f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    glow.copy(alpha = 0.22f * dim),
+                    glow.copy(alpha = (0.22f + pulse * 0.10f) * dim),
                     Color.Transparent,
                 ),
                 center = secondCenter,
@@ -150,8 +152,10 @@ fun ArtworkStage(
     playing: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
+    energy: Float = 0f,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val pulse = if (reduceMotion) 0f else energy.coerceIn(0f, 1f)
     val scale = remember { Animatable(1f) }
     LaunchedEffect(playing, reduceMotion) {
         if (reduceMotion) {
@@ -171,11 +175,14 @@ fun ArtworkStage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = scale.value * 0.94f
-                    scaleY = scale.value * 0.94f
+                    scaleX = scale.value * (0.94f + pulse * 0.06f)
+                    scaleY = scale.value * (0.94f + pulse * 0.06f)
                 }
                 .blur(42.dp)
-                .background(colors.tint.copy(alpha = 0.34f), RoundedCornerShape(42.dp)),
+                .background(
+                    colors.tint.copy(alpha = 0.34f + pulse * 0.20f),
+                    RoundedCornerShape(42.dp),
+                ),
         )
         Box(
             modifier = Modifier
@@ -288,4 +295,32 @@ fun SpectrumVisualizer(
             }
         }
     }
+}
+
+/**
+ * Smoothed energy of the first three bands. Bass hits lift the cover halo and
+ * the backdrop, while silence decays instead of freezing. The visualizer
+ * setting switches the sampler off entirely, so no analyser work runs when the
+ * user has turned the feature off.
+ */
+@Composable
+fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): Float {
+    val currentPlaying by rememberUpdatedState(playing)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val energy by produceState(0f, mediaId, enabled) {
+        if (!currentEnabled) {
+            value = 0f
+            return@produceState
+        }
+        var smooth = 0f
+        while (isActive) {
+            val raw = AudioSpectrum.snapshot()
+            val low = (raw[0] + raw[1] + raw[2]) / 3f
+            val target = if (currentPlaying) low.coerceIn(0f, 1f) else 0f
+            smooth = if (target > smooth) target else max(target, smooth * 0.86f)
+            value = smooth
+            delay(50)
+        }
+    }
+    return if (enabled) energy else 0f
 }
