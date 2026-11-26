@@ -17,6 +17,7 @@ pub enum Icon {
     Folder,
     Music,
     Queue,
+    PlaylistAdd,
     Volume,
     VolumeMute,
     Close,
@@ -239,6 +240,13 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thicknes
                 line((x + 0.18, *y), (0.50, *y));
                 let _ = i;
             }
+        }
+        Icon::PlaylistAdd => {
+            for y in [-0.36, 0.0, 0.36] {
+                line((-0.52, y), (0.08, y));
+            }
+            line((0.34, 0.02), (0.34, 0.50));
+            line((0.10, 0.26), (0.58, 0.26));
         }
         Icon::Volume | Icon::VolumeMute => {
             poly(&[

@@ -145,11 +145,13 @@ Set `LILT_DATA_DIR` to use a different data folder.
   the first three bands also drive a cover halo and background pulse. It is off the paint
   thread and respects the Windows reduced-animation setting. See
   `../../docs/ui-motion-system.md` for the tokens.
-- **Add to playlist.** The player and every song row open a multi-select “Add to
-  playlist” dialog with a favourites row, a create-and-add field, cover
-  thumbnails and per-playlist song counts. The same batch can be added to
-  several playlists at once; duplicates are ignored. The playlists page keeps
-  rename, delete, reorder and M3U import/export.
+- **Add to playlist.** The player toolbar and every song row open a multi-select
+  “Add to playlist” dialog with a favourites row, a create-and-add field, cover
+  thumbnails and per-playlist song counts. Playlist detail adds **Add songs**,
+  which searches the library, lists only tracks not already in the set and
+  applies the batch when confirmed. The same batch can be added to several
+  playlists at once; duplicates are ignored. The playlists page keeps rename,
+  delete, reorder and M3U import/export.
 - **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
   lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
   page has the same sort menu as the song list, with title/artist/album/duration/date/

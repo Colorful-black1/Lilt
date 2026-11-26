@@ -98,6 +98,11 @@ pub enum Modal {
         favorite: bool,
         new_name: String,
     },
+    AddSongsToPlaylist {
+        playlist_id: u64,
+        query: String,
+        selected: Vec<String>,
+    },
     LoadQueueFromPlaylist {
         queue_id: u64,
     },
@@ -2672,6 +2677,14 @@ impl LiltApp {
         });
     }
 
+    pub fn open_add_songs_to_playlist(&mut self, playlist_id: u64) {
+        self.modal = Some(Modal::AddSongsToPlaylist {
+            playlist_id,
+            query: String::new(),
+            selected: Vec::new(),
+        });
+    }
+
     pub fn create_playlist(&mut self, name: String, songs: Vec<String>) {
         let name = name.trim().to_owned();
         if name.is_empty() {
@@ -5088,6 +5101,25 @@ impl LiltApp {
                 if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
                     if let Some(key) = self.current_key.clone() {
                         self.open_lyrics_search(&key);
+                    }
+                }
+                if let Some(id) = std::env::var("LILT_OPEN_PLAYLIST")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                {
+                    if self.state.playlist_by_id(id).is_some() {
+                        self.page = Page::Playlists;
+                        self.open_playlist(id);
+                    }
+                }
+                if let Some(id) = std::env::var("LILT_ADD_SONGS_TO_PLAYLIST")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                {
+                    if self.state.playlist_by_id(id).is_some() {
+                        self.page = Page::Playlists;
+                        self.open_playlist(id);
+                        self.open_add_songs_to_playlist(id);
                     }
                 }
             }

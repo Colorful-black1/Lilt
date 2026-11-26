@@ -38,6 +38,7 @@ enum ModalAction {
     RenameQueue(u64, String),
     AddQueue(u64, Vec<String>),
     AddPlaylists(Vec<u64>, Vec<String>, bool),
+    AddSongs(u64, Vec<String>),
     LoadQueue(u64, u64),
     Bookmark(String, String),
     Tags(TagEditorState),
@@ -385,6 +386,147 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     close = true;
                                 }
                             });
+                        }
+                        Modal::AddSongsToPlaylist {
+                            playlist_id,
+                            query,
+                            selected,
+                        } => {
+                            let playlist = app.state.playlist_by_id(*playlist_id).cloned();
+                            modal_header(ui, &palette, app.t("Add songs", "添加歌曲"), &mut close);
+                            if let Some(playlist) = playlist {
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{}  ·  {}",
+                                        playlist.name,
+                                        crate::i18n::tracks(app.lang(), playlist.songs.len())
+                                    ))
+                                    .size(11.0)
+                                    .color(palette.muted),
+                                );
+                                ui.add_space(8.0);
+                                ui.add(
+                                    egui::TextEdit::singleline(query)
+                                        .hint_text(app.t(
+                                            "Search title, artist or album",
+                                            "搜索歌名、歌手或专辑",
+                                        ))
+                                        .desired_width(f32::INFINITY),
+                                );
+                                ui.add_space(8.0);
+                                let needle = query.trim().to_lowercase();
+                                let existing: std::collections::HashSet<&str> =
+                                    playlist.songs.iter().map(String::as_str).collect();
+                                let candidates: Vec<&Song> = app
+                                    .songs
+                                    .iter()
+                                    .filter(|song| !existing.contains(song.key.as_str()))
+                                    .filter(|song| {
+                                        needle.is_empty()
+                                            || song.display_title().to_lowercase().contains(&needle)
+                                            || song.display_artist().to_lowercase().contains(&needle)
+                                            || song.album.to_lowercase().contains(&needle)
+                                    })
+                                    .collect();
+                                if candidates.is_empty() {
+                                    ui.label(
+                                        RichText::new(if !needle.is_empty() {
+                                            app.t("No matching songs.", "没有匹配的歌曲。")
+                                        } else if app.songs.is_empty() {
+                                            app.t("The library is empty.", "曲库中没有歌曲。")
+                                        } else {
+                                            app.t(
+                                                "Every song is already in this playlist.",
+                                                "所有歌曲都已在歌单中。",
+                                            )
+                                        })
+                                        .size(11.0)
+                                        .color(palette.faint),
+                                    );
+                                } else {
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("add_songs_scroll")
+                                        .max_height(300.0)
+                                        .auto_shrink([false, true])
+                                        .show_rows(ui, 34.0, candidates.len(), |ui, range| {
+                                            for index in range {
+                                                let song = candidates[index];
+                                                ui.horizontal(|ui| {
+                                                    let mut checked =
+                                                        selected.contains(&song.key);
+                                                    if ui.checkbox(&mut checked, "").changed() {
+                                                        if checked {
+                                                            selected.push(song.key.clone());
+                                                        } else {
+                                                            selected.retain(|key| key != &song.key);
+                                                        }
+                                                    }
+                                                    ui.vertical(|ui| {
+                                                        ui.label(
+                                                            RichText::new(song.display_title())
+                                                                .size(12.0)
+                                                                .color(palette.text),
+                                                        );
+                                                        ui.label(
+                                                            RichText::new(format!(
+                                                                "{} · {}",
+                                                                song.display_artist(),
+                                                                song.album
+                                                            ))
+                                                            .size(10.0)
+                                                            .color(palette.muted),
+                                                        );
+                                                    });
+                                                });
+                                            }
+                                        });
+                                }
+                                ui.add_space(10.0);
+                                ui.horizontal(|ui| {
+                                    let add_label = format!(
+                                        "{} ({})",
+                                        app.t("Add selected", "添加所选"),
+                                        selected.len()
+                                    );
+                                    if widgets::primary_button(
+                                        ui,
+                                        &add_label,
+                                        Some(Icon::Plus),
+                                        &palette,
+                                    )
+                                    .clicked()
+                                    {
+                                        if selected.is_empty() {
+                                            app.notify(
+                                                app.t(
+                                                    "Select at least one song",
+                                                    "请至少选择一首歌曲",
+                                                )
+                                                .to_owned(),
+                                            );
+                                        } else {
+                                            action = Some(ModalAction::AddSongs(
+                                                *playlist_id,
+                                                selected.clone(),
+                                            ));
+                                            close = true;
+                                        }
+                                    }
+                                    if widgets::ghost_button(
+                                        ui,
+                                        app.t("Cancel", "取消"),
+                                        None,
+                                        &palette,
+                                    )
+                                    .clicked()
+                                    {
+                                        close = true;
+                                    }
+                                });
+                            } else {
+                                close = true;
+                            }
                         }
                         Modal::LoadQueueFromPlaylist { queue_id } => {
                             modal_header(ui, &palette, app.t("Load a playlist", "装载播放列表"), &mut close);
@@ -1859,6 +2001,18 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
                     app.t("Already in the selected playlists", "已在所选歌单中")
                         .to_owned(),
                 );
+            }
+        }
+        ModalAction::AddSongs(playlist_id, keys) => {
+            let added = app.add_to_playlist(playlist_id, keys);
+            if added > 0 {
+                app.notify(format!(
+                    "{} {}",
+                    added,
+                    app.t("songs added", "首歌曲已加入")
+                ));
+            } else {
+                app.notify(app.t("Already in the playlist", "已在歌单中").to_owned());
             }
         }
         ModalAction::LoadQueue(queue_id, playlist_id) => {

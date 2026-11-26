@@ -1016,6 +1016,16 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
                     let name = playlist.name.clone();
                     app.play_context(keys.clone(), 0, &name);
                 }
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Add songs", "添加歌曲"),
+                    Some(Icon::Plus),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.open_add_songs_to_playlist(playlist.id);
+                }
                 if missing > 0
                     && widgets::ghost_button(
                         ui,
@@ -1075,8 +1085,8 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
             Icon::Music,
             app.t("This playlist is empty", "这个播放列表是空的"),
             app.t(
-                "Select songs in Songs, then choose Add to playlist.",
-                "在歌曲页选择歌曲，然后选择加入播放列表。",
+                "Use Add songs above to build this playlist.",
+                "点击上方「添加歌曲」把歌曲加入这个歌单。",
             ),
             palette,
         );

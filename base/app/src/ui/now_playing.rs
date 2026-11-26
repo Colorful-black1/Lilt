@@ -196,6 +196,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let mut seek: Option<f64> = None;
     let mut toggle_fav = false;
     let mut open_queue = false;
+    let mut open_playlist = false;
     let mut open_eq = false;
     let mut open_sleep = false;
     let mut open_tags = false;
@@ -332,6 +333,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 breath * (0.96 + 0.04 * enter),
                                 &mut toggle_fav,
                                 &mut open_queue,
+                                &mut open_playlist,
                                 &mut locate_current,
                                 &mut toggle_desktop,
                             );
@@ -472,6 +474,11 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             app.toggle_favorite(&key);
         }
     }
+    if open_playlist {
+        if let Some(key) = app.current_key.clone() {
+            app.open_add_to_playlist(vec![key]);
+        }
+    }
     if open_queue {
         app.queue_drawer = !app.queue_drawer;
     }
@@ -545,6 +552,7 @@ fn left_column(
     breath: f32,
     toggle_fav: &mut bool,
     open_queue: &mut bool,
+    open_playlist: &mut bool,
     locate_current: &mut bool,
     toggle_desktop: &mut bool,
 ) {
@@ -660,6 +668,18 @@ fn left_column(
             .clicked()
             {
                 *toggle_fav = true;
+            }
+            if icons::icon_button(
+                ui,
+                Icon::PlaylistAdd,
+                30.0,
+                with_alpha(ink, 165),
+                with_alpha(ink, 18),
+                app.t("Add to playlist", "加入歌单"),
+            )
+            .clicked()
+            {
+                *open_playlist = true;
             }
         }
         let queue_tooltip = if app.queue_drawer {
