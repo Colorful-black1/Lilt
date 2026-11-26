@@ -1,15 +1,38 @@
 # Online lyrics
 
-Lilt can fill missing lyrics from LRCLIB and, when the user explicitly asks, from an
-OpenAI-compatible AI provider. The feature is optional and can be turned off in Settings.
+Lilt can fill missing lyrics from domestic services (NetEase Cloud Music and QQ
+Music) and from LRCLIB, and, when the user explicitly asks, from an
+OpenAI-compatible AI provider. The feature is optional and can be turned off in
+Settings.
+
+## Sources and order
+
+`Settings → Lyrics → Preferred source` (desktop) and `设置 → 歌词 → 首选歌词源`
+(Android) select one of:
+
+| Value | Order |
+|---|---|
+| Automatic (default) | NetEase → QQ Music → LRCLIB |
+| NetEase | NetEase only |
+| QQ Music | QQ Music only |
+| LRCLIB | LRCLIB only |
+
+Automatic mode stops at the first service with a credible recording
+(normalized title + artist match, runtime within 5 s). A manual “versions”
+search queries every service so the user can pick another timing or edition.
+
+NetEase and QQ Music are public web endpoints, not official open APIs. They need
+no key or account, but they can change or rate-limit without notice, which is why
+the chain is selectable and LRCLIB remains as a fallback. The requests identify
+themselves with Lilt's User-Agent and are spaced by at least 500 ms.
 
 ## Data sent
 
-For LRCLIB:
+For NetEase, QQ Music and LRCLIB:
 
 - track title
 - artist
-- album
+- album (LRCLIB only; the domestic search uses title + artist)
 - duration (used for matching)
 
 For the AI fallback:
@@ -17,8 +40,9 @@ For the AI fallback:
 - the same metadata
 - the prompt shown in the preview description
 
-No audio file, file path, listening history, account or device identifier is uploaded.
-There is no advertising, analytics or crash-reporting SDK in either build.
+No audio file, file path, listening history, account or device identifier is
+uploaded. There is no advertising, analytics or crash-reporting SDK in either
+build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
 
 ## Flow
 
@@ -28,18 +52,48 @@ There is no advertising, analytics or crash-reporting SDK in either build.
    instrumentals for 30 days, ambiguous results for 1 day and network errors for 10
    minutes. A user who cleared a song's lyrics is remembered separately and is not
    queried again automatically.
-3. LRCLIB `/api/search` is queried, with a second `q=` search if the structured search has
-   no results.
+3. The provider chain is queried. For each service, the search hits are filtered by
+   normalized title, sorted by artist match and runtime, and only the two closest
+   candidates have their lyrics fetched.
 4. Candidates are scored by normalized title, artist and duration:
-   - a title+artist exact match within 2.5 s is written automatically;
-   - close versions become a picker;
+   - one credible recording is written automatically;
+   - two or more distinct recordings (studio vs. live, different master, different
+     duration > 2.5 s) open the version picker instead of silently taking the
+     highest score;
    - an instrumental record is marked as instrumental;
    - nothing close is cached as not found.
 5. If nothing is found, the lyrics panel offers **AI lyrics**. The user must press it; AI
    is never called automatically. The result is previewed and validated before saving.
+6. A song that already has lyrics keeps them. The lyrics panel always offers
+   **Lyrics versions**, which searches again and opens the picker; cancelling keeps
+   the current text. Choosing a version replaces the lyrics and updates the source
+   badge, without touching the per-song offset.
 
 Desktop uses a `.lrc` sidecar plus the state cache. Android stores text in Room and keeps
-lookup state in `lyrics_fetch_state` (Room v9).
+lookup state in `lyrics_fetch_state` (Room v10). The Room migration clears only that
+lookup state so cached misses do not block the new providers.
+
+## Simplified Chinese and translations
+
+- **Convert to Simplified Chinese** (default on) converts Traditional characters
+  before saving. It applies to every online source, including LRCLIB, and leaves
+  timestamps untouched. The shared table is `base/app/assets/zh_t2s.tsv`, generated
+  from OpenCC by `base/app/tools/gen_zh_t2s.py`. Android loads the same file from
+  assets.
+- **Show translation** (default on) uses NetEase's `tlyric` and QQ's `trans` fields.
+  Translation lines are stored in the same LRC text with a `//` marker and the
+  original timestamp:
+
+  ```text
+  [00:09.48]The club isn't the best place to find a lover
+  [00:09.48]// 夜店不是寻找情人的好地方
+  ```
+
+  The parsers fold these into one bilingual entry, so highlighting, seeking and
+  line counts still work on the original lines. The now-playing page (desktop),
+  desktop lyrics and the Android full-lyrics screen render the translation smaller
+  and dimmer. Compact surfaces (mini player, Android lock screen, floating lyrics)
+  show only the original line.
 
 ## LRCLIB requirements
 
@@ -49,9 +103,9 @@ LRCLIB asks clients to identify themselves. Lilt sends:
 User-Agent: Lilt/0.1.0 (https://github.com/Colorful-black1/Lilt)
 ```
 
-Requests are serialized on desktop and spaced by at least 350 ms; Android uses the same
-spacing between the primary and fallback search. A `429` response is honoured with its
-`Retry-After` value. Response bodies are bounded (2 MB for LRCLIB, 1 MB for AI).
+Requests are serialized on desktop and spaced by at least 500 ms (350 ms inside the
+Android LRCLIB fallback search). A `429` response is honoured with its `Retry-After`
+value. Response bodies are bounded (2 MB per search, 1 MB for AI).
 
 LRCLIB occasionally returns `null` for fields such as `duration`. These fields are
 treated as their default values instead of rejecting the whole search result.
@@ -119,19 +173,24 @@ than truncated when developer mode is re-enabled.
 ## Privacy and control
 
 - **Settings → Lyrics → Online lyrics** has a master switch. Turning it off stops both automatic
-  LRCLIB lookups and the AI button.
+  online lookups and the AI button.
+- **Preferred source** pins one service or keeps the automatic chain.
+- **Convert to Simplified Chinese** and **Show translation** are independent switches.
 - The AI key can be removed at any time.
-- The lookup cache can be cleared; clearing it does not delete lyrics.
+- The lookup cache can be cleared; clearing it does not delete lyrics. The cache file
+  carries a provider generation, so upgrading clears old misses once without touching
+  saved lyrics.
 - Clearing a song's lyrics marks it as user-cleared, so it is not silently re-fetched.
-- A backup includes lyrics text/source and AI provider/model/base URL, but never the API
-  key.
+- A backup includes lyrics text/source/provider and AI provider/model/base URL, but never
+  the API key.
 
 ## Copyright and service terms
 
 Lyrics are user-requested content. The app does not bundle lyrics and does not publish
-them. Users are responsible for complying with local copyright rules and with LRCLIB's and
-their AI provider's terms. LRCLIB is queried as a free service; do not use Lilt to bulk
-scrape it.
+them. Users are responsible for complying with local copyright rules and with the terms of
+NetEase, QQ Music, LRCLIB and their AI provider. NetEase and QQ Music are queried through
+their public web endpoints as a convenience, not as an official API; do not use Lilt to
+bulk scrape them or any other service.
 
 ## Verification
 

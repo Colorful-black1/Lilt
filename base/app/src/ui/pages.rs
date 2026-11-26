@@ -1707,8 +1707,8 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             palette,
             app.t("Online lyrics", "在线歌词"),
             app.t(
-                "When a song starts without lyrics, LRCLIB is queried in the background. The AI fallback only runs from the button in the lyrics panel.",
-                "歌曲开始播放且没有歌词时，后台查询 LRCLIB。AI 兜底只在歌词面板点击按钮时请求。",
+                "When a song starts without lyrics, the domestic services (NetEase, QQ Music) are queried first and LRCLIB is the fallback. The AI fallback only runs from the button in the lyrics panel.",
+                "歌曲开始播放且没有歌词时，优先查询国内源（网易云音乐、QQ音乐），找不到时回退 LRCLIB。AI 兜底只在歌词面板点击按钮时请求。",
             ),
         );
         ui.add_space(6.0);
@@ -1724,6 +1724,88 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             |ui| {
                 if widgets::toggle_switch(ui, &mut online, palette).clicked() {
                     app.state.settings.online_lyrics = online;
+                    app.mark_dirty();
+                }
+            },
+        );
+        ui.add_space(8.0);
+        let mut provider_pref = app.state.settings.lyrics_provider.clone();
+        let provider_label = match provider_pref.as_str() {
+            "netease" => app.t("Netease Cloud Music", "网易云音乐"),
+            "qq" => app.t("QQ Music", "QQ音乐"),
+            "lrclib" => "LRCLIB",
+            _ => app.t(
+                "Automatic (Netease → QQ → LRCLIB)",
+                "自动（网易云 → QQ → LRCLIB）",
+            ),
+        };
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(app.t("Preferred source", "首选歌词源"))
+                    .size(10.5)
+                    .color(palette.muted),
+            );
+            egui::ComboBox::from_id_salt("lyrics_provider")
+                .selected_text(provider_label)
+                .width(240.0)
+                .show_ui(ui, |ui| {
+                    for (value, en, zh) in [
+                        (
+                            "auto",
+                            "Automatic (Netease → QQ → LRCLIB)",
+                            "自动（网易云 → QQ → LRCLIB）",
+                        ),
+                        ("netease", "Netease Cloud Music", "网易云音乐"),
+                        ("qq", "QQ Music", "QQ音乐"),
+                        ("lrclib", "LRCLIB", "LRCLIB"),
+                    ] {
+                        if ui
+                            .selectable_label(provider_pref == value, app.t(en, zh))
+                            .clicked()
+                        {
+                            provider_pref = value.to_owned();
+                        }
+                    }
+                });
+        });
+        if provider_pref != app.state.settings.lyrics_provider {
+            app.state.settings.lyrics_provider = provider_pref;
+            // A cached miss from the previous source must not hide the new one.
+            app.lyrics_fetch_cache.clear();
+            app.lyrics_candidates.clear();
+            app.lyrics_status.clear();
+            app.mark_dirty();
+        }
+        ui.add_space(6.0);
+        let mut simplified = app.state.settings.lyrics_simplified;
+        setting_row(
+            ui,
+            palette,
+            app.t("Convert to Simplified Chinese", "转换为简体中文"),
+            app.t(
+                "Traditional characters from a service or from LRCLIB are converted before saving. Timestamps are untouched.",
+                "把国内源或 LRCLIB 返回的繁体字转成简体后再保存，时间轴不变。",
+            ),
+            |ui| {
+                if widgets::toggle_switch(ui, &mut simplified, palette).clicked() {
+                    app.state.settings.lyrics_simplified = simplified;
+                    app.mark_dirty();
+                }
+            },
+        );
+        ui.add_space(6.0);
+        let mut translation = app.state.settings.lyrics_translation;
+        setting_row(
+            ui,
+            palette,
+            app.t("Show translation", "显示翻译"),
+            app.t(
+                "Foreign songs get the service's Chinese translation under each line.",
+                "外语歌曲会在每行下方显示歌词源提供的中文翻译。",
+            ),
+            |ui| {
+                if widgets::toggle_switch(ui, &mut translation, palette).clicked() {
+                    app.state.settings.lyrics_translation = translation;
                     app.mark_dirty();
                 }
             },

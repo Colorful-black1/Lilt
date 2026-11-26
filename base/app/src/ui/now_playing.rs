@@ -751,6 +751,9 @@ fn right_pane(
     toggle_desktop: &mut bool,
     actions: &mut LyricActions,
 ) {
+    let provider = current
+        .map(|song| app.lyrics_provider_for(&song.key))
+        .unwrap_or_default();
     ui.horizontal(|ui| {
         if widgets::chip(ui, app.t("Lyrics", "歌词"), *show_lyrics, op).clicked() {
             *show_lyrics = true;
@@ -760,13 +763,15 @@ fn right_pane(
         }
         if *show_lyrics && !lyrics.is_empty() {
             ui.add_space(5.0);
+            let label = if provider.is_empty() {
+                app.t(lyrics_source.label_en(), lyrics_source.label_zh())
+            } else {
+                let (en, zh) = crate::lyrics_fetch::provider_label(&provider);
+                app.t(en, zh)
+            };
             ui.add(
-                egui::Label::new(
-                    RichText::new(app.t(lyrics_source.label_en(), lyrics_source.label_zh()))
-                        .size(9.5)
-                        .color(with_alpha(ink, 120)),
-                )
-                .truncate(),
+                egui::Label::new(RichText::new(label).size(9.5).color(with_alpha(ink, 120)))
+                    .truncate(),
             );
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -782,6 +787,25 @@ fn right_pane(
                 .clicked()
                 {
                     *open_lyrics_editor = true;
+                }
+                if app.state.settings.online_lyrics && current.is_some() {
+                    let searching = current
+                        .map(|song| app.lyrics_inflight.contains(&song.key))
+                        .unwrap_or(false);
+                    if searching {
+                        ui.add(egui::Spinner::new().size(14.0));
+                    } else if icons::icon_button(
+                        ui,
+                        Icon::List,
+                        28.0,
+                        with_alpha(ink, 175),
+                        with_alpha(ink, 18),
+                        app.t("Lyrics versions", "歌词版本"),
+                    )
+                    .clicked()
+                    {
+                        actions.candidates = true;
+                    }
                 }
                 if icons::icon_button(
                     ui,
@@ -920,7 +944,12 @@ fn right_pane(
                 base_color,
                 (base_color.a() as f32 * emphasis).clamp(0.0, 255.0) as u8,
             );
-            let response = lyric_line(ui, width, line, size, color, active);
+            let display_line = if app.state.settings.lyrics_translation {
+                line.as_str()
+            } else {
+                library::lyric_original(line)
+            };
+            let response = lyric_line(ui, width, display_line, size, color, active);
             if response.clicked() && lyrics_timed {
                 *seek = Some(
                     (library::lyrics_seek_time(*time, *lyrics_offset_ms_out) / duration.max(1.0))
@@ -945,13 +974,34 @@ fn lyric_line(
     active: bool,
 ) -> egui::Response {
     let wrap_width = (width - 28.0).max(80.0);
-    let galley = ui.painter().layout(
-        text.to_owned(),
+    let (original, translation) = match text.split_once('\n') {
+        Some((original, translation)) if !translation.trim().is_empty() => {
+            (original, Some(translation))
+        }
+        _ => (text, None),
+    };
+    let main = ui.painter().layout(
+        original.to_owned(),
         FontId::proportional(size),
         color,
         wrap_width,
     );
-    let height = (galley.size().y + size * 0.95).max(24.0);
+    let translated = translation.map(|translation| {
+        let muted = with_alpha(color, (color.a() as f32 * 0.66) as u8);
+        ui.painter().layout(
+            translation.to_owned(),
+            FontId::proportional((size * 0.72).max(10.0)),
+            muted,
+            wrap_width,
+        )
+    });
+    let gap = 2.0;
+    let text_height = main.size().y
+        + translated
+            .as_ref()
+            .map(|galley| galley.size().y + gap)
+            .unwrap_or(0.0);
+    let height = (text_height + size * 0.95).max(24.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     if !active && response.hovered() {
         ui.painter().rect_filled(
@@ -960,13 +1010,11 @@ fn lyric_line(
             with_alpha(Color32::WHITE, 5),
         );
     }
-    let position = Pos2::new(
-        rect.center().x - galley.size().x * 0.5,
-        rect.center().y - galley.size().y * 0.5,
-    );
+    let mut y = rect.center().y - text_height * 0.5;
+    let main_position = Pos2::new(rect.center().x - main.size().x * 0.5, y);
     if active {
-        let underline_y = position.y + galley.size().y + 2.0;
-        let half = (galley.size().x * 0.32).min(110.0);
+        let underline_y = y + main.size().y + 2.0;
+        let half = (main.size().x * 0.32).min(110.0);
         ui.painter().line_segment(
             [
                 Pos2::new(rect.center().x - half, underline_y),
@@ -975,7 +1023,13 @@ fn lyric_line(
             Stroke::new(2.0, color),
         );
     }
-    ui.painter().galley(position, galley, color);
+    ui.painter().galley(main_position, main, color);
+    if let Some(galley) = translated {
+        y += text_height - galley.size().y;
+        let position = Pos2::new(rect.center().x - galley.size().x * 0.5, y);
+        let muted = with_alpha(color, (color.a() as f32 * 0.66) as u8);
+        ui.painter().galley(position, galley, muted);
+    }
     response
 }
 
@@ -995,15 +1049,13 @@ fn empty_lyrics(
         });
     };
     match status {
-        LyricsStatus::Fetching => {
-            spinner(app.t("Looking up lyrics on LRCLIB…", "正在从 LRCLIB 获取歌词…"))
-        }
+        LyricsStatus::Fetching => spinner(app.t("Looking up lyrics…", "正在获取歌词…")),
         LyricsStatus::AiFetching => spinner(app.t("Asking the AI provider…", "正在请求 AI…")),
         LyricsStatus::NotFound => {
             ui.label(
                 RichText::new(app.t(
-                    "LRCLIB did not find a verified match for this track.",
-                    "LRCLIB 没有找到可靠的匹配。",
+                    "No verified lyrics match was found for this track.",
+                    "没有找到可靠的歌词匹配。",
                 ))
                 .size(12.0)
                 .color(ink_muted),
@@ -1013,8 +1065,8 @@ fn empty_lyrics(
         LyricsStatus::Instrumental => {
             ui.label(
                 RichText::new(app.t(
-                    "LRCLIB lists this track as instrumental.",
-                    "LRCLIB 将这首歌标记为纯音乐。",
+                    "This track is listed as instrumental.",
+                    "这首歌被标记为纯音乐。",
                 ))
                 .size(12.0)
                 .color(ink_muted),
@@ -1025,10 +1077,7 @@ fn empty_lyrics(
             ui.label(
                 RichText::new(format!(
                     "{} {}",
-                    app.t(
-                        "LRCLIB found several matching versions:",
-                        "LRCLIB 找到多个匹配版本："
-                    ),
+                    app.t("Found several lyrics versions:", "找到多个歌词版本："),
                     count
                 ))
                 .size(12.0)

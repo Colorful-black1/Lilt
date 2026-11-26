@@ -3,7 +3,15 @@ package dev.lilt.player.library
 import kotlin.math.roundToLong
 
 /** One parsed LRC line. Plain-text lyrics use [timeMs] = 0 for every line. */
-data class LrcLine(val timeMs: Long, val text: String)
+data class LrcLine(
+    val timeMs: Long,
+    val text: String,
+    /** Chinese translation supplied by the lyrics service, when available. */
+    val translation: String? = null,
+)
+
+/** Original line without its translation, for compact surfaces. */
+fun LrcLine.original(): String = text
 
 data class LrcDocument(
     val lines: List<LrcLine>,
@@ -38,6 +46,26 @@ fun parseLrc(text: String): LrcDocument {
         }
         val line = rest.trim()
         if (line.isEmpty()) return@forEach
+        // `// …` lines carry the translation for the original line that shares
+        // their timestamp. Fold them so highlighting and seeking stay
+        // line-based; the renderer decides whether to show the translation.
+        if (line.startsWith("//")) {
+            val translation = line.removePrefix("//").trim()
+            if (translation.isNotEmpty()) {
+                if (times.size == 1) {
+                    val index = parsed.indexOfLast {
+                        it.translation == null &&
+                            kotlin.math.abs(it.timeMs - times[0]) <= 150L
+                    }
+                    if (index >= 0) {
+                        parsed[index] = parsed[index].copy(translation = translation)
+                        return@forEach
+                    }
+                }
+                parsed += LrcLine(times.firstOrNull() ?: 0L, translation)
+                return@forEach
+            }
+        }
         if (times.isEmpty()) {
             parsed += LrcLine(0, line)
         } else {

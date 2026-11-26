@@ -588,7 +588,10 @@ class MusicRepository(
         mediaId: Long,
         text: String,
         source: LyricsSource,
+        provider: String = "",
         offsetMs: Int = 0,
+        /** Keep the ranked candidate list so the version picker can reopen. */
+        keepCandidates: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         if (mediaId <= 0 || text.isBlank()) return@withContext
         val now = System.currentTimeMillis()
@@ -599,11 +602,24 @@ class MusicRepository(
                 text = text.trim(),
                 offsetMs = clampLyricsOffset(existing?.offsetMs ?: offsetMs),
                 source = source.wire,
+                provider = provider,
                 fetchedAt = now,
                 updatedAt = now,
             ),
         )
-        lyricsFetch.delete(mediaId)
+        val state = lyricsFetch.get(mediaId)
+        if (keepCandidates && state != null && state.candidates.isNotBlank()) {
+            lyricsFetch.put(
+                state.copy(
+                    status = LyricsFetchStatus.IDLE,
+                    nextRetryAt = 0L,
+                    error = "",
+                    autoDisabled = false,
+                ),
+            )
+        } else {
+            lyricsFetch.delete(mediaId)
+        }
     }
 
     suspend fun setLyricsOffset(mediaId: Long, offsetMs: Int) = withContext(Dispatchers.IO) {

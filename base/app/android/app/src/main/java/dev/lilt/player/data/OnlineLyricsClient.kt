@@ -1,16 +1,22 @@
 package dev.lilt.player.data
 
+import android.content.Context
 import dev.lilt.player.library.AiConfig
 import dev.lilt.player.library.LrclibRecord
+import dev.lilt.player.library.OnlineLyricsText
+import dev.lilt.player.library.artistExact
 import dev.lilt.player.library.cleanAiText
 import dev.lilt.player.library.isOpencodeGo
 import dev.lilt.player.library.lrclibSearchUrl
+import dev.lilt.player.library.normalizeMatchText
+import dev.lilt.player.library.titleExact
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.UUID
 
@@ -22,20 +28,211 @@ import java.util.UUID
 object OnlineLyricsClient {
     private const val USER_AGENT = "Lilt/1.0 (https://github.com/Colorful-black1/Lilt)"
     private const val LRCLIB_LIMIT = 2 * 1024 * 1024
+    private const val ONLINE_LIMIT = 2 * 1024 * 1024
     private const val AI_LIMIT = 1024 * 1024
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val AI_READ_TIMEOUT_MS = 90_000
+    private const val NETEASE_SEARCH = "https://music.163.com/api/search/get/web"
+    private const val NETEASE_LYRIC = "https://music.163.com/api/song/lyric"
+    private const val QQ_SEARCH = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
+    private const val QQ_LYRIC = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"
+    private const val ONLINE_MIN_INTERVAL_MS = 500L
     private val session = UUID.randomUUID().toString()
 
+    /** Serializes and spaces every online request across providers. */
+    private var lastOnlineAt = 0L
+
+    @Synchronized
+    private fun paceOnline() {
+        val wait = ONLINE_MIN_INTERVAL_MS - (System.currentTimeMillis() - lastOnlineAt)
+        if (wait > 0) Thread.sleep(wait)
+        lastOnlineAt = System.currentTimeMillis()
+    }
+
     class OnlineLyricsException(message: String) : Exception(message)
+
+    /**
+     * Online search used by the automatic lookup and the manual "versions"
+     * picker. Domestic services are tried first; LRCLIB remains the fallback
+     * for non-Chinese and niche tracks.
+     */
+    fun searchOnline(
+        context: Context,
+        providers: List<String>,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        simplified: Boolean,
+        manual: Boolean,
+    ): List<LrclibRecord> {
+        if (title.isBlank()) return emptyList()
+        OnlineLyricsText.load(context)
+        val duration = durationMs / 1000.0
+        val all = mutableListOf<LrclibRecord>()
+        var lastError: OnlineLyricsException? = null
+        for (provider in providers) {
+            val records = try {
+                when (provider) {
+                    "netease" -> searchNetease(title, artist, duration, simplified)
+                    "qq" -> searchQq(title, artist, duration, simplified)
+                    else -> searchLrclib(title, artist, album, simplified)
+                }
+            } catch (error: OnlineLyricsException) {
+                lastError = error
+                continue
+            }
+            if (records.isEmpty()) continue
+            if (!manual && records.any { isCredible(it, artist, duration) }) {
+                return records
+            }
+            all += records
+        }
+        if (all.isEmpty() && lastError != null) throw lastError
+        return all
+    }
+
+    private fun isCredible(record: LrclibRecord, artist: String, duration: Double): Boolean {
+        val unknown = artist.isBlank() || normalizeMatchText(artist) == "unknown artist"
+        val artistOk = unknown || artistExact(artist, record.artistName)
+        val durationOk = duration <= 1.0 || record.duration <= 1.0 ||
+            kotlin.math.abs(record.duration - duration) <= 5.0
+        return artistOk && durationOk
+    }
+
+    private fun neteaseHeaders(): List<Pair<String, String>> = listOf(
+        "User-Agent" to USER_AGENT,
+        "Referer" to "https://music.163.com/",
+        "Cookie" to "appver=2.0.2",
+        "Accept" to "application/json",
+    )
+
+    private fun qqHeaders(): List<Pair<String, String>> = listOf(
+        "User-Agent" to USER_AGENT,
+        "Referer" to "https://y.qq.com/portal/player.html",
+        "Accept" to "application/json",
+    )
+
+    private fun searchNetease(
+        title: String,
+        artist: String,
+        duration: Double,
+        simplified: Boolean,
+    ): List<LrclibRecord> {
+        val query = "$title $artist".trim()
+        val url = "$NETEASE_SEARCH?s=${encodeUrl(query)}&type=1&limit=10"
+        paceOnline()
+        val text = requestJson(
+            url = url,
+            method = "GET",
+            headers = neteaseHeaders(),
+            body = null,
+            limit = ONLINE_LIMIT,
+            timeout = READ_TIMEOUT_MS,
+        )
+        val picks = pickHits(parseNeteaseSearch(text), title, artist, duration, 2)
+        val out = mutableListOf<LrclibRecord>()
+        var lastError: OnlineLyricsException? = null
+        for (record in picks) {
+            try {
+                val lyricUrl = "$NETEASE_LYRIC?id=${record.id}&lv=1&kv=1&tv=-1"
+                paceOnline()
+                val lyricText = requestJson(
+                    url = lyricUrl,
+                    method = "GET",
+                    headers = neteaseHeaders(),
+                    body = null,
+                    limit = ONLINE_LIMIT,
+                    timeout = READ_TIMEOUT_MS,
+                )
+                val lyric = parseNeteaseLyric(lyricText) ?: continue
+                out += record.copy(
+                    syncedLyrics = OnlineLyricsText.prepare(
+                        lyric.first,
+                        lyric.second,
+                        simplified,
+                    ),
+                )
+            } catch (error: OnlineLyricsException) {
+                lastError = error
+            }
+        }
+        if (out.isEmpty() && lastError != null) throw lastError
+        return out
+    }
+
+    private fun searchQq(
+        title: String,
+        artist: String,
+        duration: Double,
+        simplified: Boolean,
+    ): List<LrclibRecord> {
+        val query = "$title $artist".trim()
+        val url = "$QQ_SEARCH?w=${encodeUrl(query)}&format=json&n=10&cr=1&new_json=1"
+        paceOnline()
+        val text = requestJson(
+            url = url,
+            method = "GET",
+            headers = qqHeaders(),
+            body = null,
+            limit = ONLINE_LIMIT,
+            timeout = READ_TIMEOUT_MS,
+        )
+        val hits = parseQqSearch(text)
+            .filter { titleExact(title, it.record.trackName) }
+            .sortedWith(
+                compareByDescending<QqHit> {
+                    artistExact(artist, it.record.artistName)
+                }.thenBy {
+                    if (duration <= 1.0 || it.record.duration <= 1.0) {
+                        0.0
+                    } else {
+                        kotlin.math.abs(it.record.duration - duration)
+                    }
+                },
+            )
+            .take(2)
+        val out = mutableListOf<LrclibRecord>()
+        var lastError: OnlineLyricsException? = null
+        for (hit in hits) {
+            if (hit.mid.isBlank()) continue
+            try {
+                val lyricUrl = "$QQ_LYRIC?songmid=${encodeUrl(hit.mid)}" +
+                    "&format=json&nobase64=1&g_tk=5381"
+                paceOnline()
+                val lyricText = requestJson(
+                    url = lyricUrl,
+                    method = "GET",
+                    headers = qqHeaders(),
+                    body = null,
+                    limit = ONLINE_LIMIT,
+                    timeout = READ_TIMEOUT_MS,
+                )
+                val lyric = parseQqLyric(lyricText) ?: continue
+                out += hit.record.copy(
+                    syncedLyrics = OnlineLyricsText.prepare(
+                        lyric.first,
+                        lyric.second,
+                        simplified,
+                    ),
+                )
+            } catch (error: OnlineLyricsException) {
+                lastError = error
+            }
+        }
+        if (out.isEmpty() && lastError != null) throw lastError
+        return out
+    }
 
     fun searchLrclib(
         title: String,
         artist: String,
         album: String,
+        simplified: Boolean = false,
     ): List<LrclibRecord> {
         if (title.isBlank()) return emptyList()
+        paceOnline()
         val first = requestJson(
             url = lrclibSearchUrl(title, artist, album),
             method = "GET",
@@ -47,6 +244,7 @@ object OnlineLyricsClient {
         var records = parseLrclib(first)
         if (records.isEmpty()) {
             Thread.sleep(350)
+            paceOnline()
             val query = listOf(title.trim(), artist.trim())
                 .filter { it.isNotEmpty() }
                 .joinToString(" ")
@@ -60,7 +258,16 @@ object OnlineLyricsClient {
             )
             records = parseLrclib(second)
         }
-        return records
+        return if (simplified) {
+            records.map { record ->
+                record.copy(
+                    syncedLyrics = record.syncedLyrics?.let(OnlineLyricsText::toSimplified),
+                    plainLyrics = record.plainLyrics?.let(OnlineLyricsText::toSimplified),
+                )
+            }
+        } else {
+            records
+        }
     }
 
     fun fetchModels(config: AiConfig): List<String> {
@@ -244,6 +451,126 @@ object OnlineLyricsClient {
         "User-Agent" to USER_AGENT,
         "Accept" to "application/json",
     )
+
+    internal data class QqHit(val mid: String, val record: LrclibRecord)
+
+    internal fun parseNeteaseSearch(text: String): List<LrclibRecord> {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val songs = root.optJSONObject("result")?.optJSONArray("songs") ?: return emptyList()
+        val out = mutableListOf<LrclibRecord>()
+        for (index in 0 until songs.length()) {
+            val song = songs.optJSONObject(index) ?: continue
+            val artists = song.optJSONArray("artists") ?: JSONArray()
+            val names = (0 until artists.length()).mapNotNull { artistIndex ->
+                artists.optJSONObject(artistIndex)
+                    ?.optString("name")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+            val name = song.optString("name").trim()
+            if (name.isEmpty()) continue
+            out += LrclibRecord(
+                id = song.optLong("id", 0L),
+                trackName = name,
+                artistName = names.joinToString(", "),
+                albumName = song.optJSONObject("album")?.optString("name").orEmpty(),
+                duration = song.optDouble("duration", 0.0) / 1000.0,
+                provider = "netease",
+            )
+        }
+        return out
+    }
+
+    internal fun parseNeteaseLyric(text: String): Pair<String, String>? {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        if (root.optBoolean("nolyric", false) || root.optBoolean("uncollected", false)) {
+            return null
+        }
+        val lyric = root.optJSONObject("lrc")?.optString("lyric").orEmpty().trim()
+        if (lyric.isEmpty()) return null
+        val translation = root.optJSONObject("tlyric")?.optString("lyric").orEmpty().trim()
+        return lyric to translation
+    }
+
+    internal fun parseQqSearch(text: String): List<QqHit> {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val list = root.optJSONObject("data")
+            ?.optJSONObject("song")
+            ?.optJSONArray("list")
+            ?: return emptyList()
+        val out = mutableListOf<QqHit>()
+        for (index in 0 until list.length()) {
+            val song = list.optJSONObject(index) ?: continue
+            val title = htmlUnescape(song.optString("title")).trim()
+            if (title.isEmpty()) continue
+            val singers = song.optJSONArray("singer") ?: JSONArray()
+            val names = (0 until singers.length()).mapNotNull { singerIndex ->
+                singers.optJSONObject(singerIndex)
+                    ?.optString("name")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+            out += QqHit(
+                mid = song.optString("mid"),
+                record = LrclibRecord(
+                    id = song.optLong("id", 0L),
+                    trackName = title,
+                    artistName = names.joinToString(", "),
+                    albumName = song.optJSONObject("album")?.optString("name").orEmpty(),
+                    duration = song.optDouble("interval", 0.0),
+                    provider = "qq",
+                ),
+            )
+        }
+        return out
+    }
+
+    internal fun parseQqLyric(text: String): Pair<String, String>? {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        if (root.optInt("retcode", 0) != 0) return null
+        val lyric = htmlUnescape(root.optString("lyric")).replace("\r\n", "\n")
+        if (lyric.isBlank()) return null
+        return lyric to htmlUnescape(root.optString("trans"))
+    }
+
+    private fun pickHits(
+        hits: List<LrclibRecord>,
+        title: String,
+        artist: String,
+        duration: Double,
+        limit: Int,
+    ): List<LrclibRecord> = hits
+        .filter { titleExact(title, it.trackName) }
+        .sortedWith(
+            compareByDescending<LrclibRecord> { artistExact(artist, it.artistName) }
+                .thenBy {
+                    if (duration <= 1.0 || it.duration <= 1.0) {
+                        0.0
+                    } else {
+                        kotlin.math.abs(it.duration - duration)
+                    }
+                },
+        )
+        .take(limit)
+
+    internal fun htmlUnescape(text: String): String {
+        if (!text.contains('&')) return text
+        var value = text
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+        value = value.replace(Regex("&#(x?)([0-9a-fA-F]+);")) { match ->
+            val hex = match.groupValues[1].isNotEmpty()
+            val code = match.groupValues[2].toIntOrNull(if (hex) 16 else 10)
+            code?.let { String(Character.toChars(it)) } ?: match.value
+        }
+        return value.replace("&amp;", "&")
+    }
+
+    private fun encodeUrl(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun parseLrclib(text: String): List<LrclibRecord> {
         val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()

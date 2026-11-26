@@ -51,6 +51,7 @@ pub struct CompanionSnapshot {
     pub repeat: RepeatMode,
     pub lyrics: Vec<(f64, String)>,
     pub lyrics_offset_ms: i64,
+    pub lyrics_translation: bool,
     pub lyrics_opacity: u8,
     pub desktop_lyrics_font_size: f32,
     pub desktop_lyrics_played_color: Color32,
@@ -946,13 +947,20 @@ fn render_lyrics(
                     snapshot.position,
                     snapshot.lyrics_offset_ms,
                 );
+                let display = |line: &str| -> String {
+                    if snapshot.lyrics_translation {
+                        line.to_owned()
+                    } else {
+                        library::lyric_original(line).to_owned()
+                    }
+                };
                 let main = current
                     .and_then(|index| snapshot.lyrics.get(index))
-                    .map(|(_, line)| line.clone())
+                    .map(|(_, line)| display(line))
                     .unwrap_or_default();
                 let sub = next
                     .and_then(|index| snapshot.lyrics.get(index))
-                    .map(|(_, line)| line.clone())
+                    .map(|(_, line)| display(line))
                     .unwrap_or_default();
                 let progress = current
                     .map(|index| {

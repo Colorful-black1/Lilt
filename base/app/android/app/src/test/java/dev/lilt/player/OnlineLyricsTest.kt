@@ -7,8 +7,11 @@ import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
 import dev.lilt.player.library.cleanAiText
 import dev.lilt.player.library.inspectLyrics
+import dev.lilt.player.library.manualCandidates
 import dev.lilt.player.library.normalizeBaseUrl
 import dev.lilt.player.library.normalizeMatchText
+import dev.lilt.player.library.parseLrc
+import dev.lilt.player.library.providerLabel
 import dev.lilt.player.library.rankCandidates
 import dev.lilt.player.library.titleExact
 import org.json.JSONObject
@@ -152,6 +155,7 @@ class OnlineLyricsTest {
         assertEquals("晴天", record.trackName)
         assertEquals(270.0, record.duration, 0.001)
         assertTrue(record.isSynced())
+        assertEquals("lrclib", record.provider)
         val candidate = rankCandidates(
             listOf(record),
             "晴天",
@@ -162,5 +166,81 @@ class OnlineLyricsTest {
         assertEquals(1, restored.size)
         assertEquals("晴天", restored.first().record.trackName)
         assertEquals(candidate.score, restored.first().score, 0.001f)
+        assertEquals("lrclib", restored.first().record.provider)
+    }
+
+    @Test
+    fun twoDistinctVersionsOpenThePicker() {
+        val ranked = rankCandidates(
+            records = listOf(
+                record("晴天", "周杰伦", 270.0, "[00:29.30] a").copy(provider = "netease"),
+                record("晴天", "周杰伦", 299.0, "[00:29.30] b").copy(provider = "qq"),
+            ),
+            title = "晴天",
+            artist = "周杰伦",
+            durationSeconds = 270.0,
+        )
+        val outcome = chooseMatch(ranked)
+        assertTrue(outcome is MatchOutcome.Ambiguous)
+        assertEquals(2, (outcome as MatchOutcome.Ambiguous).candidates.size)
+    }
+
+    @Test
+    fun sameRecordingFromTwoSourcesStillAutoApplies() {
+        val ranked = rankCandidates(
+            records = listOf(
+                record("晴天", "周杰伦", 270.0, "[00:29.30] a").copy(provider = "netease"),
+                record("晴天", "周杰伦", 270.2, "[00:29.30] b").copy(provider = "qq"),
+            ),
+            title = "晴天",
+            artist = "周杰伦",
+            durationSeconds = 270.0,
+        )
+        assertTrue(chooseMatch(ranked) is MatchOutcome.Best)
+    }
+
+    @Test
+    fun manualCandidatesKeepWeakerMatchesAndProviderLabels() {
+        val ranked = rankCandidates(
+            records = listOf(
+                record("晴天", "其他歌手", 270.0, "[00:29.30] x").copy(provider = "qq"),
+            ),
+            title = "晴天",
+            artist = "周杰伦",
+            durationSeconds = 270.0,
+        )
+        val candidates = manualCandidates(ranked)
+        assertEquals(1, candidates.size)
+        assertEquals("QQ音乐", providerLabel(candidates[0].record.provider).second)
+    }
+
+    @Test
+    fun manualCandidatesCollapseSameProviderDuplicates() {
+        val ranked = rankCandidates(
+            records = listOf(
+                record("晴天", "周杰伦", 270.0, "[00:29.30] a").copy(provider = "netease"),
+                record("晴天", "周杰伦", 270.2, "[00:29.30] b").copy(provider = "netease"),
+                record("晴天", "周杰伦", 270.1, "[00:29.30] c").copy(provider = "qq"),
+            ),
+            title = "晴天",
+            artist = "周杰伦",
+            durationSeconds = 270.0,
+        )
+        val candidates = manualCandidates(ranked)
+        assertEquals(2, candidates.size)
+        assertEquals("netease", candidates[0].record.provider)
+        assertEquals("qq", candidates[1].record.provider)
+    }
+
+    @Test
+    fun foldsTranslationLinesIntoTheOriginal() {
+        val document = parseLrc(
+            "[00:09.48]Hello\n[00:09.48]// 你好\n[00:11.00]World",
+        )
+        assertEquals(2, document.lines.size)
+        assertEquals("Hello", document.lines[0].text)
+        assertEquals("你好", document.lines[0].translation)
+        assertNull(document.lines[1].translation)
+        assertEquals(9_480L, document.lines[0].timeMs)
     }
 }

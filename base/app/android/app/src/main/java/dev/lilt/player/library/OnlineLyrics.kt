@@ -35,6 +35,8 @@ data class LrclibRecord(
     val hasWordSync: Boolean = false,
     val plainLyrics: String? = null,
     val syncedLyrics: String? = null,
+    /** `netease`, `qq` or `lrclib`. */
+    val provider: String = "lrclib",
 ) {
     fun text(): String? =
         syncedLyrics?.takeIf { it.isNotBlank() }
@@ -52,6 +54,7 @@ data class LrclibRecord(
         put("hasWordSync", hasWordSync)
         put("plainLyrics", plainLyrics ?: JSONObject.NULL)
         put("syncedLyrics", syncedLyrics ?: JSONObject.NULL)
+        put("provider", provider)
     }
 
     companion object {
@@ -73,8 +76,16 @@ data class LrclibRecord(
             } else {
                 obj.optString("syncedLyrics", "").takeIf { it.isNotBlank() }
             },
+            provider = obj.optString("provider", "lrclib").ifBlank { "lrclib" },
         )
     }
+}
+
+/** English and Chinese labels for the online lyrics providers. */
+fun providerLabel(provider: String): Pair<String, String> = when (provider) {
+    "netease" -> "Netease Cloud Music" to "网易云音乐"
+    "qq" -> "QQ Music" to "QQ音乐"
+    else -> "LRCLIB" to "LRCLIB"
 }
 
 data class LyricsCandidate(
@@ -238,6 +249,64 @@ fun rankCandidates(
     )
 }
 
+/**
+ * Providers often carry the same master under different ids with a second or
+ * two of runtime difference. Candidates are treated as the same recording when
+ * normalized title and artist agree and the runtimes are within 2.5 s (or one
+ * runtime is unknown), so near-duplicates keep the automatic path quiet.
+ */
+private fun sameRecording(left: LyricsCandidate, right: LyricsCandidate): Boolean {
+    if (normalizeMatchText(left.record.trackName) !=
+        normalizeMatchText(right.record.trackName)
+    ) {
+        return false
+    }
+    if (normalizeMatchText(left.record.artistName) !=
+        normalizeMatchText(right.record.artistName)
+    ) {
+        return false
+    }
+    val leftDuration = left.record.duration
+    val rightDuration = right.record.duration
+    if (!leftDuration.isFinite() || !rightDuration.isFinite() ||
+        leftDuration <= 1.0 || rightDuration <= 1.0
+    ) {
+        return true
+    }
+    return kotlin.math.abs(leftDuration - rightDuration) <= 2.5
+}
+
+/** Keeps the best-scored entry per recording, in ranking order. */
+fun distinctVersions(ranked: List<LyricsCandidate>, minScore: Float): List<LyricsCandidate> {
+    val out = mutableListOf<LyricsCandidate>()
+    for (candidate in ranked) {
+        if (candidate.record.instrumental || candidate.score < minScore) continue
+        if (out.any { sameRecording(it, candidate) }) continue
+        out += candidate
+    }
+    return out
+}
+
+/**
+ * Every candidate the manual picker should offer, best first. Near duplicates
+ * from the same provider collapse, but the same recording from another provider
+ * stays so the user can compare timings.
+ */
+fun manualCandidates(ranked: List<LyricsCandidate>): List<LyricsCandidate> {
+    val out = mutableListOf<LyricsCandidate>()
+    for (candidate in ranked) {
+        if (candidate.record.instrumental || candidate.score < 0.55f) continue
+        val duplicate = out.any {
+            it.record.provider == candidate.record.provider &&
+                sameRecording(it, candidate)
+        }
+        if (duplicate) continue
+        out += candidate
+        if (out.size >= 12) break
+    }
+    return out
+}
+
 fun chooseMatch(rankedInput: List<LyricsCandidate>): MatchOutcome {
     if (rankedInput.isEmpty()) return MatchOutcome.None
     if (rankedInput.none { !it.record.instrumental }) return MatchOutcome.Instrumental
@@ -245,8 +314,14 @@ fun chooseMatch(rankedInput: List<LyricsCandidate>): MatchOutcome {
     val top = ranked.first()
     val exactEnough = top.titleExact && top.artistExact &&
         (top.durationDiff <= 2.5 || !top.durationDiff.isFinite())
-    if (exactEnough && top.score >= 0.90f) return MatchOutcome.Best(top)
-    val ambiguous = ranked.filter { it.score >= 0.62f }
+    if (exactEnough && top.score >= 0.90f) {
+        // A second credible recording (live take, different master or a second
+        // source) is offered instead of silently picking the highest score.
+        val credible = distinctVersions(ranked, 0.80f)
+        if (credible.size > 1) return MatchOutcome.Ambiguous(credible)
+        return MatchOutcome.Best(top)
+    }
+    val ambiguous = distinctVersions(ranked, 0.62f)
     return if (ambiguous.isEmpty()) MatchOutcome.None else MatchOutcome.Ambiguous(ambiguous)
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -176,6 +178,9 @@ fun SettingsScreen(
     val lockScreenPlayer by vm.lockScreenPlayer.collectAsStateWithLifecycle()
     val playerState by vm.player.collectAsStateWithLifecycle()
     val onlineLyrics by vm.onlineLyrics.collectAsStateWithLifecycle()
+    val lyricsProvider by vm.lyricsProvider.collectAsStateWithLifecycle()
+    val lyricsSimplified by vm.lyricsSimplified.collectAsStateWithLifecycle()
+    val lyricsTranslation by vm.lyricsTranslation.collectAsStateWithLifecycle()
     val aiProvider by vm.aiProvider.collectAsStateWithLifecycle()
     val aiBaseUrl by vm.aiBaseUrl.collectAsStateWithLifecycle()
     val aiModel by vm.aiModel.collectAsStateWithLifecycle()
@@ -531,8 +536,8 @@ fun SettingsScreen(
             SettingCard(t("Online lyrics", "在线歌词")) {
                 Text(
                     t(
-                        "When a song starts without lyrics, Lilt queries LRCLIB in the background. Only title, artist, album and duration are sent. The AI fallback is manual and its result is previewed before saving.",
-                        "歌曲开始播放且没有歌词时，Lilt 会在后台查询 LRCLIB。只发送歌名、艺术家、专辑和时长。AI 兜底只在点击按钮时请求，结果先预览再保存。",
+                        "When a song starts without lyrics, Lilt queries the domestic services (NetEase, QQ Music) first and falls back to LRCLIB. Only title, artist, album and duration are sent. The AI fallback is manual and its result is previewed before saving.",
+                        "歌曲开始播放且没有歌词时，Lilt 先查询国内源（网易云音乐、QQ音乐），找不到时回退 LRCLIB。只发送歌名、艺术家、专辑和时长。AI 兜底只在点击按钮时请求，结果先预览再保存。",
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -545,6 +550,47 @@ fun SettingsScreen(
                     ),
                     checked = onlineLyrics,
                 ) { vm.setOnlineLyrics(it) }
+
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    t("Preferred source", "首选歌词源"),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "auto" to t("Automatic", "自动"),
+                        "netease" to t("NetEase", "网易云"),
+                        "qq" to t("QQ Music", "QQ音乐"),
+                        "lrclib" to "LRCLIB",
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = lyricsProvider == value,
+                            onClick = { vm.setLyricsProvider(value) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                SettingSwitch(
+                    title = t("Convert to Simplified Chinese", "转换为简体中文"),
+                    body = t(
+                        "Traditional characters from a service or from LRCLIB are converted before saving. Timestamps are untouched.",
+                        "把国内源或 LRCLIB 返回的繁体字转成简体后再保存，时间轴不变。",
+                    ),
+                    checked = lyricsSimplified,
+                ) { vm.setLyricsSimplified(it) }
+                SettingSwitch(
+                    title = t("Show translation", "显示翻译"),
+                    body = t(
+                        "Foreign songs get the service's Chinese translation under each line in the full lyrics view.",
+                        "外语歌曲会在全屏歌词的每行下方显示歌词源提供的中文翻译。",
+                    ),
+                    checked = lyricsTranslation,
+                ) { vm.setLyricsTranslation(it) }
 
                 var providerMenu by remember { mutableStateOf(false) }
                 var modelMenu by remember { mutableStateOf(false) }

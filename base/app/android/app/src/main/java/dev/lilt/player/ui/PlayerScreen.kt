@@ -118,6 +118,7 @@ import dev.lilt.player.SleepUiState
 import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.inspectLyrics
 import dev.lilt.player.library.parseLrc
+import dev.lilt.player.library.providerLabel
 
 @Composable
 fun PlayerScreen(
@@ -598,6 +599,7 @@ fun PlayerScreen(
             state = candidates,
             onSelect = vm::selectCandidate,
             onSave = vm::saveSelectedCandidate,
+            onRefresh = { vm.openCandidates(candidates.mediaId, refresh = true) },
             onDismiss = vm::dismissCandidates,
         )
     }
@@ -842,7 +844,7 @@ internal fun LyricsEmptyState(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                t("Looking up lyrics on LRCLIB…", "正在从 LRCLIB 获取歌词…"),
+                t("Looking up lyrics…", "正在获取歌词…"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
             )
@@ -864,8 +866,8 @@ internal fun LyricsEmptyState(
         dev.lilt.player.data.LyricsFetchStatus.NOT_FOUND -> {
             Text(
                 t(
-                    "LRCLIB did not find a verified match for this track.",
-                    "LRCLIB 没有找到可靠的匹配。",
+                    "No verified lyrics match was found for this track.",
+                    "没有找到可靠的歌词匹配。",
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
@@ -881,8 +883,8 @@ internal fun LyricsEmptyState(
         dev.lilt.player.data.LyricsFetchStatus.INSTRUMENTAL -> {
             Text(
                 t(
-                    "LRCLIB lists this track as instrumental.",
-                    "LRCLIB 将这首歌标记为纯音乐。",
+                    "This track is listed as instrumental.",
+                    "这首歌被标记为纯音乐。",
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
@@ -898,8 +900,8 @@ internal fun LyricsEmptyState(
         dev.lilt.player.data.LyricsFetchStatus.AMBIGUOUS -> {
             Text(
                 t(
-                    "LRCLIB found ${fetchState?.candidateCount ?: 0} matching versions.",
-                    "LRCLIB 找到 ${fetchState?.candidateCount ?: 0} 个匹配版本。",
+                    "Found ${fetchState?.candidateCount ?: 0} lyrics versions.",
+                    "找到 ${fetchState?.candidateCount ?: 0} 个歌词版本。",
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
@@ -1343,6 +1345,7 @@ internal fun CandidateDialog(
     state: CandidatePickerUiState,
     onSelect: (Int) -> Unit,
     onSave: () -> Unit,
+    onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val selected = state.candidates.getOrNull(state.selected)
@@ -1358,8 +1361,8 @@ internal fun CandidateDialog(
                 )
                 Text(
                     t(
-                        "LRCLIB returned several close matches. Pick the version that matches this recording.",
-                        "LRCLIB 返回了多个相近版本，请选择与当前录音匹配的一版。",
+                        "Pick the version that matches this recording. Choosing another version replaces the saved lyrics; cancelling keeps them.",
+                        "请选择与当前录音匹配的版本。选择其他版本会替换已保存的歌词，取消则保持不变。",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1371,6 +1374,7 @@ internal fun CandidateDialog(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     state.candidates.forEachIndexed { index, candidate ->
+                        val (sourceEn, sourceZh) = providerLabel(candidate.record.provider)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1390,7 +1394,8 @@ internal fun CandidateDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    "${candidate.record.artistName} · " +
+                                    t(sourceEn, sourceZh) + " · " +
+                                        "${candidate.record.artistName} · " +
                                         "${candidate.record.albumName} · " +
                                         formatDuration((candidate.record.duration * 1000).toLong()) +
                                         if (candidate.record.isSynced()) " · LRC" else " · Text",
@@ -1435,8 +1440,13 @@ internal fun CandidateDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(t("Cancel", "取消"))
+            Row {
+                TextButton(onClick = onRefresh) {
+                    Text(t("Search again", "重新搜索"))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(t("Cancel", "取消"))
+                }
             }
         },
     )

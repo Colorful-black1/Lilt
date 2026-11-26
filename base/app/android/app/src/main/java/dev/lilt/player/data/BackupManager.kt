@@ -91,6 +91,7 @@ class BackupManager(private val context: Context) {
                     offsetMs = lyric.offsetMs,
                     updatedAt = lyric.updatedAt,
                     source = lyric.source,
+                    provider = lyric.provider,
                     fetchedAt = lyric.fetchedAt,
                 )
             },
@@ -225,6 +226,7 @@ class BackupManager(private val context: Context) {
                             text = lyric.text,
                             offsetMs = lyric.offsetMs,
                             source = lyric.source,
+                            provider = lyric.provider,
                             fetchedAt = lyric.fetchedAt,
                             updatedAt = lyric.updatedAt,
                         )

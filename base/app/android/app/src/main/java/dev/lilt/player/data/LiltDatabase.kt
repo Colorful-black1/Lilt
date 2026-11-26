@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderRuleEntity::class,
         TagOverrideEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class LiltDatabase : RoomDatabase() {
@@ -183,6 +183,18 @@ abstract class LiltDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE lyrics ADD COLUMN provider TEXT NOT NULL DEFAULT ''",
+                )
+                // The provider chain replaces LRCLIB-first lookups; drop the
+                // cached negative states so old results do not block the new
+                // sources. Saved lyrics are untouched.
+                db.execSQL("DELETE FROM lyrics_fetch_state")
+            }
+        }
+
         @Volatile
         private var instance: LiltDatabase? = null
 
@@ -201,6 +213,7 @@ abstract class LiltDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                     .build()
                     .also { instance = it }

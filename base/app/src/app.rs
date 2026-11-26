@@ -2845,11 +2845,13 @@ impl LiltApp {
         let extra = self.state.extra_mut(key);
         extra.lyrics = Some(text.clone());
         extra.lyrics_source = LyricsSource::User;
+        extra.lyrics_provider.clear();
         extra.lyrics_fetched_at = 0;
         extra.lyrics_autofetch = auto;
         if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
             song.lyrics_override = Some(text.clone());
             song.lyrics_source = LyricsSource::User;
+            song.lyrics_provider.clear();
             song.lyrics_autofetch = auto;
         }
         self.lyrics_status.remove(key);
@@ -2868,6 +2870,7 @@ impl LiltApp {
         key: &str,
         text: &str,
         source: LyricsSource,
+        provider: &str,
         persist_now: bool,
     ) {
         let text = text.trim().to_owned();
@@ -2880,15 +2883,16 @@ impl LiltApp {
         let extra = self.state.extra_mut(key);
         extra.lyrics = Some(text.clone());
         extra.lyrics_source = source;
+        extra.lyrics_provider = provider.to_owned();
         extra.lyrics_fetched_at = now_secs();
         extra.lyrics_autofetch = true;
         if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
             song.lyrics_override = Some(text.clone());
             song.lyrics_source = source;
+            song.lyrics_provider = provider.to_owned();
             song.lyrics_autofetch = true;
         }
         self.lyrics_fetch_cache.remove(key);
-        self.lyrics_candidates.remove(key);
         if self.lyrics_candidate_request.as_deref() == Some(key) {
             self.lyrics_candidate_request = None;
         }
@@ -2919,6 +2923,14 @@ impl LiltApp {
             .unwrap_or(LyricsSource::Local)
     }
 
+    pub fn lyrics_provider_for(&self, key: &str) -> String {
+        self.state
+            .songs
+            .get(key)
+            .map(|extra| extra.lyrics_provider.clone())
+            .unwrap_or_default()
+    }
+
     fn set_lyrics_status(&mut self, key: &str, status: LyricsStatus) {
         if status == LyricsStatus::Idle {
             self.lyrics_status.remove(key);
@@ -2942,18 +2954,22 @@ impl LiltApp {
         })
     }
 
-    fn start_lrclib_fetch(&mut self, song: &Song) {
+    fn start_lrclib_fetch(&mut self, song: &Song, manual: bool) {
         if self.lyrics_inflight.contains(&song.key) {
             return;
         }
         self.lyrics_inflight.insert(song.key.clone());
         self.set_lyrics_status(&song.key, LyricsStatus::Fetching);
+        let providers = lyrics_fetch::provider_chain(&self.state.settings.lyrics_provider);
         self.lyrics_fetcher.send(FetchCommand::Lrclib {
             key: song.key.clone(),
             title: song.display_title().to_owned(),
             artist: song.display_artist().to_owned(),
             album: song.album.clone(),
             duration: song.duration,
+            providers,
+            simplified: self.state.settings.lyrics_simplified,
+            manual,
         });
     }
 
@@ -2975,7 +2991,7 @@ impl LiltApp {
             self.set_lyrics_status(&song.key, status);
             return;
         }
-        self.start_lrclib_fetch(song);
+        self.start_lrclib_fetch(song, false);
     }
 
     pub fn retry_lyrics_for(&mut self, key: &str) {
@@ -3000,9 +3016,13 @@ impl LiltApp {
         self.lyrics_candidates.remove(key);
         self.lyrics_candidate_request = None;
         self.set_lyrics_status(key, LyricsStatus::Idle);
-        self.start_lrclib_fetch(&song);
+        self.start_lrclib_fetch(&song, false);
     }
 
+    /// Opens the version picker. If a recent search is still cached the list
+    /// opens immediately; otherwise a manual search runs and the modal opens
+    /// when the results arrive. Manual results never overwrite the saved lyrics
+    /// on their own.
     pub fn open_lyrics_candidates(&mut self, key: &str) {
         let Some(song) = self.song_by_key(key).cloned() else {
             return;
@@ -3020,11 +3040,18 @@ impl LiltApp {
             }
         }
         self.lyrics_candidate_request = Some(key.to_owned());
-        self.notify(
-            self.t("Searching LRCLIB again…", "正在重新搜索 LRCLIB…")
-                .to_owned(),
-        );
-        self.start_lrclib_fetch(&song);
+        self.start_lrclib_fetch(&song, true);
+    }
+
+    /// Drops the cached list and runs the search again from the picker.
+    pub fn refresh_lyrics_candidates(&mut self, key: &str) {
+        let Some(song) = self.song_by_key(key).cloned() else {
+            return;
+        };
+        self.lyrics_candidates.remove(key);
+        self.lyrics_candidate_request = Some(key.to_owned());
+        self.lyrics_fetch_cache.remove(key);
+        self.start_lrclib_fetch(&song, true);
     }
 
     pub fn start_ai_lyrics(&mut self, key: &str) {
@@ -3202,10 +3229,12 @@ impl LiltApp {
     fn handle_lrclib_result(
         &mut self,
         key: &str,
+        manual: bool,
         result: Result<Vec<lyrics_fetch::LrclibRecord>, String>,
     ) {
         self.lyrics_inflight.remove(key);
         let Some(song) = self.song_by_key(key).cloned() else {
+            self.lyrics_candidate_request = None;
             return;
         };
         match result {
@@ -3216,11 +3245,48 @@ impl LiltApp {
                     song.display_artist(),
                     song.duration,
                 );
+                if manual {
+                    self.lyrics_candidate_request = None;
+                    self.set_lyrics_status(key, LyricsStatus::Idle);
+                    let candidates = lyrics_fetch::manual_candidates(ranked);
+                    if candidates.is_empty() {
+                        self.notify(
+                            self.t(
+                                "No other lyrics versions were found. The current lyrics were kept.",
+                                "没有找到其他歌词版本，已保留当前歌词。",
+                            )
+                            .to_owned(),
+                        );
+                        return;
+                    }
+                    self.lyrics_candidates
+                        .insert(key.to_owned(), candidates.clone());
+                    self.modal = Some(Modal::LyricsCandidates {
+                        key: key.to_owned(),
+                        title: song.display_title().to_owned(),
+                        candidates,
+                        selected: 0,
+                    });
+                    return;
+                }
+                // Keep the ranked list so the panel can offer the other
+                // versions later without another network round trip.
+                let keep = lyrics_fetch::manual_candidates(ranked.clone());
                 match lyrics_fetch::choose_match(ranked) {
                     lyrics_fetch::MatchOutcome::Best(candidate) => {
                         if let Some(text) = candidate.record.text() {
                             let text = text.to_owned();
-                            self.save_fetched_lyrics(key, &text, LyricsSource::Lrclib, false);
+                            let provider = candidate.record.provider().to_owned();
+                            if keep.len() > 1 {
+                                self.lyrics_candidates.insert(key.to_owned(), keep);
+                            }
+                            self.save_fetched_lyrics(
+                                key,
+                                &text,
+                                LyricsSource::Lrclib,
+                                &provider,
+                                false,
+                            );
                         } else {
                             self.lyrics_fetch_cache.record(
                                 key,
@@ -3298,10 +3364,24 @@ impl LiltApp {
                 }
             }
             Err(error) => {
-                if self.lyrics_candidate_request.as_deref() == Some(key) {
+                let had_request = self.lyrics_candidate_request.as_deref() == Some(key);
+                if had_request {
                     self.lyrics_candidate_request = None;
                 }
-                crate::console::log(format!("LRCLIB lookup failed for {key}: {error}"));
+                crate::console::log(format!("online lyrics lookup failed for {key}: {error}"));
+                if manual {
+                    // A manual refresh must never hide the lyrics that are
+                    // already saved, so it only reports the failure.
+                    self.set_lyrics_status(key, LyricsStatus::Idle);
+                    self.notify(
+                        self.t(
+                            "Could not search for other versions. The current lyrics were kept.",
+                            "搜索其他版本失败，已保留当前歌词。",
+                        )
+                        .to_owned(),
+                    );
+                    return;
+                }
                 self.lyrics_fetch_cache.record(
                     key,
                     lyrics_fetch::CachedStatus::Error,
@@ -3315,8 +3395,12 @@ impl LiltApp {
 
     fn handle_fetch_event(&mut self, event: FetchEvent) {
         match event {
-            FetchEvent::Lrclib { key, result } => {
-                self.handle_lrclib_result(&key, result);
+            FetchEvent::Lrclib {
+                key,
+                manual,
+                result,
+            } => {
+                self.handle_lrclib_result(&key, manual, result);
             }
             FetchEvent::AiLyrics { key, result } => {
                 self.lyrics_inflight.remove(&key);
@@ -4342,6 +4426,7 @@ impl LiltApp {
             repeat: self.repeat,
             lyrics,
             lyrics_offset_ms,
+            lyrics_translation: self.state.settings.lyrics_translation,
             lyrics_opacity: self.state.settings.lyrics_opacity,
             desktop_lyrics_font_size: self.state.settings.desktop_lyrics_font_size,
             desktop_lyrics_played_color: played_color,
@@ -4728,6 +4813,11 @@ impl LiltApp {
                 if std::env::var_os("LILT_ADD_TO_PLAYLIST").is_some() {
                     if let Some(key) = self.current_key.clone() {
                         self.open_add_to_playlist(vec![key]);
+                    }
+                }
+                if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
+                    if let Some(key) = self.current_key.clone() {
+                        self.open_lyrics_candidates(&key);
                     }
                 }
             }

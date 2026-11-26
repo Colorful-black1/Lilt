@@ -108,6 +108,7 @@ data class LiltBackup(
                 put("offsetMs", lyric.offsetMs)
                 put("updatedAt", lyric.updatedAt)
                 put("source", lyric.source)
+                put("provider", lyric.provider)
                 put("fetchedAt", lyric.fetchedAt)
             }
         })
@@ -243,6 +244,7 @@ data class LiltBackup(
                         source = item.stringOr("source", "local").let { value ->
                             if (value in setOf("local", "lrclib", "ai", "user")) value else "local"
                         },
+                        provider = item.stringOr("provider", ""),
                         fetchedAt = item.longOr("fetchedAt", 0L).coerceAtLeast(0L),
                     )
                 },
@@ -327,6 +329,7 @@ data class BackupLyrics(
     val offsetMs: Int,
     val updatedAt: Long,
     val source: String = "local",
+    val provider: String = "",
     val fetchedAt: Long = 0L,
 )
 

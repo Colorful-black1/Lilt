@@ -150,17 +150,23 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   signed with the committed development key so later sideload builds can be installed over
   earlier ones.
 - **Online lyrics (optional).** When a track starts without lyrics, the playback service
-  queries LRCLIB in the background and writes a high-confidence match into Room. Close
-  matches open a version picker instead of silently replacing the studio version with a
-  live/remastered one. When LRCLIB has nothing, the lyrics panel offers a manual **AI
-  lyrics** button. The prompt asks for a draft LRC with approximate timestamps rather than
-  requiring web search or verified timing, and short copyright refusals are reported as
-  errors. AI output is previewed and validated before saving. Settings has a
-  master switch, OpenAI-compatible provider/model fields, model fetching, an encrypted API
-  key (Android Keystore) and a cache clear button. Room v9 adds `lyrics.source`,
-  `lyrics.fetchedAt` and `lyrics_fetch_state` for negative/ambiguous results and for
-  remembering that the user cleared a song's lyrics. Only title, artist, album and
-  duration are sent; audio files and paths never leave the device.
+  queries NetEase Cloud Music, then QQ Music and finally LRCLIB, and writes the match into
+  Room. A single credible recording is applied automatically; two or more distinct
+  recordings open a version picker instead of silently replacing the studio version with a
+  live take. The full-lyrics screen always offers a versions button, which searches every
+  service again and never overwrites the saved text unless the user picks a version.
+  Fetched text is converted from Traditional to Simplified Chinese by default (the shared
+  `assets/zh_t2s.tsv` table), and NetEase/QQ translations are stored as `//` lines and
+  shown smaller under each line in the full-lyrics screen. When every service has nothing,
+  the lyrics panel offers a manual **AI lyrics** button. The prompt asks for a draft LRC
+  with approximate timestamps rather than requiring web search or verified timing, and
+  short copyright refusals are reported as errors. AI output is previewed and validated
+  before saving. Settings has a master switch, a preferred-source selector,
+  simplified/translation switches, OpenAI-compatible provider/model fields, model
+  fetching, an encrypted API key (Android Keystore) and a cache clear button. Room v10
+  adds `lyrics.provider`; the migration clears the old lookup state so cached misses do not
+  block the new providers. Only title, artist, album and duration are sent; audio files and
+  paths never leave the device.
 - **Lyric timing and display** are adjustable. Each song keeps its own offset (`-500`,
   `-100`, `+100`, `+500` ms and reset, limited to ±60 s); positive values delay the lyrics.
   The editor shows the adjusted timestamps and saves the offset with the text. Settings has

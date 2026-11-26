@@ -43,7 +43,8 @@ enum ModalAction {
     Tags(TagEditorState),
     Lyrics(String, String),
     SaveAiLyrics(String, String),
-    UseLyricsCandidate(String, String),
+    UseLyricsCandidate(String, String, String),
+    RefreshLyricsCandidates(String),
     Sleep {
         hours: u32,
         minutes: u32,
@@ -669,8 +670,8 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             );
                             ui.label(
                                 RichText::new(app.t(
-                                    "LRCLIB returned several close matches. Pick the version that matches this recording.",
-                                    "LRCLIB 返回了多个相近版本，请选择与当前录音匹配的一版。",
+                                    "Pick the version that matches this recording. Choosing another version replaces the saved lyrics; cancelling keeps them.",
+                                    "请选择与当前录音匹配的版本。选择其他版本会替换已保存的歌词，取消则保持不变。",
                                 ))
                                 .size(10.0)
                                 .color(palette.muted),
@@ -686,8 +687,11 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                         } else {
                                             app.t("Text", "文本")
                                         };
+                                        let (source_en, source_zh) =
+                                            candidate.record.provider_label();
                                         let label = format!(
-                                            "{} — {} · {} · {} · {}",
+                                            "{} · {} — {} · {} · {} · {}",
+                                            app.t(source_en, source_zh),
                                             candidate.record.track_name,
                                             candidate.record.artist_name,
                                             candidate.record.album_name,
@@ -742,13 +746,33 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     )
                                     .clicked()
                                     {
+                                        let provider = candidates
+                                            .get(*selected)
+                                            .map(|candidate| {
+                                                candidate.record.provider().to_owned()
+                                            })
+                                            .unwrap_or_default();
                                         action = Some(ModalAction::UseLyricsCandidate(
                                             key.clone(),
                                             preview.clone(),
+                                            provider,
                                         ));
                                         close = true;
                                     }
                                 });
+                                if widgets::ghost_button(
+                                    ui,
+                                    app.t("Search again", "重新搜索"),
+                                    Some(Icon::Refresh),
+                                    &palette,
+                                )
+                                .clicked()
+                                {
+                                    action = Some(ModalAction::RefreshLyricsCandidates(
+                                        key.clone(),
+                                    ));
+                                    close = true;
+                                }
                                 if widgets::ghost_button(
                                     ui,
                                     app.t("Cancel", "取消"),
@@ -1754,12 +1778,15 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
         ModalAction::Tags(state) => app.set_tags(state.keys.clone(), state),
         ModalAction::Lyrics(key, text) => app.save_lyrics_for(&key, text),
         ModalAction::SaveAiLyrics(key, text) => {
-            app.save_fetched_lyrics(&key, &text, LyricsSource::Ai, true);
+            app.save_fetched_lyrics(&key, &text, LyricsSource::Ai, "", true);
             app.notify(app.t("AI lyrics saved", "AI 歌词已保存").to_owned());
         }
-        ModalAction::UseLyricsCandidate(key, text) => {
-            app.save_fetched_lyrics(&key, &text, LyricsSource::Lrclib, true);
+        ModalAction::UseLyricsCandidate(key, text, provider) => {
+            app.save_fetched_lyrics(&key, &text, LyricsSource::Lrclib, &provider, true);
             app.notify(app.t("Lyrics saved", "歌词已保存").to_owned());
+        }
+        ModalAction::RefreshLyricsCandidates(key) => {
+            app.refresh_lyrics_candidates(&key);
         }
         ModalAction::Sleep {
             hours,

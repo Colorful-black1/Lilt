@@ -65,6 +65,13 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getBoolean("lock_screen_player", true))
     val onlineLyrics: StateFlow<Boolean> =
         MutableStateFlow(prefs.getBoolean("online_lyrics", true))
+    /** `auto`, `netease`, `qq` or `lrclib`. */
+    val lyricsProvider: StateFlow<String> =
+        MutableStateFlow(prefs.getString("lyrics_provider", "auto") ?: "auto")
+    val lyricsSimplified: StateFlow<Boolean> =
+        MutableStateFlow(prefs.getBoolean("lyrics_simplified", true))
+    val lyricsTranslation: StateFlow<Boolean> =
+        MutableStateFlow(prefs.getBoolean("lyrics_translation", true))
     val aiProvider: StateFlow<String> =
         MutableStateFlow(prefs.getString("ai_provider", "deepseek") ?: "deepseek")
     val aiBaseUrl: StateFlow<String> =
@@ -107,6 +114,15 @@ class SettingsStore(context: Context) {
                 "lyrics_font_size" ->
                     (lyricsFontSize as MutableStateFlow).value =
                         prefs.getFloat(key, 15f)
+                "lyrics_provider" ->
+                    (lyricsProvider as MutableStateFlow).value =
+                        prefs.getString(key, "auto") ?: "auto"
+                "lyrics_simplified" ->
+                    (lyricsSimplified as MutableStateFlow).value =
+                        prefs.getBoolean(key, true)
+                "lyrics_translation" ->
+                    (lyricsTranslation as MutableStateFlow).value =
+                        prefs.getBoolean(key, true)
                 "audio_visualizer" ->
                     (visualizer as MutableStateFlow).value =
                         prefs.getBoolean(key, true)
@@ -207,6 +223,25 @@ class SettingsStore(context: Context) {
         val cleaned = value.coerceIn(0.35f, 1f)
         prefs.edit { putFloat("lyrics_opacity", cleaned) }
         (lyricsOpacity as MutableStateFlow).value = cleaned
+    }
+
+    fun setLyricsProvider(value: String) {
+        val cleaned = when (value) {
+            "netease", "qq", "lrclib" -> value
+            else -> "auto"
+        }
+        prefs.edit { putString("lyrics_provider", cleaned) }
+        (lyricsProvider as MutableStateFlow).value = cleaned
+    }
+
+    fun setLyricsSimplified(value: Boolean) {
+        prefs.edit { putBoolean("lyrics_simplified", value) }
+        (lyricsSimplified as MutableStateFlow).value = value
+    }
+
+    fun setLyricsTranslation(value: Boolean) {
+        prefs.edit { putBoolean("lyrics_translation", value) }
+        (lyricsTranslation as MutableStateFlow).value = value
     }
 
     fun setVisualizer(value: Boolean) {

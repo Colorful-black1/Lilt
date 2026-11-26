@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -66,6 +67,7 @@ import dev.lilt.player.PlayerUiState
 import dev.lilt.player.library.activeLrcLine
 import dev.lilt.player.library.lyricsSeekMs
 import dev.lilt.player.library.parseLrc
+import dev.lilt.player.library.providerLabel
 
 /**
  * Immersive playback lyrics. The current line stays in the middle and each
@@ -90,6 +92,7 @@ fun LyricsPlayerScreen(
     val aiKeySaved by vm.aiKeySaved.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
     val lyricsOpacity by vm.lyricsOpacity.collectAsStateWithLifecycle()
+    val showTranslation by vm.lyricsTranslation.collectAsStateWithLifecycle()
     val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
     val candidates by vm.candidates.collectAsStateWithLifecycle()
@@ -127,6 +130,11 @@ fun LyricsPlayerScreen(
                 onBack = onBack,
                 containerColor = Color.Transparent,
                 actions = {
+                    if (onlineLyrics && !document.isEmpty) {
+                        IconButton(onClick = { vm.openCandidates(activeMediaId) }) {
+                            Icon(Icons.Rounded.QueueMusic, t("Lyrics versions", "歌词版本"))
+                        }
+                    }
                     IconButton(onClick = { onEdit(activeMediaId) }) {
                         Icon(Icons.Rounded.Edit, t("Edit lyrics", "编辑歌词"))
                     }
@@ -158,10 +166,19 @@ fun LyricsPlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (!stored?.source.isNullOrBlank()) {
+                val storedProvider = stored?.provider.orEmpty()
+                val sourceChip = if (storedProvider.isNotBlank()) {
+                    val (sourceEn, sourceZh) = providerLabel(storedProvider)
+                    t(sourceEn, sourceZh)
+                } else if (!stored?.source.isNullOrBlank()) {
+                    lyricsSourceLabel(stored?.source)
+                } else {
+                    ""
+                }
+                if (sourceChip.isNotBlank()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        lyricsSourceLabel(stored?.source),
+                        sourceChip,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -293,8 +310,7 @@ fun LyricsPlayerScreen(
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     .copy(alpha = alpha * emphasis)
                             }
-                            Text(
-                                line.text,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(activeBackground, RoundedCornerShape(14.dp))
@@ -307,16 +323,35 @@ fun LyricsPlayerScreen(
                                         vm.seekTo(lyricsSeekMs(line.timeMs, offsetMs))
                                     }
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
-                                textAlign = TextAlign.Center,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(
-                                    fontSize = size.sp,
-                                    lineHeight = (size * 1.45f).sp,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
-                                color = color,
-                            )
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    line.text,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        fontSize = size.sp,
+                                        lineHeight = (size * 1.45f).sp,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                    color = color,
+                                )
+                                val translation = line.translation
+                                if (showTranslation && !translation.isNullOrBlank()) {
+                                    Text(
+                                        translation,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = TextStyle(
+                                            fontSize = (size * 0.72f).sp,
+                                            lineHeight = (size * 1.18f).sp,
+                                        ),
+                                        color = color.copy(alpha = color.alpha * 0.72f),
+                                    )
+                                }
+                            }
                         }
                         if (document.timed) {
                             item { Spacer(Modifier.height(maxHeight / 2)) }
@@ -384,6 +419,7 @@ fun LyricsPlayerScreen(
             state = candidates,
             onSelect = vm::selectCandidate,
             onSave = vm::saveSelectedCandidate,
+            onRefresh = { vm.openCandidates(candidates.mediaId, refresh = true) },
             onDismiss = vm::dismissCandidates,
         )
     }

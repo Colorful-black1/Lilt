@@ -1,19 +1,21 @@
 package dev.lilt.player.data
 
 import android.content.Context
+import dev.lilt.player.library.LyricsCandidate
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.MatchOutcome
 import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
+import dev.lilt.player.library.manualCandidates
 import dev.lilt.player.library.rankCandidates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * One LRCLIB lookup, shared by the playback service (automatic first play) and
- * the UI (manual retry). The result is written to Room; callers only need to
- * observe the lyrics/fetch-state flows.
+ * One online lyrics lookup, shared by the playback service (automatic first
+ * play) and the UI (manual search). The result is written to Room; callers only
+ * need to observe the lyrics/fetch-state flows.
  */
 object OnlineLyricsEngine {
     private const val NOT_FOUND_TTL_MS = 7L * 24 * 60 * 60 * 1000
@@ -37,7 +39,9 @@ object OnlineLyricsEngine {
         val stateDao = db.lyricsFetchDao()
 
         val existing = lyricsDao.get(mediaId)
-        if (existing != null && existing.text.isNotBlank()) return@withContext
+        // `force` is the manual path: it must be able to refresh a song that
+        // already has lyrics saved.
+        if (!force && existing != null && existing.text.isNotBlank()) return@withContext
 
         val now = System.currentTimeMillis()
         val previous = stateDao.get(mediaId)
@@ -61,13 +65,24 @@ object OnlineLyricsEngine {
         )
 
         try {
-            val records = OnlineLyricsClient.searchLrclib(title, artist, album)
+            val settings = SettingsStore(context)
+            val records = OnlineLyricsClient.searchOnline(
+                context = context,
+                providers = providerList(settings.lyricsProvider.value),
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+                simplified = settings.lyricsSimplified.value,
+                manual = false,
+            )
             val ranked = rankCandidates(
                 records = records,
                 title = title,
                 artist = artist,
                 durationSeconds = durationMs / 1000.0,
             )
+            val keep = manualCandidates(ranked)
             when (val outcome = chooseMatch(ranked)) {
                 is MatchOutcome.Best -> {
                     val text = outcome.candidate.record.text()
@@ -87,11 +102,27 @@ object OnlineLyricsEngine {
                                 text = text.trim(),
                                 offsetMs = existing?.offsetMs ?: 0,
                                 source = LyricsSource.LRCLIB.wire,
+                                provider = outcome.candidate.record.provider,
                                 fetchedAt = now,
                                 updatedAt = now,
                             ),
                         )
-                        stateDao.delete(mediaId)
+                        // Keep the ranked list so the version picker opens
+                        // without another network round trip.
+                        if (keep.size > 1) {
+                            stateDao.put(
+                                LyricsFetchEntity(
+                                    mediaId = mediaId,
+                                    status = LyricsFetchStatus.IDLE,
+                                    lastAttemptAt = now,
+                                    nextRetryAt = 0L,
+                                    autoDisabled = false,
+                                    candidates = candidatesToJson(keep),
+                                ),
+                            )
+                        } else {
+                            stateDao.delete(mediaId)
+                        }
                     }
                 }
                 is MatchOutcome.Ambiguous -> {
@@ -143,11 +174,64 @@ object OnlineLyricsEngine {
         }
     }
 
+    /**
+     * Manual search used by "other versions". Never writes lyrics: it only
+     * returns the ranked list, which the caller shows in the picker.
+     */
+    suspend fun searchCandidates(
+        context: Context,
+        mediaId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+    ): List<LyricsCandidate> = withContext(Dispatchers.IO) {
+        if (mediaId <= 0 || title.isBlank()) return@withContext emptyList()
+        val settings = SettingsStore(context)
+        val records = OnlineLyricsClient.searchOnline(
+            context = context,
+            providers = providerList(settings.lyricsProvider.value),
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            simplified = settings.lyricsSimplified.value,
+            manual = true,
+        )
+        val ranked = rankCandidates(
+            records = records,
+            title = title,
+            artist = artist,
+            durationSeconds = durationMs / 1000.0,
+        )
+        val candidates = manualCandidates(ranked)
+        if (candidates.isNotEmpty()) {
+            val stateDao = LiltDatabase.get(context).lyricsFetchDao()
+            val previous = stateDao.get(mediaId)
+            stateDao.put(
+                LyricsFetchEntity(
+                    mediaId = mediaId,
+                    status = LyricsFetchStatus.IDLE,
+                    lastAttemptAt = System.currentTimeMillis(),
+                    nextRetryAt = 0L,
+                    autoDisabled = previous?.autoDisabled ?: false,
+                    candidates = candidatesToJson(candidates),
+                ),
+            )
+        }
+        candidates
+    }
+
     suspend fun clearState(context: Context, mediaId: Long) = withContext(Dispatchers.IO) {
         LiltDatabase.get(context).lyricsFetchDao().delete(mediaId)
     }
 
     suspend fun clearAll(context: Context) = withContext(Dispatchers.IO) {
         LiltDatabase.get(context).lyricsFetchDao().clear()
+    }
+
+    private fun providerList(preference: String): List<String> = when (preference) {
+        "netease", "qq", "lrclib" -> listOf(preference)
+        else -> listOf("netease", "qq", "lrclib")
     }
 }

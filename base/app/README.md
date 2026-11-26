@@ -61,7 +61,9 @@ can switch page or open the player at a chosen frame with
 `LILT_NAVIGATE_PAGE=albums|songs|artists|settings|folders|now` and
 `LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page fade or
 player entrance mid-flight. `LILT_ADD_TO_PLAYLIST=1` opens the multi-select
-add-to-playlist dialog at the same frame for screenshot checks.
+add-to-playlist dialog at the same frame for screenshot checks, and
+`LILT_LYRICS_VERSIONS=1` opens the lyrics version picker (use
+`LILT_SCREENSHOT_WAIT` to let the online search finish).
 
 ## First launch
 
@@ -160,18 +162,26 @@ Set `LILT_DATA_DIR` to use a different data folder.
   and history views, bookmarks/notes, tag editing (including batch), lyrics from
   embedded tags / `.lrc` / editor, and live search across songs, albums, artists, folders
   and playlists.
-- **Online lyrics (optional).** When a track starts without lyrics, Lilt queries LRCLIB in
-  the background. High-confidence matches are written as a `.lrc` sidecar; close matches
-  open a version picker so a live/remastered take cannot silently replace the studio one.
-  When LRCLIB has nothing, the lyrics panel offers a manual **AI lyrics** button. The AI
-  prompt asks for a draft LRC with approximate timestamps instead of requiring web search
-  or verified timing; short copyright refusals are reported as errors. AI output is
-  previewed before saving. The AI panel supports OpenAI-compatible providers (DeepSeek,
-  GLM, MiMo, OpenAI, OpenCode Go/Zen, Kimi, Qwen, SiliconFlow and custom endpoints) with
-  model listing and encrypted API-key storage. Only title, artist, album and duration are
-  sent; audio files, paths and listening history stay local. Settings has a master switch
-  and a cache clear button; Developer mode logs AI requests, results and errors (never the
-  key) to `developer.log`.
+- **Online lyrics (optional).** When a track starts without lyrics, Lilt queries
+  NetEase Cloud Music first, then QQ Music and finally LRCLIB in the background.
+  Matches are written as a `.lrc` sidecar. A single credible recording is applied
+  automatically; two or more distinct recordings (studio/live, different runtime)
+  open a version picker instead of silently taking the highest score. The lyrics
+  panel always offers **Lyrics versions**, which searches every service again and
+  opens the picker; cancelling keeps the current lyrics, and choosing a version
+  keeps the per-song offset. Fetched text is converted from Traditional to
+  Simplified Chinese by default, and NetEase/QQ translations are stored as `//`
+  lines and shown under each line on the now-playing page and in desktop lyrics.
+  When every service has nothing, the lyrics panel offers a manual **AI lyrics**
+  button. The AI prompt asks for a draft LRC with approximate timestamps instead of
+  requiring web search or verified timing; short copyright refusals are reported as
+  errors. AI output is previewed before saving. The AI panel supports
+  OpenAI-compatible providers (DeepSeek, GLM, MiMo, OpenAI, OpenCode Go/Zen, Kimi,
+  Qwen, SiliconFlow and custom endpoints) with model listing and encrypted API-key
+  storage. Only title, artist, album and duration are sent; audio files, paths and
+  listening history stay local. Settings has a master switch, a preferred-source
+  selector, simplified/translation switches and a cache clear button; Developer mode
+  logs AI requests, results and errors (never the key) to `developer.log`.
 - **Locate current song** from the top bar, the Songs header or the now-playing overlay.
   It opens the complete song list and scrolls the playing row into view; the one-shot
   scroll does not fight later manual scrolling.

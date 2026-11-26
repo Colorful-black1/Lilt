@@ -352,6 +352,9 @@ pub struct SongExtra {
     /// Positive values delay the lyrics; a line at `t` is highlighted at `t + offset`.
     pub lyrics_offset_ms: i64,
     pub lyrics_source: LyricsSource,
+    /// Online service that produced the current lyrics: `netease`, `qq` or
+    /// `lrclib`. Empty for local, AI or user-edited text.
+    pub lyrics_provider: String,
     /// Unix seconds when online lyrics were applied; zero for local text.
     pub lyrics_fetched_at: u64,
     /// When false, the player stops asking LRCLIB for this song after the user
@@ -378,6 +381,7 @@ impl Default for SongExtra {
             lyrics: None,
             lyrics_offset_ms: 0,
             lyrics_source: LyricsSource::Local,
+            lyrics_provider: String::new(),
             lyrics_fetched_at: 0,
             lyrics_autofetch: true,
             favorite: false,
@@ -698,9 +702,16 @@ pub struct Settings {
     pub desktop_lyrics_size: Option<[f32; 2]>,
     pub mini_player_position: Option<[f32; 2]>,
     pub mini_player_size: Option<[f32; 2]>,
-    /// Fetches missing lyrics from LRCLIB when a song starts. The AI fallback is
-    /// always started from a button, never automatically.
+    /// Fetches missing lyrics from the configured online chain when a song
+    /// starts. The AI fallback is always started from a button, never
+    /// automatically.
     pub online_lyrics: bool,
+    /// `auto`, `netease`, `qq` or `lrclib`; see `lyrics_fetch::provider_chain`.
+    pub lyrics_provider: String,
+    /// Convert fetched lyrics from Traditional to Simplified Chinese.
+    pub lyrics_simplified: bool,
+    /// Show the translation provided by the lyrics service under each line.
+    pub lyrics_translation: bool,
     /// Provider id from `lyrics_fetch::AI_PROVIDERS`.
     pub ai_provider: String,
     /// OpenAI-compatible base URL, without `/chat/completions`.
@@ -784,6 +795,9 @@ impl Default for Settings {
             mini_player_position: None,
             mini_player_size: None,
             online_lyrics: true,
+            lyrics_provider: "auto".to_owned(),
+            lyrics_simplified: true,
+            lyrics_translation: true,
             ai_provider: "deepseek".to_owned(),
             ai_base_url: "https://api.deepseek.com/v1".to_owned(),
             ai_model: "deepseek-v4-pro".to_owned(),
@@ -904,6 +918,7 @@ pub struct Song {
     pub last_position: f64,
     pub lyrics_override: Option<String>,
     pub lyrics_source: LyricsSource,
+    pub lyrics_provider: String,
     pub lyrics_autofetch: bool,
     pub cover_path: Option<PathBuf>,
     pub replay_gain: Option<f32>,

@@ -393,6 +393,7 @@ pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Son
         last_played: extra.last_played,
         last_position: extra.last_position,
         lyrics_source: extra.lyrics_source,
+        lyrics_provider: extra.lyrics_provider.clone(),
         lyrics_autofetch: extra.lyrics_autofetch,
         lyrics_override: extra.lyrics,
         cover_path: extra.cover.map(PathBuf::from),
@@ -746,8 +747,16 @@ pub fn remove_lyrics(song: &Song) -> std::io::Result<()> {
     }
 }
 
+/// Original text of a lyric entry; the translation, when present, follows the
+/// first newline. Used to hide translations without changing stored lyrics.
+pub fn lyric_original(line: &str) -> &str {
+    line.split_once('\n')
+        .map(|(original, _)| original)
+        .unwrap_or(line)
+}
+
 pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
-    let mut lines = Vec::new();
+    let mut lines: Vec<(f64, String)> = Vec::new();
     for raw in text.lines() {
         let mut rest = raw.trim();
         if rest.is_empty() {
@@ -768,13 +777,42 @@ pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
             }
         }
         let line = rest.trim();
-        if !line.is_empty() {
-            if times.is_empty() {
-                times.push(0.0);
+        if line.is_empty() {
+            continue;
+        }
+        if times.is_empty() {
+            times.push(0.0);
+        }
+        // A `// …` line is the translation of the original line sharing its
+        // timestamp. Fold it into that line so the player can render it as one
+        // bilingual entry and the highlight/seek logic stays line-based.
+        if let Some(translation) = line.strip_prefix("//").map(str::trim) {
+            if !translation.is_empty() {
+                let mut attached = false;
+                if times.len() == 1 {
+                    if let Some(entry) = lines
+                        .iter_mut()
+                        .rev()
+                        .find(|(time, _)| (time - times[0]).abs() <= 0.15)
+                    {
+                        if !entry.1.contains('\n') {
+                            entry.1.push('\n');
+                            entry.1.push_str(translation);
+                            attached = true;
+                        }
+                    }
+                }
+                if attached {
+                    continue;
+                }
+                for time in times {
+                    lines.push((time, translation.to_owned()));
+                }
+                continue;
             }
-            for time in times {
-                lines.push((time, line.to_owned()));
-            }
+        }
+        for time in times {
+            lines.push((time, line.to_owned()));
         }
     }
     lines.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1181,6 +1219,15 @@ mod tests {
         let lines = parse_lrc("[00:12.50]Hello\n[00:20.00]World\n[ar:Someone]\n");
         assert_eq!(lines.len(), 2);
         assert!((lines[0].0 - 12.5).abs() < 0.01);
+        assert_eq!(lines[1].1, "World");
+    }
+
+    #[test]
+    fn lrc_translation_lines_fold_into_the_original() {
+        let lines = parse_lrc("[00:09.48]Hello\n[00:09.48]// 你好\n[00:11.00]World");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].1, "Hello\n你好");
+        assert_eq!(lyric_original(&lines[0].1), "Hello");
         assert_eq!(lines[1].1, "World");
     }
 

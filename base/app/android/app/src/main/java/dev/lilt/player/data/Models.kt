@@ -139,6 +139,8 @@ data class LyricsEntity(
     val offsetMs: Int = 0,
     /** `local`, `lrclib`, `ai` or `user`; see `LyricsSource`. */
     @ColumnInfo(defaultValue = "'local'") val source: String = "local",
+    /** Online service that produced the text: `netease`, `qq` or `lrclib`. */
+    @ColumnInfo(defaultValue = "''") val provider: String = "",
     /** Unix ms when online lyrics were applied; zero for local text. */
     @ColumnInfo(defaultValue = "0") val fetchedAt: Long = 0,
     val updatedAt: Long,

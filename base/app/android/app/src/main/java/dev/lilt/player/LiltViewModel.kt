@@ -209,6 +209,9 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val floatingUnplayedColor = settings.floatingUnplayedColor
     val lockScreenPlayer = settings.lockScreenPlayer
     val onlineLyrics = settings.onlineLyrics
+    val lyricsProvider = settings.lyricsProvider
+    val lyricsSimplified = settings.lyricsSimplified
+    val lyricsTranslation = settings.lyricsTranslation
     val aiProvider = settings.aiProvider
     val aiBaseUrl = settings.aiBaseUrl
     val aiModel = settings.aiModel
@@ -219,6 +222,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _candidates = MutableStateFlow(CandidatePickerUiState())
     val candidates: StateFlow<CandidatePickerUiState> = _candidates.asStateFlow()
+
+    /** True while a manual "other versions" search is running. */
+    private val _candidateSearching = MutableStateFlow(false)
+    val candidateSearching: StateFlow<Boolean> = _candidateSearching.asStateFlow()
 
     private val _update = MutableStateFlow(
         UpdateUiState(currentVersion = UpdateChecker.currentVersion(application)),
@@ -1211,29 +1218,39 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openCandidates(mediaId: Long) {
+    fun openCandidates(mediaId: Long, refresh: Boolean = false) {
+        if (!settings.onlineLyrics.value) {
+            _aiSettingsStatus.value = "请先在设置中开启在线歌词"
+            return
+        }
         viewModelScope.launch {
             val song = repository.songWithTags(mediaId) ?: return@launch
-            var list = candidatesFromJson(repository.lyricsFetchState(mediaId)?.candidates)
-            if (list.isEmpty()) {
-                if (!settings.onlineLyrics.value) {
-                    _aiSettingsStatus.value = "请先在设置中开启在线歌词"
-                    return@launch
-                }
-                repository.clearLyricsFetchState(mediaId)
-                OnlineLyricsEngine.fetchLrclib(
-                    context = app,
-                    mediaId = mediaId,
-                    title = song.title,
-                    artist = song.artist,
-                    album = song.album,
-                    durationMs = song.durationMs,
-                    force = true,
-                )
-                list = candidatesFromJson(repository.lyricsFetchState(mediaId)?.candidates)
+            if (refresh) repository.clearLyricsFetchState(mediaId)
+            var list = if (refresh) {
+                emptyList()
+            } else {
+                candidatesFromJson(repository.lyricsFetchState(mediaId)?.candidates)
             }
             if (list.isEmpty()) {
-                _aiSettingsStatus.value = "没有找到可选择的歌词版本"
+                _candidateSearching.value = true
+                try {
+                    list = OnlineLyricsEngine.searchCandidates(
+                        context = app,
+                        mediaId = mediaId,
+                        title = song.title,
+                        artist = song.artist,
+                        album = song.album,
+                        durationMs = song.durationMs,
+                    )
+                } catch (error: Exception) {
+                    _aiSettingsStatus.value =
+                        "搜索其他版本失败：${error.message ?: "未知错误"}"
+                } finally {
+                    _candidateSearching.value = false
+                }
+            }
+            if (list.isEmpty()) {
+                _aiSettingsStatus.value = "没有找到其他歌词版本，已保留当前歌词"
             } else {
                 _candidates.value = CandidatePickerUiState(
                     mediaId = mediaId,
@@ -1261,6 +1278,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
                 mediaId = state.mediaId,
                 text = text,
                 source = LyricsSource.LRCLIB,
+                provider = candidate.record.provider,
+                keepCandidates = true,
             )
             _candidates.value = CandidatePickerUiState()
         }
@@ -1351,6 +1370,14 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setOnlineLyrics(value: Boolean) {
         settings.setOnlineLyrics(value)
     }
+
+    fun setLyricsProvider(value: String) {
+        settings.setLyricsProvider(value)
+        // A cached miss from the previous source must not hide the new one.
+        viewModelScope.launch { OnlineLyricsEngine.clearAll(app) }
+    }
+    fun setLyricsSimplified(value: Boolean) = settings.setLyricsSimplified(value)
+    fun setLyricsTranslation(value: Boolean) = settings.setLyricsTranslation(value)
 
     fun setAiProvider(id: String) {
         settings.setAiProvider(id)
