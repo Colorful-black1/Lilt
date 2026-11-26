@@ -111,7 +111,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.AiLyricsUiState
-import dev.lilt.player.CandidatePickerUiState
+import dev.lilt.player.LyricsSearchUiState
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.SleepUiState
@@ -148,7 +148,7 @@ fun PlayerScreen(
     val lyricsFetch by remember(state.mediaId) { vm.lyricsFetchFor(state.mediaId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
-    val candidates by vm.candidates.collectAsStateWithLifecycle()
+    val lyricsSearch by vm.lyricsSearch.collectAsStateWithLifecycle()
     val sleep by vm.sleep.collectAsStateWithLifecycle()
     val abLoop by vm.abLoop.collectAsStateWithLifecycle()
     val stopAfter by vm.stopAfter.collectAsStateWithLifecycle()
@@ -594,13 +594,14 @@ fun PlayerScreen(
             onDismiss = vm::dismissAiLyrics,
         )
     }
-    if (candidates.visible) {
-        CandidateDialog(
-            state = candidates,
-            onSelect = vm::selectCandidate,
-            onSave = vm::saveSelectedCandidate,
-            onRefresh = { vm.openCandidates(candidates.mediaId, refresh = true) },
-            onDismiss = vm::dismissCandidates,
+    if (lyricsSearch.visible) {
+        LyricsSearchDialog(
+            state = lyricsSearch,
+            onKeyword = vm::setLyricsSearchKeyword,
+            onSearch = vm::refreshLyricsSearch,
+            onSelect = vm::selectLyricsHit,
+            onUse = vm::saveSelectedLyricsHit,
+            onDismiss = vm::dismissLyricsSearch,
         )
     }
 }
@@ -1335,118 +1336,6 @@ internal fun AiLyricsDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(t("Cancel", "取消"))
-            }
-        },
-    )
-}
-
-@Composable
-internal fun CandidateDialog(
-    state: CandidatePickerUiState,
-    onSelect: (Int) -> Unit,
-    onSave: () -> Unit,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val selected = state.candidates.getOrNull(state.selected)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(t("Choose a lyrics version", "选择歌词版本")) },
-        text = {
-            Column(Modifier.heightIn(max = 500.dp)) {
-                Text(
-                    state.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    t(
-                        "Pick the version that matches this recording. Choosing another version replaces the saved lyrics; cancelling keeps them.",
-                        "请选择与当前录音匹配的版本。选择其他版本会替换已保存的歌词，取消则保持不变。",
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Column(
-                    Modifier
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    state.candidates.forEachIndexed { index, candidate ->
-                        val (sourceEn, sourceZh) = providerLabel(candidate.record.provider)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(index) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = index == state.selected,
-                                onClick = { onSelect(index) },
-                            )
-                            Column {
-                                Text(
-                                    candidate.record.trackName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    t(sourceEn, sourceZh) + " · " +
-                                        "${candidate.record.artistName} · " +
-                                        "${candidate.record.albumName} · " +
-                                        formatDuration((candidate.record.duration * 1000).toLong()) +
-                                        if (candidate.record.isSynced()) " · LRC" else " · Text",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                val preview = selected?.record?.text()
-                if (!preview.isNullOrBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        t("Preview", "预览"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        preview,
-                        modifier = Modifier
-                            .heightIn(max = 160.dp)
-                            .verticalScroll(rememberScrollState()),
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                        ),
-                        maxLines = 20,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onSave,
-                enabled = selected?.record?.text() != null,
-            ) {
-                Text(t("Use this version", "使用这个版本"))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onRefresh) {
-                    Text(t("Search again", "重新搜索"))
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(t("Cancel", "取消"))
-                }
             }
         },
     )

@@ -7,11 +7,12 @@ import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
 import dev.lilt.player.library.cleanAiText
 import dev.lilt.player.library.inspectLyrics
-import dev.lilt.player.library.manualCandidates
+import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.normalizeBaseUrl
 import dev.lilt.player.library.normalizeMatchText
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
+import dev.lilt.player.library.rankHits
 import dev.lilt.player.library.rankCandidates
 import dev.lilt.player.library.titleExact
 import org.json.JSONObject
@@ -199,37 +200,51 @@ class OnlineLyricsTest {
         assertTrue(chooseMatch(ranked) is MatchOutcome.Best)
     }
 
+    private fun searchHit(
+        provider: String,
+        title: String,
+        artist: String,
+        duration: Double,
+    ) = LyricsSearchHit(
+        provider = provider,
+        fetchId = "1",
+        trackName = title,
+        artistName = artist,
+        albumName = "Album",
+        duration = duration,
+        synced = true,
+    )
+
     @Test
-    fun manualCandidatesKeepWeakerMatchesAndProviderLabels() {
-        val ranked = rankCandidates(
-            records = listOf(
-                record("晴天", "其他歌手", 270.0, "[00:29.30] x").copy(provider = "qq"),
+    fun rankHitsKeepsDifferentTitles() {
+        val ranked = rankHits(
+            hits = listOf(
+                searchHit("netease", "火力全开 (Live)", "王力宏", 228.0),
+                searchHit("netease", "火力全开 (Live伴奏)", "王力宏", 228.0),
+                searchHit("netease", "火力全开", "王力宏", 269.0),
+                searchHit("netease", "龙的传人", "王力宏", 281.0),
             ),
-            title = "晴天",
-            artist = "周杰伦",
-            durationSeconds = 270.0,
+            title = "火力全开",
+            artist = "王力宏",
+            duration = 269.0,
         )
-        val candidates = manualCandidates(ranked)
-        assertEquals(1, candidates.size)
-        assertEquals("QQ音乐", providerLabel(candidates[0].record.provider).second)
+        assertEquals("火力全开", ranked[0].trackName)
+        assertTrue(ranked.any { it.trackName == "龙的传人" })
+        assertEquals(3, ranked.size)
     }
 
     @Test
-    fun manualCandidatesCollapseSameProviderDuplicates() {
-        val ranked = rankCandidates(
-            records = listOf(
-                record("晴天", "周杰伦", 270.0, "[00:29.30] a").copy(provider = "netease"),
-                record("晴天", "周杰伦", 270.2, "[00:29.30] b").copy(provider = "netease"),
-                record("晴天", "周杰伦", 270.1, "[00:29.30] c").copy(provider = "qq"),
+    fun rankHitsNeverDropsOtherProviders() {
+        val ranked = rankHits(
+            hits = listOf(
+                searchHit("netease", "火力全开 (Live)", "王力宏", 228.0),
+                searchHit("lrclib", "火力全开", "Wang Leehom", 269.0),
             ),
-            title = "晴天",
-            artist = "周杰伦",
-            durationSeconds = 270.0,
+            title = "火力全开",
+            artist = "王力宏",
+            duration = 269.0,
         )
-        val candidates = manualCandidates(ranked)
-        assertEquals(2, candidates.size)
-        assertEquals("netease", candidates[0].record.provider)
-        assertEquals("qq", candidates[1].record.provider)
+        assertEquals(2, ranked.size)
     }
 
     @Test

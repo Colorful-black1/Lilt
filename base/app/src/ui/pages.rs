@@ -1772,7 +1772,7 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             app.state.settings.lyrics_provider = provider_pref;
             // A cached miss from the previous source must not hide the new one.
             app.lyrics_fetch_cache.clear();
-            app.lyrics_candidates.clear();
+            app.lyrics_search_hits.clear();
             app.lyrics_status.clear();
             app.mark_dirty();
         }

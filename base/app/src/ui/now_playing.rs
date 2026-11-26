@@ -486,7 +486,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             app.retry_lyrics_for(key);
         }
         if lyric_actions.candidates {
-            app.open_lyrics_candidates(key);
+            app.open_lyrics_search_cached(key);
         }
     }
     if open_eq {
@@ -769,6 +769,14 @@ fn right_pane(
                 let (en, zh) = crate::lyrics_fetch::provider_label(&provider);
                 app.t(en, zh)
             };
+            let mut label = label.to_owned();
+            if let Some(count) = current
+                .and_then(|song| app.lyrics_search_hits.get(&song.key))
+                .map(Vec::len)
+                .filter(|count| *count > 1)
+            {
+                label.push_str(&format!(" · {count} {}", app.t("versions", "个版本")));
+            }
             ui.add(
                 egui::Label::new(RichText::new(label).size(9.5).color(with_alpha(ink, 120)))
                     .truncate(),
@@ -800,7 +808,7 @@ fn right_pane(
                         28.0,
                         with_alpha(ink, 175),
                         with_alpha(ink, 18),
-                        app.t("Lyrics versions", "歌词版本"),
+                        app.t("Lyrics search", "歌词搜索"),
                     )
                     .clicked()
                     {
@@ -950,6 +958,12 @@ fn right_pane(
                 library::lyric_original(line)
             };
             let response = lyric_line(ui, width, display_line, size, color, active);
+            response.context_menu(|ui| {
+                if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
+                    actions.candidates = true;
+                    ui.close_menu();
+                }
+            });
             if response.clicked() && lyrics_timed {
                 *seek = Some(
                     (library::lyrics_seek_time(*time, *lyrics_offset_ms_out) / duration.max(1.0))

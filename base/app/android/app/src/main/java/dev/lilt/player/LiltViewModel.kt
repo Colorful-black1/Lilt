@@ -46,10 +46,10 @@ import dev.lilt.player.data.songMediaItem
 import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.library.EQ_PRESETS
 import dev.lilt.player.library.EqProfile
-import dev.lilt.player.library.LyricsCandidate
+import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.PreampMode
-import dev.lilt.player.library.candidatesFromJson
+import dev.lilt.player.library.ProviderStatus
 import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
@@ -131,13 +131,19 @@ data class AiLyricsUiState(
         get() = mediaId > 0 && (loading || text.isNotBlank() || error.isNotBlank())
 }
 
-data class CandidatePickerUiState(
+data class LyricsSearchUiState(
     val mediaId: Long = -1L,
-    val title: String = "",
-    val candidates: List<LyricsCandidate> = emptyList(),
+    val keyword: String = "",
+    val hits: List<LyricsSearchHit> = emptyList(),
+    val statuses: List<ProviderStatus> = emptyList(),
     val selected: Int = 0,
+    val preview: String = "",
+    val previewFor: Int? = null,
+    val previewError: String = "",
+    val loading: Boolean = false,
+    val previewLoading: Boolean = false,
 ) {
-    val visible: Boolean get() = mediaId > 0 && candidates.isNotEmpty()
+    val visible: Boolean get() = mediaId > 0
 }
 
 data class UpdateUiState(
@@ -220,12 +226,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     private val _aiLyrics = MutableStateFlow(AiLyricsUiState())
     val aiLyrics: StateFlow<AiLyricsUiState> = _aiLyrics.asStateFlow()
 
-    private val _candidates = MutableStateFlow(CandidatePickerUiState())
-    val candidates: StateFlow<CandidatePickerUiState> = _candidates.asStateFlow()
-
-    /** True while a manual "other versions" search is running. */
-    private val _candidateSearching = MutableStateFlow(false)
-    val candidateSearching: StateFlow<Boolean> = _candidateSearching.asStateFlow()
+    private val _lyricsSearch = MutableStateFlow(LyricsSearchUiState())
+    val lyricsSearch: StateFlow<LyricsSearchUiState> = _lyricsSearch.asStateFlow()
 
     private val _update = MutableStateFlow(
         UpdateUiState(currentVersion = UpdateChecker.currentVersion(application)),
@@ -1218,75 +1220,200 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openCandidates(mediaId: Long, refresh: Boolean = false) {
+    private fun defaultKeyword(title: String, artist: String): String {
+        val clean = artist.trim()
+        return if (clean.isEmpty() || clean.equals("unknown artist", true)) {
+            title
+        } else {
+            "$title $clean"
+        }
+    }
+
+    fun openLyricsSearch(mediaId: Long) {
         if (!settings.onlineLyrics.value) {
             _aiSettingsStatus.value = "请先在设置中开启在线歌词"
             return
         }
         viewModelScope.launch {
             val song = repository.songWithTags(mediaId) ?: return@launch
-            if (refresh) repository.clearLyricsFetchState(mediaId)
-            var list = if (refresh) {
-                emptyList()
+            val keyword = defaultKeyword(song.title, song.artist)
+            _lyricsSearch.value = LyricsSearchUiState(
+                mediaId = mediaId,
+                keyword = keyword,
+                loading = true,
+            )
+            runLyricsSearch(song, keyword)
+        }
+    }
+
+    fun setLyricsSearchKeyword(value: String) {
+        val state = _lyricsSearch.value
+        if (state.mediaId > 0) {
+            _lyricsSearch.value = state.copy(keyword = value)
+        }
+    }
+
+    fun refreshLyricsSearch() {
+        val state = _lyricsSearch.value
+        if (state.mediaId <= 0 || state.keyword.isBlank()) return
+        viewModelScope.launch {
+            val song = repository.songWithTags(state.mediaId) ?: return@launch
+            _lyricsSearch.value = state.copy(
+                hits = emptyList(),
+                statuses = emptyList(),
+                selected = 0,
+                preview = "",
+                previewFor = null,
+                previewError = "",
+                loading = true,
+                previewLoading = false,
+            )
+            runLyricsSearch(song, state.keyword)
+        }
+    }
+
+    private suspend fun runLyricsSearch(song: SongEntity, keyword: String) {
+        val result = try {
+            OnlineLyricsEngine.searchHits(
+                context = app,
+                keyword = keyword,
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                durationMs = song.durationMs,
+            )
+        } catch (error: Exception) {
+            val state = _lyricsSearch.value
+            _lyricsSearch.value = state.copy(
+                loading = false,
+                previewError = "搜索失败：${error.message ?: "未知错误"}",
+            )
+            return
+        }
+        val current = _lyricsSearch.value
+        if (current.mediaId != song.mediaId) return
+        val first = result.hits.firstOrNull()
+        _lyricsSearch.value = current.copy(
+            hits = result.hits,
+            statuses = result.statuses,
+            selected = 0,
+            preview = first?.text.orEmpty(),
+            previewFor = if (first != null) 0 else null,
+            previewError = "",
+            loading = false,
+            previewLoading = first != null && first.text.isNullOrBlank(),
+        )
+        if (first == null) return
+        if (!first.text.isNullOrBlank()) return
+        previewFirstPlayable(song.mediaId, result.hits)
+    }
+
+    /**
+     * Auto-picks the first result that actually has lyrics. NetEase and QQ
+     * only reveal this after fetching, so try a few candidates instead of
+     * stopping on a version with an empty lyric.
+     */
+    private suspend fun previewFirstPlayable(
+        mediaId: Long,
+        hits: List<LyricsSearchHit>,
+    ) {
+        val attempts = minOf(hits.size, 3)
+        for (index in 0 until attempts) {
+            val hit = hits[index]
+            val text = if (!hit.text.isNullOrBlank()) {
+                hit.text
             } else {
-                candidatesFromJson(repository.lyricsFetchState(mediaId)?.candidates)
-            }
-            if (list.isEmpty()) {
-                _candidateSearching.value = true
-                try {
-                    list = OnlineLyricsEngine.searchCandidates(
-                        context = app,
-                        mediaId = mediaId,
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        durationMs = song.durationMs,
-                    )
-                } catch (error: Exception) {
-                    _aiSettingsStatus.value =
-                        "搜索其他版本失败：${error.message ?: "未知错误"}"
-                } finally {
-                    _candidateSearching.value = false
-                }
-            }
-            if (list.isEmpty()) {
-                _aiSettingsStatus.value = "没有找到其他歌词版本，已保留当前歌词"
-            } else {
-                _candidates.value = CandidatePickerUiState(
-                    mediaId = mediaId,
-                    title = song.title,
-                    candidates = list,
-                    selected = 0,
+                _lyricsSearch.value = _lyricsSearch.value.copy(
+                    selected = index,
+                    preview = "",
+                    previewFor = index,
+                    previewError = "",
+                    previewLoading = true,
                 )
+                OnlineLyricsEngine.hitLyric(app, hit)
+            }
+            val state = _lyricsSearch.value
+            if (state.mediaId != mediaId) return
+            if (!text.isNullOrBlank()) {
+                _lyricsSearch.value = state.copy(
+                    selected = index,
+                    preview = text,
+                    previewFor = index,
+                    previewError = "",
+                    previewLoading = false,
+                )
+                return
             }
         }
+        val state = _lyricsSearch.value
+        _lyricsSearch.value = state.copy(
+            preview = "",
+            previewFor = null,
+            previewError = "前几个版本没有歌词，请选择其他结果。",
+            previewLoading = false,
+        )
     }
 
-    fun selectCandidate(index: Int) {
-        val state = _candidates.value
-        if (index in state.candidates.indices) {
-            _candidates.value = state.copy(selected = index)
+    fun selectLyricsHit(index: Int) {
+        val state = _lyricsSearch.value
+        val hit = state.hits.getOrNull(index) ?: return
+        if (!hit.text.isNullOrBlank()) {
+            _lyricsSearch.value = state.copy(
+                selected = index,
+                preview = hit.text,
+                previewFor = index,
+                previewError = "",
+                previewLoading = false,
+            )
+            return
         }
+        _lyricsSearch.value = state.copy(
+            selected = index,
+            preview = "",
+            previewFor = index,
+            previewError = "",
+            previewLoading = true,
+        )
+        viewModelScope.launch { loadLyricsPreview(state.mediaId, hit, index) }
     }
 
-    fun saveSelectedCandidate() {
-        val state = _candidates.value
-        val candidate = state.candidates.getOrNull(state.selected) ?: return
-        val text = candidate.record.text() ?: return
+    private suspend fun loadLyricsPreview(
+        mediaId: Long,
+        hit: LyricsSearchHit,
+        index: Int,
+    ) {
+        val text = try {
+            OnlineLyricsEngine.hitLyric(app, hit)
+        } catch (error: Exception) {
+            null
+        }
+        val state = _lyricsSearch.value
+        if (state.mediaId != mediaId || state.selected != index) return
+        _lyricsSearch.value = state.copy(
+            preview = text.orEmpty(),
+            previewFor = index,
+            previewLoading = false,
+            previewError = if (text.isNullOrBlank()) "这个版本没有歌词。" else "",
+        )
+    }
+
+    fun saveSelectedLyricsHit() {
+        val state = _lyricsSearch.value
+        val hit = state.hits.getOrNull(state.selected) ?: return
+        if (state.previewFor != state.selected || state.preview.isBlank()) return
         viewModelScope.launch {
             repository.saveFetchedLyrics(
                 mediaId = state.mediaId,
-                text = text,
+                text = state.preview,
                 source = LyricsSource.LRCLIB,
-                provider = candidate.record.provider,
-                keepCandidates = true,
+                provider = hit.provider,
             )
-            _candidates.value = CandidatePickerUiState()
+            _lyricsSearch.value = LyricsSearchUiState()
         }
     }
 
-    fun dismissCandidates() {
-        _candidates.value = CandidatePickerUiState()
+    fun dismissLyricsSearch() {
+        _lyricsSearch.value = LyricsSearchUiState()
     }
 
     fun startAiLyrics(mediaId: Long) {

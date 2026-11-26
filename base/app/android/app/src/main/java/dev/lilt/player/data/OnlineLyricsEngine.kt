@@ -1,12 +1,12 @@
 package dev.lilt.player.data
 
 import android.content.Context
-import dev.lilt.player.library.LyricsCandidate
+import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.MatchOutcome
+import dev.lilt.player.library.SearchHitsResult
 import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
-import dev.lilt.player.library.manualCandidates
 import dev.lilt.player.library.rankCandidates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +74,6 @@ object OnlineLyricsEngine {
                 album = album,
                 durationMs = durationMs,
                 simplified = settings.lyricsSimplified.value,
-                manual = false,
             )
             val ranked = rankCandidates(
                 records = records,
@@ -82,7 +81,6 @@ object OnlineLyricsEngine {
                 artist = artist,
                 durationSeconds = durationMs / 1000.0,
             )
-            val keep = manualCandidates(ranked)
             when (val outcome = chooseMatch(ranked)) {
                 is MatchOutcome.Best -> {
                     val text = outcome.candidate.record.text()
@@ -107,25 +105,30 @@ object OnlineLyricsEngine {
                                 updatedAt = now,
                             ),
                         )
-                        // Keep the ranked list so the version picker opens
-                        // without another network round trip.
-                        if (keep.size > 1) {
-                            stateDao.put(
-                                LyricsFetchEntity(
-                                    mediaId = mediaId,
-                                    status = LyricsFetchStatus.IDLE,
-                                    lastAttemptAt = now,
-                                    nextRetryAt = 0L,
-                                    autoDisabled = false,
-                                    candidates = candidatesToJson(keep),
-                                ),
-                            )
-                        } else {
-                            stateDao.delete(mediaId)
-                        }
+                        // The automatic match no longer needs the candidate
+                        // list; the manual dialog searches by keyword.
+                        stateDao.delete(mediaId)
                     }
                 }
                 is MatchOutcome.Ambiguous -> {
+                    val top = outcome.candidates.first()
+                    val text = top.record.text()
+                    if (!text.isNullOrBlank()) {
+                        // Default to the best-ranked version so every surface
+                        // shows lyrics immediately. The state row keeps the
+                        // alternatives for the "N versions" entry.
+                        lyricsDao.put(
+                            LyricsEntity(
+                                mediaId = mediaId,
+                                text = text.trim(),
+                                offsetMs = existing?.offsetMs ?: 0,
+                                source = LyricsSource.LRCLIB.wire,
+                                provider = top.record.provider,
+                                fetchedAt = now,
+                                updatedAt = now,
+                            ),
+                        )
+                    }
                     stateDao.put(
                         LyricsFetchEntity(
                             mediaId = mediaId,
@@ -175,52 +178,34 @@ object OnlineLyricsEngine {
     }
 
     /**
-     * Manual search used by "other versions". Never writes lyrics: it only
-     * returns the ranked list, which the caller shows in the picker.
+     * Keyword search used by the full-screen lyrics search dialog. Never
+     * writes lyrics; the caller previews a hit and saves only on request.
      */
-    suspend fun searchCandidates(
+    suspend fun searchHits(
         context: Context,
-        mediaId: Long,
+        keyword: String,
         title: String,
         artist: String,
         album: String,
         durationMs: Long,
-    ): List<LyricsCandidate> = withContext(Dispatchers.IO) {
-        if (mediaId <= 0 || title.isBlank()) return@withContext emptyList()
+    ): SearchHitsResult = withContext(Dispatchers.IO) {
+        if (keyword.isBlank()) return@withContext SearchHitsResult(emptyList(), emptyList())
         val settings = SettingsStore(context)
-        val records = OnlineLyricsClient.searchOnline(
+        OnlineLyricsClient.searchHits(
             context = context,
             providers = providerList(settings.lyricsProvider.value),
+            keyword = keyword,
             title = title,
             artist = artist,
-            album = album,
             durationMs = durationMs,
             simplified = settings.lyricsSimplified.value,
-            manual = true,
         )
-        val ranked = rankCandidates(
-            records = records,
-            title = title,
-            artist = artist,
-            durationSeconds = durationMs / 1000.0,
-        )
-        val candidates = manualCandidates(ranked)
-        if (candidates.isNotEmpty()) {
-            val stateDao = LiltDatabase.get(context).lyricsFetchDao()
-            val previous = stateDao.get(mediaId)
-            stateDao.put(
-                LyricsFetchEntity(
-                    mediaId = mediaId,
-                    status = LyricsFetchStatus.IDLE,
-                    lastAttemptAt = System.currentTimeMillis(),
-                    nextRetryAt = 0L,
-                    autoDisabled = previous?.autoDisabled ?: false,
-                    candidates = candidatesToJson(candidates),
-                ),
-            )
-        }
-        candidates
     }
+
+    suspend fun hitLyric(context: Context, hit: LyricsSearchHit): String? =
+        withContext(Dispatchers.IO) {
+            OnlineLyricsClient.hitLyric(hit, SettingsStore(context).lyricsSimplified.value)
+        }
 
     suspend fun clearState(context: Context, mediaId: Long) = withContext(Dispatchers.IO) {
         LiltDatabase.get(context).lyricsFetchDao().delete(mediaId)

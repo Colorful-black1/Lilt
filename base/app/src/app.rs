@@ -5,7 +5,8 @@ use crate::duplicates;
 use crate::i18n::tr;
 use crate::library;
 use crate::lyrics_fetch::{
-    self, FetchCache, FetchCommand, FetchEvent, LyricsCandidate, LyricsFetcher,
+    self, FetchCache, FetchCommand, FetchEvent, LyricsCandidate, LyricsFetcher, LyricsSearchHit,
+    ProviderStatus,
 };
 use crate::model::*;
 use crate::secret;
@@ -118,11 +119,20 @@ pub enum Modal {
         provider: String,
         text: String,
     },
-    LyricsCandidates {
+    LyricsSearch {
         key: String,
-        title: String,
-        candidates: Vec<LyricsCandidate>,
+        keyword: String,
+        hits: Vec<LyricsSearchHit>,
+        statuses: Vec<ProviderStatus>,
         selected: usize,
+        preview: String,
+        preview_for: Option<usize>,
+        preview_error: String,
+        loading: bool,
+        preview_loading: bool,
+        auto_preview: bool,
+        preview_tries: usize,
+        seq: u64,
     },
     SleepTimer {
         hours: u32,
@@ -260,8 +270,8 @@ pub struct LiltApp {
     pub lyrics_fetcher: LyricsFetcher,
     pub lyrics_fetch_cache: FetchCache,
     pub lyrics_status: HashMap<String, LyricsStatus>,
-    pub lyrics_candidates: HashMap<String, Vec<LyricsCandidate>>,
-    pub lyrics_candidate_request: Option<String>,
+    pub lyrics_search_hits: HashMap<String, Vec<LyricsSearchHit>>,
+    pub lyrics_search_seq: u64,
     pub lyrics_inflight: HashSet<String>,
     pub ai_key_saved: bool,
     pub ai_key_input: String,
@@ -428,8 +438,8 @@ impl LiltApp {
             lyrics_fetcher: LyricsFetcher::new(cc.egui_ctx.clone()),
             lyrics_fetch_cache: FetchCache::load(),
             lyrics_status: HashMap::new(),
-            lyrics_candidates: HashMap::new(),
-            lyrics_candidate_request: None,
+            lyrics_search_hits: HashMap::new(),
+            lyrics_search_seq: 0,
             lyrics_inflight: HashSet::new(),
             ai_key_saved: secret::has_api_key(),
             ai_key_input: String::new(),
@@ -2855,7 +2865,7 @@ impl LiltApp {
             song.lyrics_autofetch = auto;
         }
         self.lyrics_status.remove(key);
-        self.lyrics_candidates.remove(key);
+        self.lyrics_search_hits.remove(key);
         self.lyrics_inflight.remove(key);
         self.lyrics_fetch_cache.remove(key);
         self.lyrics = None;
@@ -2893,9 +2903,6 @@ impl LiltApp {
             song.lyrics_autofetch = true;
         }
         self.lyrics_fetch_cache.remove(key);
-        if self.lyrics_candidate_request.as_deref() == Some(key) {
-            self.lyrics_candidate_request = None;
-        }
         self.lyrics_inflight.remove(key);
         self.lyrics_status.remove(key);
         if self.current_key.as_deref() == Some(key) {
@@ -2954,7 +2961,7 @@ impl LiltApp {
         })
     }
 
-    fn start_lrclib_fetch(&mut self, song: &Song, manual: bool) {
+    fn start_lrclib_fetch(&mut self, song: &Song) {
         if self.lyrics_inflight.contains(&song.key) {
             return;
         }
@@ -2969,7 +2976,6 @@ impl LiltApp {
             duration: song.duration,
             providers,
             simplified: self.state.settings.lyrics_simplified,
-            manual,
         });
     }
 
@@ -2991,7 +2997,7 @@ impl LiltApp {
             self.set_lyrics_status(&song.key, status);
             return;
         }
-        self.start_lrclib_fetch(song, false);
+        self.start_lrclib_fetch(song);
     }
 
     pub fn retry_lyrics_for(&mut self, key: &str) {
@@ -3013,45 +3019,186 @@ impl LiltApp {
             song.lyrics_autofetch = true;
         }
         self.lyrics_fetch_cache.remove(key);
-        self.lyrics_candidates.remove(key);
-        self.lyrics_candidate_request = None;
+        self.lyrics_search_hits.remove(key);
         self.set_lyrics_status(key, LyricsStatus::Idle);
-        self.start_lrclib_fetch(&song, false);
+        self.start_lrclib_fetch(&song);
     }
 
-    /// Opens the version picker. If a recent search is still cached the list
-    /// opens immediately; otherwise a manual search runs and the modal opens
-    /// when the results arrive. Manual results never overwrite the saved lyrics
-    /// on their own.
-    pub fn open_lyrics_candidates(&mut self, key: &str) {
+    fn default_lyrics_keyword(song: &Song) -> String {
+        let artist = song.display_artist().trim();
+        if artist.is_empty() || artist.eq_ignore_ascii_case("unknown artist") {
+            song.display_title().to_owned()
+        } else {
+            format!("{} {}", song.display_title(), artist)
+        }
+    }
+
+    fn request_lyrics_search(&mut self, song: &Song, keyword: &str, seq: u64) {
+        let providers = lyrics_fetch::provider_chain(&self.state.settings.lyrics_provider);
+        self.lyrics_fetcher.send(FetchCommand::SearchHits {
+            seq,
+            key: song.key.clone(),
+            keyword: keyword.to_owned(),
+            title: song.display_title().to_owned(),
+            artist: song.display_artist().to_owned(),
+            duration: song.duration,
+            providers,
+            simplified: self.state.settings.lyrics_simplified,
+        });
+    }
+
+    /// Opens the lyrics search dialog and starts a fresh keyword search.
+    pub fn open_lyrics_search(&mut self, key: &str) {
         let Some(song) = self.song_by_key(key).cloned() else {
             return;
         };
-        if let Some(candidates) = self.lyrics_candidates.get(key).cloned() {
-            if !candidates.is_empty() {
-                self.lyrics_candidate_request = None;
-                self.modal = Some(Modal::LyricsCandidates {
-                    key: key.to_owned(),
-                    title: song.display_title().to_owned(),
-                    candidates,
-                    selected: 0,
-                });
+        let keyword = Self::default_lyrics_keyword(&song);
+        self.lyrics_search_seq += 1;
+        let seq = self.lyrics_search_seq;
+        self.modal = Some(Modal::LyricsSearch {
+            key: key.to_owned(),
+            keyword: keyword.clone(),
+            hits: Vec::new(),
+            statuses: Vec::new(),
+            selected: 0,
+            preview: String::new(),
+            preview_for: None,
+            preview_error: String::new(),
+            loading: true,
+            preview_loading: false,
+            auto_preview: false,
+            preview_tries: 0,
+            seq,
+        });
+        self.request_lyrics_search(&song, &keyword, seq);
+    }
+
+    /// Reopens the dialog with the candidates already fetched for an automatic
+    /// ambiguous result, without another network round trip.
+    pub fn open_lyrics_search_cached(&mut self, key: &str) {
+        let Some(song) = self.song_by_key(key).cloned() else {
+            return;
+        };
+        let hits = self
+            .lyrics_search_hits
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
+        if hits.is_empty() {
+            self.open_lyrics_search(key);
+            return;
+        }
+        self.lyrics_search_seq += 1;
+        let seq = self.lyrics_search_seq;
+        let preview = hits
+            .first()
+            .and_then(|hit| hit.text.clone())
+            .unwrap_or_default();
+        self.modal = Some(Modal::LyricsSearch {
+            key: key.to_owned(),
+            keyword: Self::default_lyrics_keyword(&song),
+            hits,
+            statuses: Vec::new(),
+            selected: 0,
+            preview_for: if preview.is_empty() { None } else { Some(0) },
+            preview,
+            preview_error: String::new(),
+            loading: false,
+            preview_loading: false,
+            auto_preview: false,
+            preview_tries: 0,
+            seq,
+        });
+    }
+
+    /// Runs the search again with the keyword currently in the dialog.
+    pub fn search_lyrics_again(&mut self, key: &str, keyword: &str) {
+        let Some(song) = self.song_by_key(key).cloned() else {
+            return;
+        };
+        self.lyrics_search_seq += 1;
+        let seq = self.lyrics_search_seq;
+        if let Some(Modal::LyricsSearch {
+            keyword: field,
+            hits,
+            statuses,
+            selected,
+            preview,
+            preview_for,
+            preview_error,
+            loading,
+            preview_loading,
+            auto_preview,
+            preview_tries,
+            seq: modal_seq,
+            ..
+        }) = self.modal.as_mut()
+        {
+            *field = keyword.to_owned();
+            hits.clear();
+            statuses.clear();
+            *selected = 0;
+            preview.clear();
+            *preview_for = None;
+            preview_error.clear();
+            *loading = true;
+            *preview_loading = false;
+            *auto_preview = false;
+            *preview_tries = 0;
+            *modal_seq = seq;
+        }
+        self.request_lyrics_search(&song, keyword, seq);
+    }
+
+    /// Selects a search result and loads its text when the provider needs a
+    /// second request.
+    pub fn select_lyrics_hit(&mut self, key: &str, index: usize) {
+        let (seq, hit) = {
+            let Some(Modal::LyricsSearch {
+                key: modal_key,
+                hits,
+                selected,
+                preview,
+                preview_for,
+                preview_error,
+                preview_loading,
+                auto_preview,
+                preview_tries,
+                seq,
+                ..
+            }) = self.modal.as_mut()
+            else {
+                return;
+            };
+            if modal_key.as_str() != key {
                 return;
             }
-        }
-        self.lyrics_candidate_request = Some(key.to_owned());
-        self.start_lrclib_fetch(&song, true);
-    }
-
-    /// Drops the cached list and runs the search again from the picker.
-    pub fn refresh_lyrics_candidates(&mut self, key: &str) {
-        let Some(song) = self.song_by_key(key).cloned() else {
-            return;
+            let Some(hit) = hits.get(index).cloned() else {
+                return;
+            };
+            *selected = index;
+            *preview_for = Some(index);
+            preview_error.clear();
+            *preview_loading = false;
+            *auto_preview = false;
+            *preview_tries = 0;
+            if let Some(text) = hit.text.clone() {
+                *preview = text;
+            } else {
+                preview.clear();
+                *preview_loading = true;
+            }
+            (*seq, hit)
         };
-        self.lyrics_candidates.remove(key);
-        self.lyrics_candidate_request = Some(key.to_owned());
-        self.lyrics_fetch_cache.remove(key);
-        self.start_lrclib_fetch(&song, true);
+        if hit.text.is_none() {
+            let simplified = self.state.settings.lyrics_simplified;
+            self.lyrics_fetcher.send(FetchCommand::HitLyric {
+                seq,
+                key: key.to_owned(),
+                hit,
+                simplified,
+            });
+        }
     }
 
     pub fn start_ai_lyrics(&mut self, key: &str) {
@@ -3211,7 +3358,7 @@ impl LiltApp {
 
     pub fn clear_lyrics_fetch_cache(&mut self) {
         self.lyrics_fetch_cache.clear();
-        self.lyrics_candidates.clear();
+        self.lyrics_search_hits.clear();
         self.lyrics_status.clear();
         if let Some(key) = self.current_key.clone() {
             if self.lyrics.is_none() {
@@ -3226,15 +3373,27 @@ impl LiltApp {
         );
     }
 
+    fn candidate_to_hit(candidate: &LyricsCandidate) -> LyricsSearchHit {
+        LyricsSearchHit {
+            provider: candidate.record.provider().to_owned(),
+            fetch_id: candidate.record.id.to_string(),
+            track_name: candidate.record.track_name.clone(),
+            artist_name: candidate.record.artist_name.clone(),
+            album_name: candidate.record.album_name.clone(),
+            duration: candidate.record.duration,
+            instrumental: candidate.record.instrumental,
+            synced: Some(candidate.record.is_synced()),
+            text: candidate.record.text().map(str::to_owned),
+        }
+    }
+
     fn handle_lrclib_result(
         &mut self,
         key: &str,
-        manual: bool,
         result: Result<Vec<lyrics_fetch::LrclibRecord>, String>,
     ) {
         self.lyrics_inflight.remove(key);
         let Some(song) = self.song_by_key(key).cloned() else {
-            self.lyrics_candidate_request = None;
             return;
         };
         match result {
@@ -3245,41 +3404,11 @@ impl LiltApp {
                     song.display_artist(),
                     song.duration,
                 );
-                if manual {
-                    self.lyrics_candidate_request = None;
-                    self.set_lyrics_status(key, LyricsStatus::Idle);
-                    let candidates = lyrics_fetch::manual_candidates(ranked);
-                    if candidates.is_empty() {
-                        self.notify(
-                            self.t(
-                                "No other lyrics versions were found. The current lyrics were kept.",
-                                "没有找到其他歌词版本，已保留当前歌词。",
-                            )
-                            .to_owned(),
-                        );
-                        return;
-                    }
-                    self.lyrics_candidates
-                        .insert(key.to_owned(), candidates.clone());
-                    self.modal = Some(Modal::LyricsCandidates {
-                        key: key.to_owned(),
-                        title: song.display_title().to_owned(),
-                        candidates,
-                        selected: 0,
-                    });
-                    return;
-                }
-                // Keep the ranked list so the panel can offer the other
-                // versions later without another network round trip.
-                let keep = lyrics_fetch::manual_candidates(ranked.clone());
                 match lyrics_fetch::choose_match(ranked) {
                     lyrics_fetch::MatchOutcome::Best(candidate) => {
                         if let Some(text) = candidate.record.text() {
                             let text = text.to_owned();
                             let provider = candidate.record.provider().to_owned();
-                            if keep.len() > 1 {
-                                self.lyrics_candidates.insert(key.to_owned(), keep);
-                            }
                             self.save_fetched_lyrics(
                                 key,
                                 &text,
@@ -3298,42 +3427,44 @@ impl LiltApp {
                         }
                     }
                     lyrics_fetch::MatchOutcome::Ambiguous(candidates) => {
-                        let count = candidates.len();
-                        let open_picker = self.lyrics_candidate_request.as_deref() == Some(key);
-                        let modal_candidates = if open_picker {
-                            Some(candidates.clone())
+                        let hits: Vec<LyricsSearchHit> =
+                            candidates.iter().map(Self::candidate_to_hit).collect();
+                        let count = hits.len();
+                        self.lyrics_search_hits.insert(key.to_owned(), hits);
+                        // Default to the best-ranked version so lyrics appear
+                        // immediately; the search dialog remains available for
+                        // switching to another version.
+                        if let Some(text) = candidates.first().and_then(|item| item.record.text()) {
+                            let text = text.to_owned();
+                            let provider = candidates[0].record.provider().to_owned();
+                            self.save_fetched_lyrics(
+                                key,
+                                &text,
+                                LyricsSource::Lrclib,
+                                &provider,
+                                false,
+                            );
+                            let message = if self.lang() == Language::Zh {
+                                format!(
+                                    "已自动使用最匹配的版本（共 {count} 个），可在“歌词搜索”中切换。"
+                                )
+                            } else {
+                                format!(
+                                    "Using the closest version ({count} available). Use Lyrics search to switch."
+                                )
+                            };
+                            self.notify(message);
                         } else {
-                            None
-                        };
-                        self.lyrics_candidates.insert(key.to_owned(), candidates);
-                        self.lyrics_fetch_cache.record(
-                            key,
-                            lyrics_fetch::CachedStatus::Ambiguous,
-                            count,
-                            None,
-                        );
-                        self.set_lyrics_status(key, LyricsStatus::Ambiguous(count));
-                        if let Some(candidates) = modal_candidates {
-                            self.lyrics_candidate_request = None;
-                            self.modal = Some(Modal::LyricsCandidates {
-                                key: key.to_owned(),
-                                title: song.display_title().to_owned(),
-                                candidates,
-                                selected: 0,
-                            });
+                            self.lyrics_fetch_cache.record(
+                                key,
+                                lyrics_fetch::CachedStatus::Ambiguous,
+                                count,
+                                None,
+                            );
+                            self.set_lyrics_status(key, LyricsStatus::Ambiguous(count));
                         }
                     }
                     lyrics_fetch::MatchOutcome::Instrumental => {
-                        if self.lyrics_candidate_request.as_deref() == Some(key) {
-                            self.lyrics_candidate_request = None;
-                            self.notify(
-                                self.t(
-                                    "This track is marked as instrumental; there are no versions to choose.",
-                                    "这首歌被标记为纯音乐，没有可选择的版本。",
-                                )
-                                .to_owned(),
-                            );
-                        }
                         self.lyrics_fetch_cache.record(
                             key,
                             lyrics_fetch::CachedStatus::Instrumental,
@@ -3350,38 +3481,11 @@ impl LiltApp {
                             None,
                         );
                         self.set_lyrics_status(key, LyricsStatus::NotFound);
-                        if self.lyrics_candidate_request.as_deref() == Some(key) {
-                            self.lyrics_candidate_request = None;
-                            self.notify(
-                                self.t(
-                                    "No close lyrics versions were found.",
-                                    "没有找到相近的歌词版本。",
-                                )
-                                .to_owned(),
-                            );
-                        }
                     }
                 }
             }
             Err(error) => {
-                let had_request = self.lyrics_candidate_request.as_deref() == Some(key);
-                if had_request {
-                    self.lyrics_candidate_request = None;
-                }
                 crate::console::log(format!("online lyrics lookup failed for {key}: {error}"));
-                if manual {
-                    // A manual refresh must never hide the lyrics that are
-                    // already saved, so it only reports the failure.
-                    self.set_lyrics_status(key, LyricsStatus::Idle);
-                    self.notify(
-                        self.t(
-                            "Could not search for other versions. The current lyrics were kept.",
-                            "搜索其他版本失败，已保留当前歌词。",
-                        )
-                        .to_owned(),
-                    );
-                    return;
-                }
                 self.lyrics_fetch_cache.record(
                     key,
                     lyrics_fetch::CachedStatus::Error,
@@ -3393,14 +3497,180 @@ impl LiltApp {
         }
     }
 
+    fn handle_search_hits(
+        &mut self,
+        seq: u64,
+        key: &str,
+        hits: Vec<LyricsSearchHit>,
+        statuses: Vec<ProviderStatus>,
+    ) {
+        if seq != self.lyrics_search_seq {
+            return;
+        }
+        self.lyrics_search_hits.insert(key.to_owned(), hits.clone());
+        let mut preview_hit = None;
+        if let Some(Modal::LyricsSearch {
+            key: modal_key,
+            hits: modal_hits,
+            statuses: modal_statuses,
+            selected,
+            preview,
+            preview_for,
+            preview_error,
+            loading,
+            preview_loading,
+            auto_preview,
+            preview_tries,
+            seq: modal_seq,
+            ..
+        }) = self.modal.as_mut()
+        {
+            if modal_key.as_str() == key && *modal_seq == seq {
+                *modal_hits = hits;
+                *modal_statuses = statuses;
+                *loading = false;
+                *selected = 0;
+                preview_error.clear();
+                *preview_loading = false;
+                *preview_for = None;
+                *auto_preview = true;
+                *preview_tries = 0;
+                preview.clear();
+                if let Some(hit) = modal_hits.first().cloned() {
+                    *preview_for = Some(0);
+                    if let Some(text) = hit.text.clone() {
+                        *preview = text;
+                        *auto_preview = false;
+                    } else {
+                        *preview_loading = true;
+                        preview_hit = Some(hit);
+                    }
+                }
+            }
+        }
+        if let Some(hit) = preview_hit {
+            let simplified = self.state.settings.lyrics_simplified;
+            self.lyrics_fetcher.send(FetchCommand::HitLyric {
+                seq,
+                key: key.to_owned(),
+                hit,
+                simplified,
+            });
+        }
+    }
+
+    fn handle_hit_lyric(
+        &mut self,
+        seq: u64,
+        key: &str,
+        fetch_id: &str,
+        provider: &str,
+        result: Result<Option<String>, String>,
+    ) {
+        if seq != self.lyrics_search_seq {
+            return;
+        }
+        let empty_message = self
+            .t("This version has no lyrics.", "这个版本没有歌词。")
+            .to_owned();
+        let mut next_hit = None;
+        {
+            let Some(Modal::LyricsSearch {
+                key: modal_key,
+                hits,
+                selected,
+                preview,
+                preview_for,
+                preview_error,
+                preview_loading,
+                auto_preview,
+                preview_tries,
+                ..
+            }) = self.modal.as_mut()
+            else {
+                return;
+            };
+            if modal_key.as_str() != key || *preview_for != Some(*selected) {
+                return;
+            }
+            let Some(hit) = hits.get(*selected) else {
+                return;
+            };
+            if hit.fetch_id != fetch_id || hit.provider != provider {
+                return;
+            }
+            *preview_loading = false;
+            let can_advance = *auto_preview && *preview_tries < 3 && *selected + 1 < hits.len();
+            match result {
+                Ok(Some(text)) => {
+                    *preview = text;
+                    preview_error.clear();
+                    *auto_preview = false;
+                }
+                Ok(None) => {
+                    if can_advance {
+                        *preview_tries += 1;
+                        *selected += 1;
+                        *preview_for = Some(*selected);
+                        preview.clear();
+                        preview_error.clear();
+                        *preview_loading = true;
+                        next_hit = hits.get(*selected).cloned();
+                    } else {
+                        preview.clear();
+                        *preview_error = empty_message;
+                        *auto_preview = false;
+                    }
+                }
+                Err(error) => {
+                    if can_advance {
+                        *preview_tries += 1;
+                        *selected += 1;
+                        *preview_for = Some(*selected);
+                        preview.clear();
+                        preview_error.clear();
+                        *preview_loading = true;
+                        next_hit = hits.get(*selected).cloned();
+                    } else {
+                        preview.clear();
+                        *preview_error = error;
+                        *auto_preview = false;
+                    }
+                }
+            }
+        }
+        if let Some(hit) = next_hit {
+            let simplified = self.state.settings.lyrics_simplified;
+            self.lyrics_fetcher.send(FetchCommand::HitLyric {
+                seq,
+                key: key.to_owned(),
+                hit,
+                simplified,
+            });
+        }
+    }
+
     fn handle_fetch_event(&mut self, event: FetchEvent) {
         match event {
-            FetchEvent::Lrclib {
+            FetchEvent::Lrclib { key, result } => {
+                self.handle_lrclib_result(&key, result);
+            }
+            FetchEvent::SearchHits {
+                seq,
                 key,
-                manual,
+                hits,
+                statuses,
+            } => {
+                self.handle_search_hits(seq, &key, hits, statuses);
+            }
+            FetchEvent::HitLyric {
+                seq,
+                key,
+                fetch_id,
+                provider,
                 result,
             } => {
-                self.handle_lrclib_result(&key, manual, result);
+                self.handle_hit_lyric(seq, &key, &fetch_id, &provider, result);
             }
             FetchEvent::AiLyrics { key, result } => {
                 self.lyrics_inflight.remove(&key);
@@ -4817,7 +5087,7 @@ impl LiltApp {
                 }
                 if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
                     if let Some(key) = self.current_key.clone() {
-                        self.open_lyrics_candidates(&key);
+                        self.open_lyrics_search(&key);
                     }
                 }
             }

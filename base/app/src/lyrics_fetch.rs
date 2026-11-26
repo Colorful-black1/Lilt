@@ -481,30 +481,6 @@ pub fn distinct_versions(ranked: &[LyricsCandidate], min_score: f32) -> Vec<Lyri
     out
 }
 
-/// Every ranked candidate the manual picker should offer, best first. Near
-/// duplicates from the same provider are collapsed, but the same recording from
-/// a different provider is kept so the user can compare timings.
-pub fn manual_candidates(ranked: Vec<LyricsCandidate>) -> Vec<LyricsCandidate> {
-    let mut out: Vec<LyricsCandidate> = Vec::new();
-    for candidate in ranked
-        .into_iter()
-        .filter(|candidate| !candidate.record.instrumental && candidate.score >= 0.55)
-    {
-        let duplicate = out.iter().any(|kept| {
-            kept.record.provider() == candidate.record.provider()
-                && same_recording(kept, &candidate)
-        });
-        if duplicate {
-            continue;
-        }
-        out.push(candidate);
-        if out.len() >= 12 {
-            break;
-        }
-    }
-    out
-}
-
 pub fn choose_match(mut ranked: Vec<LyricsCandidate>) -> MatchOutcome {
     if ranked.is_empty() {
         return MatchOutcome::None;
@@ -1280,12 +1256,15 @@ fn is_credible(record: &LrclibRecord, artist: &str, duration: f64) -> bool {
         && (duration <= 1.0 || record.duration <= 1.0 || duration_diff(duration, record) <= 5.0)
 }
 
-fn netease_search(title: &str, artist: &str) -> Result<Vec<LrclibRecord>, FetchError> {
+fn netease_search_query(query: &str) -> Result<Vec<LrclibRecord>, FetchError> {
     let mut url =
         Url::parse(NETEASE_SEARCH).map_err(|error| FetchError::Invalid(error.to_string()))?;
-    let query = format!("{title} {artist}").trim().to_owned();
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
     url.query_pairs_mut()
-        .append_pair("s", &query)
+        .append_pair("s", query)
         .append_pair("type", "1")
         .append_pair("limit", "10");
     pace_online_request();
@@ -1312,6 +1291,10 @@ fn netease_search(title: &str, artist: &str) -> Result<Vec<LrclibRecord>, FetchE
             ..Default::default()
         })
         .collect())
+}
+
+fn netease_search(title: &str, artist: &str) -> Result<Vec<LrclibRecord>, FetchError> {
+    netease_search_query(&format!("{title} {artist}"))
 }
 
 fn netease_lyric(id: u64) -> Result<Option<(String, String)>, FetchError> {
@@ -1361,7 +1344,7 @@ fn netease_records(
     simplified: bool,
 ) -> Result<Vec<LrclibRecord>, FetchError> {
     let hits = netease_search(title, artist)?;
-    let picks = pick_hits(hits, title, artist, duration, 2);
+    let picks = pick_hits(hits, title, artist, duration, 4);
     let mut out = Vec::new();
     let mut last_error = None;
     for mut record in picks {
@@ -1410,16 +1393,14 @@ fn qq_lyric(mid: &str) -> Result<Option<(String, String)>, FetchError> {
     Ok(Some((lyric, html_unescape(&parsed.trans))))
 }
 
-fn qq_records(
-    title: &str,
-    artist: &str,
-    duration: f64,
-    simplified: bool,
-) -> Result<Vec<LrclibRecord>, FetchError> {
+fn qq_search_songs(query: &str) -> Result<Vec<(QqSong, LrclibRecord)>, FetchError> {
     let mut url = Url::parse(QQ_SEARCH).map_err(|error| FetchError::Invalid(error.to_string()))?;
-    let query = format!("{title} {artist}").trim().to_owned();
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
     url.query_pairs_mut()
-        .append_pair("w", &query)
+        .append_pair("w", query)
         .append_pair("format", "json")
         .append_pair("n", "10")
         .append_pair("cr", "1")
@@ -1435,7 +1416,7 @@ fn qq_records(
     )?;
     let parsed: QqSearch = serde_json::from_str(&text)
         .map_err(|error| FetchError::Invalid(format!("invalid QQ search: {error}")))?;
-    let mut entries: Vec<(QqSong, LrclibRecord)> = parsed
+    Ok(parsed
         .data
         .song
         .list
@@ -1452,6 +1433,17 @@ fn qq_records(
             };
             (song, record)
         })
+        .collect())
+}
+
+fn qq_records(
+    title: &str,
+    artist: &str,
+    duration: f64,
+    simplified: bool,
+) -> Result<Vec<LrclibRecord>, FetchError> {
+    let mut entries: Vec<(QqSong, LrclibRecord)> = qq_search_songs(&format!("{title} {artist}"))?
+        .into_iter()
         .filter(|(_, record)| title_exact(title, &record.track_name))
         .collect();
     let unknown = artist_is_unknown(artist);
@@ -1464,7 +1456,7 @@ fn qq_records(
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
     });
-    entries.truncate(2);
+    entries.truncate(4);
     let mut out = Vec::new();
     let mut last_error = None;
     for (song, mut record) in entries {
@@ -1505,8 +1497,264 @@ fn lrclib_records(
     Ok(records)
 }
 
-/// Queries the provider chain. In automatic mode the first provider with a
-/// credible recording wins; the manual picker collects every provider.
+// ---------------------------------------------------------------------------
+// Keyword search (manual "lyrics search" dialog)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct LyricsSearchHit {
+    pub provider: String,
+    /// NetEase song id, QQ `mid` or LRCLIB id.
+    pub fetch_id: String,
+    pub track_name: String,
+    pub artist_name: String,
+    pub album_name: String,
+    pub duration: f64,
+    pub instrumental: bool,
+    /// `None` when the service only reveals the format after fetching.
+    pub synced: Option<bool>,
+    /// LRCLIB returns the text with the search; other services fetch on demand.
+    pub text: Option<String>,
+}
+
+impl LyricsSearchHit {
+    pub fn provider_label(&self) -> (&'static str, &'static str) {
+        provider_label(&self.provider)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ProviderStatus {
+    pub provider: String,
+    pub hits: usize,
+    pub error: Option<String>,
+}
+
+impl ProviderStatus {
+    pub fn label(&self) -> (&'static str, &'static str) {
+        provider_label(&self.provider)
+    }
+}
+
+pub const MAX_HITS_PER_PROVIDER: usize = 8;
+
+fn hit_relevance(hit: &LyricsSearchHit, title: &str, artist: &str, duration: f64) -> f32 {
+    let mut score = 0.0;
+    let wanted = normalize_match_text(title);
+    let found = normalize_match_text(&hit.track_name);
+    if !wanted.is_empty() && wanted == found {
+        score += 0.45;
+    } else if !wanted.is_empty()
+        && !found.is_empty()
+        && (found.contains(&wanted) || wanted.contains(&found))
+    {
+        score += 0.20;
+    }
+    if !artist_is_unknown(artist) && artist_exact(artist, &hit.artist_name) {
+        score += 0.25;
+    }
+    let diff = if duration > 1.0 && hit.duration > 1.0 {
+        (hit.duration - duration).abs()
+    } else {
+        f64::INFINITY
+    };
+    if diff <= 2.5 {
+        score += 0.20;
+    } else if diff <= 5.0 {
+        score += 0.08;
+    }
+    if hit.synced == Some(true) {
+        score += 0.03;
+    }
+    score
+}
+
+fn hits_are_same_recording(left: &LyricsSearchHit, right: &LyricsSearchHit) -> bool {
+    if left.provider != right.provider {
+        return false;
+    }
+    if normalize_match_text(&left.track_name) != normalize_match_text(&right.track_name)
+        || normalize_match_text(&left.artist_name) != normalize_match_text(&right.artist_name)
+    {
+        return false;
+    }
+    let left_duration = left.duration;
+    let right_duration = right.duration;
+    if !left_duration.is_finite()
+        || !right_duration.is_finite()
+        || left_duration <= 1.0
+        || right_duration <= 1.0
+    {
+        return true;
+    }
+    (left_duration - right_duration).abs() <= 2.5
+}
+
+fn rank_hits(
+    hits: Vec<LyricsSearchHit>,
+    title: &str,
+    artist: &str,
+    duration: f64,
+) -> Vec<LyricsSearchHit> {
+    let mut hits = hits;
+    hits.sort_by(|left, right| {
+        hit_relevance(right, title, artist, duration)
+            .partial_cmp(&hit_relevance(left, title, artist, duration))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                left.duration
+                    .partial_cmp(&right.duration)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    });
+    let mut out: Vec<LyricsSearchHit> = Vec::new();
+    for hit in hits {
+        if out.iter().any(|kept| hits_are_same_recording(kept, &hit)) {
+            continue;
+        }
+        out.push(hit);
+        if out.len() >= MAX_HITS_PER_PROVIDER {
+            break;
+        }
+    }
+    out
+}
+
+fn hit_from_record(record: LrclibRecord, fetch_id: Option<String>) -> LyricsSearchHit {
+    LyricsSearchHit {
+        provider: record.provider().to_owned(),
+        fetch_id: fetch_id.unwrap_or_else(|| record.id.to_string()),
+        track_name: record.track_name,
+        artist_name: record.artist_name,
+        album_name: record.album_name,
+        duration: record.duration,
+        instrumental: record.instrumental,
+        synced: None,
+        text: None,
+    }
+}
+
+fn lrclib_keyword_records(
+    keyword: &str,
+    simplified: bool,
+) -> Result<Vec<LrclibRecord>, FetchError> {
+    let keyword = keyword.trim();
+    if keyword.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut records = lrclib_search_once(None, None, None, Some(keyword))?;
+    for record in &mut records {
+        record.provider = "lrclib".to_owned();
+        if simplified {
+            record.synced_lyrics = record.synced_lyrics.as_deref().map(to_simplified);
+            record.plain_lyrics = record.plain_lyrics.as_deref().map(to_simplified);
+        }
+    }
+    Ok(records)
+}
+
+/// Searches every provider by a user-editable keyword and returns a ranked
+/// list. Unlike the automatic match, this never drops a hit for having a
+/// different title or runtime; it only caps and de-duplicates each provider.
+fn search_hits(
+    providers: &[LyricsProvider],
+    keyword: &str,
+    title: &str,
+    artist: &str,
+    duration: f64,
+    simplified: bool,
+) -> (Vec<LyricsSearchHit>, Vec<ProviderStatus>) {
+    let mut all = Vec::new();
+    let mut statuses = Vec::new();
+    for provider in providers {
+        let result: Result<Vec<LyricsSearchHit>, FetchError> = match provider {
+            LyricsProvider::Netease => netease_search_query(keyword).map(|records| {
+                records
+                    .into_iter()
+                    .map(|record| hit_from_record(record, None))
+                    .collect()
+            }),
+            LyricsProvider::Qq => qq_search_songs(keyword).map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|(song, record)| hit_from_record(record, Some(song.mid)))
+                    .collect()
+            }),
+            LyricsProvider::Lrclib => lrclib_keyword_records(keyword, simplified).map(|records| {
+                records
+                    .into_iter()
+                    .map(|record| {
+                        let text = record.text().map(str::to_owned);
+                        let synced = Some(record.is_synced());
+                        let mut hit = hit_from_record(record, None);
+                        hit.text = text;
+                        hit.synced = synced;
+                        hit
+                    })
+                    .collect()
+            }),
+        };
+        match result {
+            Ok(hits) => {
+                let ranked = rank_hits(hits, title, artist, duration);
+                statuses.push(ProviderStatus {
+                    provider: provider.id().to_owned(),
+                    hits: ranked.len(),
+                    error: None,
+                });
+                all.extend(ranked);
+            }
+            Err(error) => {
+                statuses.push(ProviderStatus {
+                    provider: provider.id().to_owned(),
+                    hits: 0,
+                    error: Some(error.to_string()),
+                });
+            }
+        }
+    }
+    let order = |provider: &str| {
+        providers
+            .iter()
+            .position(|item| item.id() == provider)
+            .unwrap_or(usize::MAX)
+    };
+    all.sort_by(|left, right| {
+        hit_relevance(right, title, artist, duration)
+            .partial_cmp(&hit_relevance(left, title, artist, duration))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| order(&left.provider).cmp(&order(&right.provider)))
+            .then_with(|| {
+                left.duration
+                    .partial_cmp(&right.duration)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    });
+    (all, statuses)
+}
+
+/// Fetches the text for one search hit. LRCLIB hits already carry it.
+fn hit_lyric(hit: &LyricsSearchHit, simplified: bool) -> Result<Option<String>, FetchError> {
+    if let Some(text) = hit.text.as_deref() {
+        return Ok(Some(text.to_owned()));
+    }
+    match hit.provider.as_str() {
+        "netease" => {
+            let id = hit
+                .fetch_id
+                .parse::<u64>()
+                .map_err(|error| FetchError::Invalid(format!("invalid NetEase id: {error}")))?;
+            Ok(netease_lyric(id)?
+                .map(|(lyric, translation)| prepare_text(&lyric, &translation, simplified)))
+        }
+        "qq" => Ok(qq_lyric(&hit.fetch_id)?
+            .map(|(lyric, translation)| prepare_text(&lyric, &translation, simplified))),
+        _ => Ok(None),
+    }
+}
+
+/// Queries the automatic provider chain. The first provider with a credible
+/// recording wins; otherwise every provider's hits are returned for scoring.
 fn search_online(
     providers: &[LyricsProvider],
     title: &str,
@@ -1514,7 +1762,6 @@ fn search_online(
     album: &str,
     duration: f64,
     simplified: bool,
-    manual: bool,
 ) -> Result<Vec<LrclibRecord>, FetchError> {
     let mut all = Vec::new();
     let mut last_error = None;
@@ -1529,10 +1776,9 @@ fn search_online(
                 if records.is_empty() {
                     continue;
                 }
-                if !manual
-                    && records
-                        .iter()
-                        .any(|record| is_credible(record, artist, duration))
+                if records
+                    .iter()
+                    .any(|record| is_credible(record, artist, duration))
                 {
                     return Ok(records);
                 }
@@ -1949,9 +2195,6 @@ pub enum FetchCommand {
         duration: f64,
         providers: Vec<LyricsProvider>,
         simplified: bool,
-        /// A manual "versions" request always opens the picker and never
-        /// overwrites the saved lyrics on its own.
-        manual: bool,
     },
     Ai {
         key: String,
@@ -1960,6 +2203,22 @@ pub enum FetchCommand {
         artist: String,
         album: String,
         duration: f64,
+    },
+    SearchHits {
+        seq: u64,
+        key: String,
+        keyword: String,
+        title: String,
+        artist: String,
+        duration: f64,
+        providers: Vec<LyricsProvider>,
+        simplified: bool,
+    },
+    HitLyric {
+        seq: u64,
+        key: String,
+        hit: LyricsSearchHit,
+        simplified: bool,
     },
     AiModels {
         config: AiConfig,
@@ -1973,11 +2232,23 @@ pub enum FetchCommand {
 pub enum FetchEvent {
     Lrclib {
         key: String,
-        manual: bool,
         result: Result<Vec<LrclibRecord>, String>,
     },
     AiLyrics {
         key: String,
+        result: Result<Option<String>, String>,
+    },
+    SearchHits {
+        seq: u64,
+        key: String,
+        hits: Vec<LyricsSearchHit>,
+        statuses: Vec<ProviderStatus>,
+    },
+    HitLyric {
+        seq: u64,
+        key: String,
+        fetch_id: String,
+        provider: String,
         result: Result<Option<String>, String>,
     },
     AiModels {
@@ -2037,9 +2308,8 @@ fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx:
                 duration,
                 providers,
                 simplified,
-                manual,
             } => {
-                if key != focus && !manual {
+                if key != focus {
                     let _ = event_tx.send(FetchEvent::Skipped { key });
                     ctx.request_repaint();
                     continue;
@@ -2051,23 +2321,17 @@ fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx:
                 if !wait.is_zero() {
                     thread::sleep(wait);
                 }
-                let mut result = search_online(
-                    &providers, &title, &artist, &album, duration, simplified, manual,
-                );
+                let mut result =
+                    search_online(&providers, &title, &artist, &album, duration, simplified);
                 last_online = Instant::now();
                 if let Err(FetchError::RateLimited(seconds)) = result {
                     thread::sleep(Duration::from_secs(seconds.clamp(1, 120)));
-                    result = search_online(
-                        &providers, &title, &artist, &album, duration, simplified, manual,
-                    );
+                    result =
+                        search_online(&providers, &title, &artist, &album, duration, simplified);
                     last_online = Instant::now();
                 }
                 let result = result.map_err(|error| error.to_string());
-                let _ = event_tx.send(FetchEvent::Lrclib {
-                    key,
-                    manual,
-                    result,
-                });
+                let _ = event_tx.send(FetchEvent::Lrclib { key, result });
                 ctx.request_repaint();
             }
             FetchCommand::Ai {
@@ -2080,6 +2344,42 @@ fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx:
             } => {
                 let result = fetch_ai_lyrics(&config, &session, &title, &artist, &album, duration);
                 let _ = event_tx.send(FetchEvent::AiLyrics { key, result });
+                ctx.request_repaint();
+            }
+            FetchCommand::SearchHits {
+                seq,
+                key,
+                keyword,
+                title,
+                artist,
+                duration,
+                providers,
+                simplified,
+            } => {
+                let (hits, statuses) =
+                    search_hits(&providers, &keyword, &title, &artist, duration, simplified);
+                let _ = event_tx.send(FetchEvent::SearchHits {
+                    seq,
+                    key,
+                    hits,
+                    statuses,
+                });
+                ctx.request_repaint();
+            }
+            FetchCommand::HitLyric {
+                seq,
+                key,
+                hit,
+                simplified,
+            } => {
+                let result = hit_lyric(&hit, simplified).map_err(|error| error.to_string());
+                let _ = event_tx.send(FetchEvent::HitLyric {
+                    seq,
+                    key,
+                    fetch_id: hit.fetch_id,
+                    provider: hit.provider,
+                    result,
+                });
                 ctx.request_repaint();
             }
             FetchCommand::AiModels { config } => {
@@ -2206,31 +2506,6 @@ mod tests {
     }
 
     #[test]
-    fn manual_candidates_keep_weaker_matches() {
-        let mut weak = record("晴天", "其他歌手", 270.0, Some("[00:29.30] x"), false);
-        weak.provider = "qq".to_owned();
-        let ranked = rank_candidates(vec![weak], "晴天", "周杰伦", 270.0);
-        let candidates = manual_candidates(ranked);
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].record.provider_label().1, "QQ音乐");
-    }
-
-    #[test]
-    fn manual_candidates_collapse_same_provider_duplicates() {
-        let mut first = record("晴天", "周杰伦", 270.0, Some("[00:29.30] a"), false);
-        first.provider = "netease".to_owned();
-        let mut second = record("晴天", "周杰伦", 270.2, Some("[00:29.30] b"), false);
-        second.provider = "netease".to_owned();
-        let mut third = record("晴天", "周杰伦", 270.1, Some("[00:29.30] c"), false);
-        third.provider = "qq".to_owned();
-        let ranked = rank_candidates(vec![first, second, third], "晴天", "周杰伦", 270.0);
-        let candidates = manual_candidates(ranked);
-        assert_eq!(candidates.len(), 2);
-        assert_eq!(candidates[0].record.provider(), "netease");
-        assert_eq!(candidates[1].record.provider(), "qq");
-    }
-
-    #[test]
     fn missing_provider_means_lrclib() {
         let record = record("晴天", "周杰伦", 270.0, Some("[00:29.30] a"), false);
         assert_eq!(record.provider(), "lrclib");
@@ -2279,6 +2554,91 @@ mod tests {
         );
         assert_eq!(provider_chain("qq"), vec![LyricsProvider::Qq]);
         assert_eq!(provider_chain("lrclib"), vec![LyricsProvider::Lrclib]);
+    }
+
+    fn search_hit(provider: &str, title: &str, artist: &str, duration: f64) -> LyricsSearchHit {
+        LyricsSearchHit {
+            provider: provider.to_owned(),
+            fetch_id: "1".to_owned(),
+            track_name: title.to_owned(),
+            artist_name: artist.to_owned(),
+            album_name: "Album".to_owned(),
+            duration,
+            instrumental: false,
+            synced: Some(true),
+            text: None,
+        }
+    }
+
+    #[test]
+    fn keyword_ranking_keeps_different_titles() {
+        let hits = vec![
+            search_hit("netease", "火力全开 (Live)", "王力宏", 228.0),
+            search_hit("netease", "火力全开 (Live伴奏)", "王力宏", 228.0),
+            search_hit("netease", "火力全开", "王力宏", 269.0),
+            search_hit("netease", "龙的传人", "王力宏", 281.0),
+        ];
+        let ranked = rank_hits(hits, "火力全开", "王力宏", 269.0);
+        assert_eq!(ranked[0].track_name, "火力全开");
+        assert!(ranked.iter().any(|hit| hit.track_name == "龙的传人"));
+        assert_eq!(ranked.len(), 3, "the duplicate live take should collapse");
+    }
+
+    #[test]
+    fn keyword_ranking_never_drops_other_providers() {
+        let hits = vec![
+            search_hit("netease", "火力全开 (Live)", "王力宏", 228.0),
+            search_hit("lrclib", "火力全开", "Wang Leehom", 269.0),
+        ];
+        let ranked = rank_hits(hits, "火力全开", "王力宏", 269.0);
+        assert_eq!(ranked.len(), 2);
+    }
+
+    #[test]
+    fn lrclib_hit_uses_embedded_text() {
+        let mut hit = search_hit("lrclib", "晴天", "周杰伦", 270.0);
+        hit.text = Some("[00:01.00]Hi".to_owned());
+        assert_eq!(
+            hit_lyric(&hit, true).unwrap().as_deref(),
+            Some("[00:01.00]Hi")
+        );
+    }
+
+    #[test]
+    #[ignore = "live network smoke test"]
+    fn live_keyword_search_smoke() {
+        let providers = provider_chain("auto");
+        let (hits, statuses) = search_hits(
+            &providers,
+            "火力全开 王力宏",
+            "火力全开",
+            "王力宏",
+            269.0,
+            true,
+        );
+        assert!(!hits.is_empty(), "no search hits: {statuses:?}");
+        println!("statuses: {statuses:?}");
+        for hit in hits.iter().take(12) {
+            println!(
+                "hit: {} | {} | {} | {:.0}s | {:?}",
+                hit.provider, hit.track_name, hit.artist_name, hit.duration, hit.synced
+            );
+        }
+        let netease = statuses
+            .iter()
+            .find(|status| status.provider == "netease")
+            .expect("netease status");
+        assert!(
+            netease.hits > 1,
+            "expected several NetEase results, got {netease:?}"
+        );
+        if let Some(lrclib) = statuses.iter().find(|status| status.provider == "lrclib") {
+            if lrclib.error.is_none() {
+                assert!(hits
+                    .iter()
+                    .any(|hit| hit.provider == "lrclib" && hit.track_name == "火力全开"));
+            }
+        }
     }
 
     #[test]

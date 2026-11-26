@@ -88,6 +88,95 @@ fun providerLabel(provider: String): Pair<String, String> = when (provider) {
     else -> "LRCLIB" to "LRCLIB"
 }
 
+/** One row in the manual lyrics search dialog. */
+data class LyricsSearchHit(
+    val provider: String,
+    /** NetEase song id, QQ `mid` or LRCLIB id. */
+    val fetchId: String,
+    val trackName: String,
+    val artistName: String,
+    val albumName: String,
+    val duration: Double,
+    val instrumental: Boolean = false,
+    /** `null` when the service only reveals the format after fetching. */
+    val synced: Boolean? = null,
+    /** LRCLIB returns the text with the search; others fetch on demand. */
+    val text: String? = null,
+)
+
+data class ProviderStatus(
+    val provider: String,
+    val hits: Int,
+    val error: String? = null,
+)
+
+data class SearchHitsResult(
+    val hits: List<LyricsSearchHit>,
+    val statuses: List<ProviderStatus>,
+)
+
+const val MAX_HITS_PER_PROVIDER = 8
+
+fun hitRelevance(
+    hit: LyricsSearchHit,
+    title: String,
+    artist: String,
+    duration: Double,
+): Float {
+    var score = 0f
+    val wanted = normalizeMatchText(title)
+    val found = normalizeMatchText(hit.trackName)
+    if (wanted.isNotEmpty() && wanted == found) {
+        score += 0.45f
+    } else if (wanted.isNotEmpty() && found.isNotEmpty() &&
+        (found.contains(wanted) || wanted.contains(found))
+    ) {
+        score += 0.20f
+    }
+    val unknownArtist = artist.isBlank() || normalizeMatchText(artist) == "unknown artist"
+    if (!unknownArtist && artistExact(artist, hit.artistName)) score += 0.25f
+    val diff = if (duration > 1.0 && hit.duration > 1.0) {
+        kotlin.math.abs(hit.duration - duration)
+    } else {
+        Double.POSITIVE_INFINITY
+    }
+    if (diff <= 2.5) score += 0.20f else if (diff <= 5.0) score += 0.08f
+    if (hit.synced == true) score += 0.03f
+    return score
+}
+
+private fun sameSearchHit(left: LyricsSearchHit, right: LyricsSearchHit): Boolean {
+    if (left.provider != right.provider) return false
+    if (normalizeMatchText(left.trackName) != normalizeMatchText(right.trackName)) return false
+    if (normalizeMatchText(left.artistName) != normalizeMatchText(right.artistName)) return false
+    if (!left.duration.isFinite() || !right.duration.isFinite() ||
+        left.duration <= 1.0 || right.duration <= 1.0
+    ) {
+        return true
+    }
+    return kotlin.math.abs(left.duration - right.duration) <= 2.5
+}
+
+/** Ranks and caps one provider's hits; never drops a genuinely different title. */
+fun rankHits(
+    hits: List<LyricsSearchHit>,
+    title: String,
+    artist: String,
+    duration: Double,
+): List<LyricsSearchHit> {
+    val sorted = hits.sortedWith(
+        compareByDescending<LyricsSearchHit> { hitRelevance(it, title, artist, duration) }
+            .thenBy { it.duration },
+    )
+    val out = mutableListOf<LyricsSearchHit>()
+    for (hit in sorted) {
+        if (out.any { sameSearchHit(it, hit) }) continue
+        out += hit
+        if (out.size >= MAX_HITS_PER_PROVIDER) break
+    }
+    return out
+}
+
 data class LyricsCandidate(
     val record: LrclibRecord,
     val score: Float,
@@ -283,26 +372,6 @@ fun distinctVersions(ranked: List<LyricsCandidate>, minScore: Float): List<Lyric
         if (candidate.record.instrumental || candidate.score < minScore) continue
         if (out.any { sameRecording(it, candidate) }) continue
         out += candidate
-    }
-    return out
-}
-
-/**
- * Every candidate the manual picker should offer, best first. Near duplicates
- * from the same provider collapse, but the same recording from another provider
- * stays so the user can compare timings.
- */
-fun manualCandidates(ranked: List<LyricsCandidate>): List<LyricsCandidate> {
-    val out = mutableListOf<LyricsCandidate>()
-    for (candidate in ranked) {
-        if (candidate.record.instrumental || candidate.score < 0.55f) continue
-        val duplicate = out.any {
-            it.record.provider == candidate.record.provider &&
-                sameRecording(it, candidate)
-        }
-        if (duplicate) continue
-        out += candidate
-        if (out.size >= 12) break
     }
     return out
 }

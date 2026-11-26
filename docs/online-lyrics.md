@@ -56,18 +56,22 @@ build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
    normalized title, sorted by artist match and runtime, and only the two closest
    candidates have their lyrics fetched.
 4. Candidates are scored by normalized title, artist and duration:
-   - one credible recording is written automatically;
-   - two or more distinct recordings (studio vs. live, different master, different
-     duration > 2.5 s) open the version picker instead of silently taking the
-     highest score;
+   - the best-ranked recording is written automatically;
+   - when several distinct recordings exist (studio vs. live, different master,
+     runtime > 2.5 s apart), the best-ranked one is still applied immediately so
+     lyrics appear without a manual choice, while the alternatives stay available
+     through **Lyrics search** and the source label shows `N versions`;
    - an instrumental record is marked as instrumental;
    - nothing close is cached as not found.
 5. If nothing is found, the lyrics panel offers **AI lyrics**. The user must press it; AI
    is never called automatically. The result is previewed and validated before saving.
 6. A song that already has lyrics keeps them. The lyrics panel always offers
-   **Lyrics versions**, which searches again and opens the picker; cancelling keeps
-   the current text. Choosing a version replaces the lyrics and updates the source
-   badge, without touching the per-song offset.
+   **Lyrics search**, which searches every provider by an editable keyword (default
+   `title artist`), lists the results without dropping unrelated titles, and previews
+   one before saving. When the first result has no lyric, the dialog automatically
+   tries the next few results instead of stopping on an empty preview. Choosing a
+   version replaces the lyrics and updates the source badge, without touching the
+   per-song offset.
 
 Desktop uses a `.lrc` sidecar plus the state cache. Android stores text in Room and keeps
 lookup state in `lyrics_fetch_state` (Room v10). The Room migration clears only that

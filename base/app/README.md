@@ -164,14 +164,15 @@ Set `LILT_DATA_DIR` to use a different data folder.
   and playlists.
 - **Online lyrics (optional).** When a track starts without lyrics, Lilt queries
   NetEase Cloud Music first, then QQ Music and finally LRCLIB in the background.
-  Matches are written as a `.lrc` sidecar. A single credible recording is applied
-  automatically; two or more distinct recordings (studio/live, different runtime)
-  open a version picker instead of silently taking the highest score. The lyrics
-  panel always offers **Lyrics versions**, which searches every service again and
-  opens the picker; cancelling keeps the current lyrics, and choosing a version
-  keeps the per-song offset. Fetched text is converted from Traditional to
-  Simplified Chinese by default, and NetEase/QQ translations are stored as `//`
-  lines and shown under each line on the now-playing page and in desktop lyrics.
+  Matches are written as a `.lrc` sidecar. The best-ranked recording is applied
+  automatically; when several distinct recordings exist, the best match is still
+  shown immediately, the source label reads `N versions`, and **Lyrics search**
+  opens a provider-wide keyword search for switching. The search dialog skips
+  results without lyrics and previews the first playable one. Fetched text is
+  converted from Traditional to Simplified Chinese by default, and NetEase/QQ
+  translations are stored as `//` lines and shown under each line on the
+  now-playing page and in desktop lyrics. Desktop lyrics follow the applied and
+  switched version immediately.
   When every service has nothing, the lyrics panel offers a manual **AI lyrics**
   button. The AI prompt asks for a draft LRC with approximate timestamps instead of
   requiring web search or verified timing; short copyright refusals are reported as

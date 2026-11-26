@@ -3,12 +3,17 @@ package dev.lilt.player.data
 import android.content.Context
 import dev.lilt.player.library.AiConfig
 import dev.lilt.player.library.LrclibRecord
+import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.OnlineLyricsText
+import dev.lilt.player.library.ProviderStatus
+import dev.lilt.player.library.SearchHitsResult
 import dev.lilt.player.library.artistExact
 import dev.lilt.player.library.cleanAiText
+import dev.lilt.player.library.hitRelevance
 import dev.lilt.player.library.isOpencodeGo
 import dev.lilt.player.library.lrclibSearchUrl
 import dev.lilt.player.library.normalizeMatchText
+import dev.lilt.player.library.rankHits
 import dev.lilt.player.library.titleExact
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,7 +70,6 @@ object OnlineLyricsClient {
         album: String,
         durationMs: Long,
         simplified: Boolean,
-        manual: Boolean,
     ): List<LrclibRecord> {
         if (title.isBlank()) return emptyList()
         OnlineLyricsText.load(context)
@@ -84,7 +88,7 @@ object OnlineLyricsClient {
                 continue
             }
             if (records.isEmpty()) continue
-            if (!manual && records.any { isCredible(it, artist, duration) }) {
+            if (records.any { isCredible(it, artist, duration) }) {
                 return records
             }
             all += records
@@ -224,6 +228,160 @@ object OnlineLyricsClient {
         if (out.isEmpty() && lastError != null) throw lastError
         return out
     }
+
+    /**
+     * Keyword search used by the manual dialog. Unlike the automatic lookup it
+     * returns every provider's hits without requiring an exact title or runtime
+     * match; only near-duplicates inside one provider are collapsed.
+     */
+    fun searchHits(
+        context: Context,
+        providers: List<String>,
+        keyword: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        simplified: Boolean,
+    ): SearchHitsResult {
+        if (keyword.isBlank()) return SearchHitsResult(emptyList(), emptyList())
+        OnlineLyricsText.load(context)
+        val hits = mutableListOf<LyricsSearchHit>()
+        val statuses = mutableListOf<ProviderStatus>()
+        for (provider in providers) {
+            try {
+                val raw = when (provider) {
+                    "netease" -> {
+                        val url = "$NETEASE_SEARCH?s=${encodeUrl(keyword)}&type=1&limit=10"
+                        paceOnline()
+                        val text = requestJson(
+                            url = url,
+                            method = "GET",
+                            headers = neteaseHeaders(),
+                            body = null,
+                            limit = ONLINE_LIMIT,
+                            timeout = READ_TIMEOUT_MS,
+                        )
+                        parseNeteaseSearch(text).map { record ->
+                            hitFromRecord(record, record.id.toString())
+                        }
+                    }
+                    "qq" -> {
+                        val url = "$QQ_SEARCH?w=${encodeUrl(keyword)}" +
+                            "&format=json&n=10&cr=1&new_json=1"
+                        paceOnline()
+                        val text = requestJson(
+                            url = url,
+                            method = "GET",
+                            headers = qqHeaders(),
+                            body = null,
+                            limit = ONLINE_LIMIT,
+                            timeout = READ_TIMEOUT_MS,
+                        )
+                        parseQqSearch(text).map { hit ->
+                            hitFromRecord(hit.record, hit.mid)
+                        }
+                    }
+                    else -> {
+                        paceOnline()
+                        val text = requestJson(
+                            url = lrclibSearchUrl("", "", "", queryOnly = keyword),
+                            method = "GET",
+                            headers = lrclibHeaders(),
+                            body = null,
+                            limit = LRCLIB_LIMIT,
+                            timeout = READ_TIMEOUT_MS,
+                        )
+                        parseLrclib(text).map { record ->
+                            val text = record.text()?.let {
+                                if (simplified) OnlineLyricsText.toSimplified(it) else it
+                            }
+                            hitFromRecord(
+                                record = record,
+                                fetchId = record.id.toString(),
+                                text = text,
+                                synced = record.isSynced(),
+                            )
+                        }
+                    }
+                }
+                val ranked = rankHits(raw, title, artist, durationMs / 1000.0)
+                statuses += ProviderStatus(provider = provider, hits = ranked.size)
+                hits += ranked
+            } catch (error: OnlineLyricsException) {
+                statuses += ProviderStatus(
+                    provider = provider,
+                    hits = 0,
+                    error = error.message ?: "request failed",
+                )
+            }
+        }
+        val order = providers.withIndex().associate { (index, value) -> value to index }
+        val duration = durationMs / 1000.0
+        val sorted = hits.sortedWith(
+            compareByDescending<LyricsSearchHit> { hitRelevance(it, title, artist, duration) }
+                .thenBy { order[it.provider] ?: Int.MAX_VALUE }
+                .thenBy { it.duration },
+        )
+        return SearchHitsResult(sorted, statuses)
+    }
+
+    /** Loads the text for one search hit. LRCLIB hits already carry it. */
+    fun hitLyric(hit: LyricsSearchHit, simplified: Boolean): String? {
+        hit.text?.takeIf { it.isNotBlank() }?.let { return it }
+        return when (hit.provider) {
+            "netease" -> {
+                val id = hit.fetchId.toLongOrNull() ?: return null
+                val lyricUrl = "$NETEASE_LYRIC?id=$id&lv=1&kv=1&tv=-1"
+                paceOnline()
+                val text = requestJson(
+                    url = lyricUrl,
+                    method = "GET",
+                    headers = neteaseHeaders(),
+                    body = null,
+                    limit = ONLINE_LIMIT,
+                    timeout = READ_TIMEOUT_MS,
+                )
+                parseNeteaseLyric(text)?.let {
+                    OnlineLyricsText.prepare(it.first, it.second, simplified)
+                }
+            }
+            "qq" -> {
+                if (hit.fetchId.isBlank()) return null
+                val lyricUrl = "$QQ_LYRIC?songmid=${encodeUrl(hit.fetchId)}" +
+                    "&format=json&nobase64=1&g_tk=5381"
+                paceOnline()
+                val text = requestJson(
+                    url = lyricUrl,
+                    method = "GET",
+                    headers = qqHeaders(),
+                    body = null,
+                    limit = ONLINE_LIMIT,
+                    timeout = READ_TIMEOUT_MS,
+                )
+                parseQqLyric(text)?.let {
+                    OnlineLyricsText.prepare(it.first, it.second, simplified)
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun hitFromRecord(
+        record: LrclibRecord,
+        fetchId: String,
+        text: String? = null,
+        synced: Boolean? = null,
+    ): LyricsSearchHit = LyricsSearchHit(
+        provider = record.provider,
+        fetchId = fetchId,
+        trackName = record.trackName,
+        artistName = record.artistName,
+        albumName = record.albumName,
+        duration = record.duration,
+        instrumental = record.instrumental,
+        synced = synced,
+        text = text,
+    )
 
     fun searchLrclib(
         title: String,

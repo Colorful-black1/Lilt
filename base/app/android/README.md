@@ -151,11 +151,13 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   earlier ones.
 - **Online lyrics (optional).** When a track starts without lyrics, the playback service
   queries NetEase Cloud Music, then QQ Music and finally LRCLIB, and writes the match into
-  Room. A single credible recording is applied automatically; two or more distinct
-  recordings open a version picker instead of silently replacing the studio version with a
-  live take. The full-lyrics screen always offers a versions button, which searches every
-  service again and never overwrites the saved text unless the user picks a version.
-  Fetched text is converted from Traditional to Simplified Chinese by default (the shared
+  Room. The best-ranked recording is applied automatically; when several distinct
+  recordings exist, the best match is still written immediately so the player, lock
+  screen and floating lyrics show it without a manual choice, the source chip shows
+  `N versions`, and the full-lyrics search opens a provider-wide keyword dialog.
+  The search skips results without lyrics and previews the first playable one; choosing
+  a version updates every surface and keeps the per-song offset. Fetched text is
+  converted from Traditional to Simplified Chinese by default (the shared
   `assets/zh_t2s.tsv` table), and NetEase/QQ translations are stored as `//` lines and
   shown smaller under each line in the full-lyrics screen. When every service has nothing,
   the lyrics panel offers a manual **AI lyrics** button. The prompt asks for a draft LRC

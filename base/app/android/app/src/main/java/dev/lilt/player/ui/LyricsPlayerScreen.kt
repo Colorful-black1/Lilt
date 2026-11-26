@@ -95,7 +95,7 @@ fun LyricsPlayerScreen(
     val showTranslation by vm.lyricsTranslation.collectAsStateWithLifecycle()
     val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
-    val candidates by vm.candidates.collectAsStateWithLifecycle()
+    val lyricsSearch by vm.lyricsSearch.collectAsStateWithLifecycle()
 
     val song = remember(songs, activeMediaId) {
         songs.firstOrNull { it.mediaId == activeMediaId }
@@ -131,7 +131,7 @@ fun LyricsPlayerScreen(
                 containerColor = Color.Transparent,
                 actions = {
                     if (onlineLyrics && !document.isEmpty) {
-                        IconButton(onClick = { vm.openCandidates(activeMediaId) }) {
+                        IconButton(onClick = { vm.openLyricsSearch(activeMediaId) }) {
                             Icon(Icons.Rounded.QueueMusic, t("Lyrics versions", "歌词版本"))
                         }
                     }
@@ -187,6 +187,27 @@ fun LyricsPlayerScreen(
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
+                val ambiguousCount =
+                    if (fetchState?.status == dev.lilt.player.data.LyricsFetchStatus.AMBIGUOUS) {
+                        fetchState?.candidateCount ?: 0
+                    } else {
+                        0
+                    }
+                if (!document.isEmpty && ambiguousCount > 1) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "$ambiguousCount ${t("versions", "个版本")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            )
+                            .clickable { vm.openLyricsSearch(activeMediaId) }
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
 
@@ -227,7 +248,7 @@ fun LyricsPlayerScreen(
                             aiKeySaved = aiKeySaved,
                             onRetry = { vm.retryOnlineLyrics(activeMediaId) },
                             onAi = { vm.startAiLyrics(activeMediaId) },
-                            onCandidates = { vm.openCandidates(activeMediaId) },
+                            onCandidates = { vm.openLyricsSearch(activeMediaId) },
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -414,13 +435,14 @@ fun LyricsPlayerScreen(
             onDismiss = vm::dismissAiLyrics,
         )
     }
-    if (candidates.visible) {
-        CandidateDialog(
-            state = candidates,
-            onSelect = vm::selectCandidate,
-            onSave = vm::saveSelectedCandidate,
-            onRefresh = { vm.openCandidates(candidates.mediaId, refresh = true) },
-            onDismiss = vm::dismissCandidates,
+    if (lyricsSearch.visible) {
+        LyricsSearchDialog(
+            state = lyricsSearch,
+            onKeyword = vm::setLyricsSearchKeyword,
+            onSearch = vm::refreshLyricsSearch,
+            onSelect = vm::selectLyricsHit,
+            onUse = vm::saveSelectedLyricsHit,
+            onDismiss = vm::dismissLyricsSearch,
         )
     }
 }

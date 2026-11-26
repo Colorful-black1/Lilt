@@ -43,8 +43,9 @@ enum ModalAction {
     Tags(TagEditorState),
     Lyrics(String, String),
     SaveAiLyrics(String, String),
-    UseLyricsCandidate(String, String, String),
-    RefreshLyricsCandidates(String),
+    SearchLyrics(String, String),
+    SelectLyricsHit(String, usize),
+    UseLyricsHit(String, String, String),
     Sleep {
         hours: u32,
         minutes: u32,
@@ -650,94 +651,198 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 }
                             });
                         }
-                        Modal::LyricsCandidates {
+                        Modal::LyricsSearch {
                             key,
-                            title,
-                            candidates,
+                            keyword,
+                            hits,
+                            statuses,
                             selected,
+                            preview,
+                            preview_for,
+                            preview_error,
+                            loading,
+                            preview_loading,
+                            ..
                         } => {
                             modal_header(
                                 ui,
                                 &palette,
-                                app.t("Choose a lyrics version", "选择歌词版本"),
+                                app.t("Lyrics search", "歌词搜索"),
                                 &mut close,
                             );
                             ui.add_space(2.0);
-                            ui.label(
-                                RichText::new(title.as_str())
-                                    .size(11.0)
-                                    .color(palette.text),
-                            );
-                            ui.label(
-                                RichText::new(app.t(
-                                    "Pick the version that matches this recording. Choosing another version replaces the saved lyrics; cancelling keeps them.",
-                                    "请选择与当前录音匹配的版本。选择其他版本会替换已保存的歌词，取消则保持不变。",
-                                ))
-                                .size(10.0)
-                                .color(palette.muted),
-                            );
-                            ui.add_space(6.0);
+                            let mut submitted = false;
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(app.t("Song", "歌曲"))
+                                        .size(10.5)
+                                        .color(palette.muted),
+                                );
+                                let response = ui.add(
+                                    egui::TextEdit::singleline(keyword)
+                                        .desired_width(300.0)
+                                        .hint_text(app.t("Title or artist", "歌名或歌手")),
+                                );
+                                submitted = response.lost_focus()
+                                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                                if widgets::primary_button(
+                                    ui,
+                                    app.t("Search", "搜索"),
+                                    Some(Icon::Search),
+                                    &palette,
+                                )
+                                .clicked()
+                                {
+                                    submitted = true;
+                                }
+                            });
+                            if submitted {
+                                action = Some(ModalAction::SearchLyrics(
+                                    key.clone(),
+                                    keyword.clone(),
+                                ));
+                            }
+                            if !statuses.is_empty() {
+                                let mut parts = Vec::new();
+                                for status in statuses {
+                                    let (source_en, source_zh) = status.label();
+                                    let label = app.t(source_en, source_zh);
+                                    match &status.error {
+                                        Some(error) => parts.push(format!(
+                                            "{label}: {}",
+                                            error.chars().take(48).collect::<String>()
+                                        )),
+                                        None => parts.push(format!("{label} {}", status.hits)),
+                                    }
+                                }
+                                ui.label(
+                                    RichText::new(parts.join(" · "))
+                                        .size(9.5)
+                                        .color(palette.muted),
+                                );
+                            }
+                            ui.add_space(4.0);
+                            if *loading {
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Spinner::new().size(12.0));
+                                    ui.label(
+                                        RichText::new(app.t(
+                                            "Searching NetEase, QQ and LRCLIB…",
+                                            "正在搜索网易云、QQ 和 LRCLIB…",
+                                        ))
+                                        .size(10.0)
+                                        .color(palette.muted),
+                                    );
+                                });
+                            } else if hits.is_empty() {
+                                ui.label(
+                                    RichText::new(app.t(
+                                        "No results. Try a different keyword.",
+                                        "没有搜索结果，可以换一个关键词。",
+                                    ))
+                                    .size(10.0)
+                                    .color(palette.muted),
+                                );
+                            }
                             egui::ScrollArea::vertical()
-                                .id_salt("lyrics_candidates_scroll")
-                                .max_height(170.0)
+                                .id_salt("lyrics_search_results")
+                                .max_height(190.0)
                                 .show(ui, |ui| {
-                                    for (index, candidate) in candidates.iter().enumerate() {
-                                        let synced = if candidate.record.is_synced() {
-                                            app.t("LRC", "LRC")
-                                        } else {
-                                            app.t("Text", "文本")
+                                    for (index, hit) in hits.iter().enumerate() {
+                                        let (source_en, source_zh) = hit.provider_label();
+                                        let format = match hit.synced {
+                                            Some(true) => " · LRC",
+                                            Some(false) => app.t(" · text", " · 文本"),
+                                            None => "",
                                         };
-                                        let (source_en, source_zh) =
-                                            candidate.record.provider_label();
                                         let label = format!(
-                                            "{} · {} — {} · {} · {} · {}",
+                                            "{} · {} — {} · {} · {}{}",
                                             app.t(source_en, source_zh),
-                                            candidate.record.track_name,
-                                            candidate.record.artist_name,
-                                            candidate.record.album_name,
-                                            format_duration(candidate.record.duration),
-                                            synced
+                                            hit.track_name,
+                                            hit.artist_name,
+                                            hit.album_name,
+                                            format_duration(hit.duration),
+                                            format
                                         );
                                         if ui
                                             .selectable_label(*selected == index, label)
                                             .clicked()
                                         {
-                                            *selected = index;
+                                            action = Some(ModalAction::SelectLyricsHit(
+                                                key.clone(),
+                                                index,
+                                            ));
                                         }
                                     }
                                 });
                             ui.add_space(6.0);
-                            let preview = candidates
-                                .get(*selected)
-                                .and_then(|candidate| candidate.record.text())
-                                .unwrap_or("")
-                                .to_owned();
                             egui::Frame::NONE
                                 .fill(palette.surface_hi)
                                 .corner_radius(8.0)
                                 .inner_margin(Margin::symmetric(10, 8))
                                 .show(ui, |ui| {
-                                    egui::ScrollArea::vertical()
-                                        .id_salt("lyrics_candidate_preview")
-                                        .max_height(150.0)
-                                        .show(ui, |ui| {
-                                            ui.add(
-                                                egui::Label::new(
-                                                    RichText::new(if preview.is_empty() {
-                                                        app.t("No text for this version.", "该版本没有歌词文本。")
-                                                    } else {
-                                                        preview.as_str()
-                                                    })
-                                                    .font(FontId::monospace(10.5))
-                                                    .color(palette.text),
-                                                )
-                                                .wrap(),
+                                    if *preview_loading {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Spinner::new().size(12.0));
+                                            ui.label(
+                                                RichText::new(app.t(
+                                                    "Loading this version…",
+                                                    "正在获取这一版歌词…",
+                                                ))
+                                                .size(10.0)
+                                                .color(palette.muted),
                                             );
                                         });
+                                    } else if !preview_error.is_empty() {
+                                        ui.label(
+                                            RichText::new(preview_error.as_str())
+                                                .size(10.0)
+                                                .color(palette.warn),
+                                        );
+                                    } else {
+                                        egui::ScrollArea::vertical()
+                                            .id_salt("lyrics_search_preview")
+                                            .max_height(150.0)
+                                            .show(ui, |ui| {
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(if preview.is_empty() {
+                                                            app.t(
+                                                                "Select a result to preview it.",
+                                                                "选择一个结果查看歌词预览。",
+                                                            )
+                                                        } else {
+                                                            preview.as_str()
+                                                        })
+                                                        .font(FontId::monospace(10.5))
+                                                        .color(palette.text),
+                                                    )
+                                                    .wrap(),
+                                                );
+                                            });
+                                    }
                                 });
                             ui.add_space(10.0);
+                            let current_text = app
+                                .state
+                                .extra(key)
+                                .lyrics
+                                .clone()
+                                .unwrap_or_default();
+                            let is_current =
+                                !preview.is_empty() && current_text.trim() == preview.trim();
                             ui.horizontal(|ui| {
-                                ui.add_enabled_ui(!preview.is_empty(), |ui| {
+                                if is_current {
+                                    ui.label(
+                                        RichText::new(app.t("In use", "使用中"))
+                                            .size(10.0)
+                                            .color(palette.accent),
+                                    );
+                                }
+                                let ready = !preview.is_empty()
+                                    && *preview_for == Some(*selected)
+                                    && !*preview_loading;
+                                ui.add_enabled_ui(ready, |ui| {
                                     if widgets::primary_button(
                                         ui,
                                         app.t("Use this version", "使用这个版本"),
@@ -746,13 +851,11 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     )
                                     .clicked()
                                     {
-                                        let provider = candidates
+                                        let provider = hits
                                             .get(*selected)
-                                            .map(|candidate| {
-                                                candidate.record.provider().to_owned()
-                                            })
+                                            .map(|hit| hit.provider.clone())
                                             .unwrap_or_default();
-                                        action = Some(ModalAction::UseLyricsCandidate(
+                                        action = Some(ModalAction::UseLyricsHit(
                                             key.clone(),
                                             preview.clone(),
                                             provider,
@@ -760,19 +863,6 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                         close = true;
                                     }
                                 });
-                                if widgets::ghost_button(
-                                    ui,
-                                    app.t("Search again", "重新搜索"),
-                                    Some(Icon::Refresh),
-                                    &palette,
-                                )
-                                .clicked()
-                                {
-                                    action = Some(ModalAction::RefreshLyricsCandidates(
-                                        key.clone(),
-                                    ));
-                                    close = true;
-                                }
                                 if widgets::ghost_button(
                                     ui,
                                     app.t("Cancel", "取消"),
@@ -1781,12 +1871,15 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
             app.save_fetched_lyrics(&key, &text, LyricsSource::Ai, "", true);
             app.notify(app.t("AI lyrics saved", "AI 歌词已保存").to_owned());
         }
-        ModalAction::UseLyricsCandidate(key, text, provider) => {
+        ModalAction::SearchLyrics(key, keyword) => {
+            app.search_lyrics_again(&key, &keyword);
+        }
+        ModalAction::SelectLyricsHit(key, index) => {
+            app.select_lyrics_hit(&key, index);
+        }
+        ModalAction::UseLyricsHit(key, text, provider) => {
             app.save_fetched_lyrics(&key, &text, LyricsSource::Lrclib, &provider, true);
             app.notify(app.t("Lyrics saved", "歌词已保存").to_owned());
-        }
-        ModalAction::RefreshLyricsCandidates(key) => {
-            app.refresh_lyrics_candidates(&key);
         }
         ModalAction::Sleep {
             hours,
