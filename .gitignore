@@ -21,12 +21,8 @@
 # ---- Logs ----
 *.log
 
-# ---- Check screenshots (local evidence, not committed) ----
-/base/app/checks/**/*.png
-/base/app/checks/**/*.jpg
-/base/app/checks/**/*.jpeg
-/base/app/checks/**/*.webp
-/base/app/checks/**/*.gif
+# ---- Local test evidence (not source) ----
+/base/app/checks/
 
 # ---- craft workspace state (tool data, not source) ----
 /base/investigation.cany/
