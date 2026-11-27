@@ -28,6 +28,7 @@ pub fn render_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: b
         Page::Folders => folders_page(app, ui, palette),
         Page::Playlists => playlists_page(app, ui, palette),
         Page::Songs => songs_page(app, ui, palette),
+        Page::Favorites => favorites_page(app, ui, palette),
         Page::Albums => albums_page(app, ui, palette),
         Page::Artists => artists_page(app, ui, palette),
         Page::Queues => queues_page(app, ui, palette),
@@ -342,8 +343,16 @@ fn playlists_home(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+    song_collection_page(app, ui, palette, false);
+}
+
+fn favorites_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+    song_collection_page(app, ui, palette, true);
+}
+
+fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
     let mut indices = filter_and_sort(&app.songs, "", app.sort, app.sort_desc, None, None);
-    if app.favorites_only {
+    if favorites {
         indices.retain(|i| app.songs[*i].favorite);
     }
     let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
@@ -353,9 +362,13 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("LIBRARY", "曲库"),
-        if app.favorites_only {
-            app.t("Favorites", "收藏")
+        if favorites {
+            app.t("COLLECTIONS", "收藏")
+        } else {
+            app.t("LIBRARY", "曲库")
+        },
+        if favorites {
+            app.t("Favorites", "我喜欢")
         } else {
             app.t("Songs", "歌曲")
         },
@@ -369,7 +382,11 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 .clicked()
                 && !keys.is_empty()
             {
-                let name = app.t("All songs", "所有歌曲").to_owned();
+                let name = if favorites {
+                    app.t("Favorites", "我喜欢").to_owned()
+                } else {
+                    app.t("All songs", "所有歌曲").to_owned()
+                };
                 app.play_context(keys.clone(), 0, &name);
             }
             if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
@@ -377,7 +394,11 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 && !keys.is_empty()
             {
                 app.enable_shuffle();
-                let name = app.t("All songs", "所有歌曲").to_owned();
+                let name = if favorites {
+                    app.t("Favorites", "我喜欢").to_owned()
+                } else {
+                    app.t("All songs", "所有歌曲").to_owned()
+                };
                 app.play_context(keys.clone(), 0, &name);
             }
             if app.current_song().is_some()
@@ -390,20 +411,6 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         },
     );
     ui.horizontal(|ui| {
-        if widgets::chip(
-            ui,
-            app.t("All songs", "所有歌曲"),
-            !app.favorites_only,
-            palette,
-        )
-        .clicked()
-        {
-            app.favorites_only = false;
-        }
-        if widgets::chip(ui, app.t("Favorites", "收藏"), app.favorites_only, palette).clicked() {
-            app.favorites_only = true;
-        }
-        ui.add_space(4.0);
         if widgets::chip(ui, app.t("Select all", "全选"), false, palette).clicked() {
             let all: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
             app.select_all(all);
@@ -427,16 +434,29 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     ui.add_space(6.0);
     common::selection_bar(app, ui, palette);
     if indices.is_empty() {
-        widgets::empty_state(
-            ui,
-            Icon::Music,
-            app.t("Nothing here yet", "这里还没有歌曲"),
-            app.t(
-                "Add a music folder in Settings, then rescan.",
-                "在设置中添加音乐文件夹，然后重新扫描。",
-            ),
-            palette,
-        );
+        if favorites {
+            widgets::empty_state(
+                ui,
+                Icon::Heart,
+                app.t("No favorites yet", "还没有喜欢的歌曲"),
+                app.t(
+                    "Tap the heart beside a song to save it here.",
+                    "点击歌曲旁的心形即可收藏到这里。",
+                ),
+                palette,
+            );
+        } else {
+            widgets::empty_state(
+                ui,
+                Icon::Music,
+                app.t("Nothing here yet", "这里还没有歌曲"),
+                app.t(
+                    "Add a music folder in Settings, then rescan.",
+                    "在设置中添加音乐文件夹，然后重新扫描。",
+                ),
+                palette,
+            );
+        }
         return;
     }
 
@@ -449,7 +469,11 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             Layout::top_down(Align::Min),
             |ui| {
                 egui::ScrollArea::vertical()
-                    .id_salt("songs_scroll")
+                    .id_salt(if favorites {
+                        "favorites_scroll"
+                    } else {
+                        "songs_scroll"
+                    })
                     .max_height(available_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -458,7 +482,11 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                             ui,
                             palette,
                             &indices,
-                            app.t("Songs", "歌曲"),
+                            if favorites {
+                                app.t("Favorites", "我喜欢")
+                            } else {
+                                app.t("Songs", "歌曲")
+                            },
                             &keys,
                             true,
                             None,
@@ -509,6 +537,167 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             }
         });
     });
+}
+
+fn listen_stats_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, show_leaderboard: bool) {
+    let (today, week, total) = crate::model::listen_summary(&app.state.listen_days);
+    let unit = app.state.settings.stats_unit.clone();
+    let lang = app.lang();
+    let mut next_unit: Option<&'static str> = None;
+    let mut open_leaderboard = false;
+    common::card_frame(palette).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(app.t("LISTENING TIME", "听歌时长").to_uppercase())
+                        .font(FontId::proportional(9.5))
+                        .color(palette.faint)
+                        .strong(),
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(format_listen_time(total, &unit, lang))
+                        .font(display_font(24.0))
+                        .color(palette.text),
+                );
+                ui.label(
+                    RichText::new(app.t("All time", "累计"))
+                        .size(10.0)
+                        .color(palette.muted),
+                );
+            });
+            ui.add_space(26.0);
+            ui.vertical(|ui| {
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(app.t("Today", "今日"))
+                        .size(10.0)
+                        .color(palette.muted),
+                );
+                ui.label(
+                    RichText::new(format_listen_time(today, &unit, lang))
+                        .font(display_font(16.0))
+                        .color(palette.text),
+                );
+            });
+            ui.add_space(24.0);
+            ui.vertical(|ui| {
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(app.t("This week", "本周"))
+                        .size(10.0)
+                        .color(palette.muted),
+                );
+                ui.label(
+                    RichText::new(format_listen_time(week, &unit, lang))
+                        .font(display_font(16.0))
+                        .color(palette.text),
+                );
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if show_leaderboard
+                    && widgets::ghost_button(
+                        ui,
+                        app.t("Leaderboard", "排行榜"),
+                        Some(Icon::Gauge),
+                        palette,
+                    )
+                    .clicked()
+                {
+                    open_leaderboard = true;
+                }
+                // The row is right-to-left, so add the units in reverse order
+                // to keep Auto / Minutes / Hours reading left to right.
+                let labels = [
+                    (app.t("Hours", "小时"), unit == "hours"),
+                    (app.t("Minutes", "分钟"), unit == "minutes"),
+                    (app.t("Auto", "自动"), unit == "auto"),
+                ];
+                if let Some(index) = common::segmented(ui, palette, &labels) {
+                    next_unit = Some(["hours", "minutes", "auto"][index]);
+                }
+            });
+        });
+    });
+    if let Some(unit) = next_unit {
+        app.state.settings.stats_unit = unit.to_owned();
+        app.mark_dirty();
+    }
+    if open_leaderboard {
+        app.navigate(Page::MostPlayed);
+    }
+    ui.add_space(8.0);
+}
+
+fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
+    let minutes = seconds / 60;
+    let hours = minutes / 60;
+    let rest = minutes % 60;
+    match unit {
+        "minutes" => {
+            if seconds > 0 && minutes == 0 {
+                if lang == Language::Zh {
+                    "<1 分钟".to_owned()
+                } else {
+                    "<1 min".to_owned()
+                }
+            } else {
+                format!(
+                    "{minutes} {}",
+                    if lang == Language::Zh {
+                        "分钟"
+                    } else {
+                        "min"
+                    }
+                )
+            }
+        }
+        "hours" => {
+            if seconds > 0 && seconds < 360 {
+                if lang == Language::Zh {
+                    "<0.1 小时".to_owned()
+                } else {
+                    "<0.1 h".to_owned()
+                }
+            } else {
+                format!(
+                    "{:.1} {}",
+                    seconds as f64 / 3600.0,
+                    if lang == Language::Zh { "小时" } else { "h" }
+                )
+            }
+        }
+        _ => {
+            if seconds > 0 && minutes == 0 {
+                return if lang == Language::Zh {
+                    "<1 分钟".to_owned()
+                } else {
+                    "<1 min".to_owned()
+                };
+            }
+            if hours == 0 {
+                format!(
+                    "{minutes} {}",
+                    if lang == Language::Zh {
+                        "分钟"
+                    } else {
+                        "min"
+                    }
+                )
+            } else if rest == 0 {
+                format!(
+                    "{hours} {}",
+                    if lang == Language::Zh { "小时" } else { "h" }
+                )
+            } else {
+                format!(
+                    "{hours} {} {rest} {}",
+                    if lang == Language::Zh { "小时" } else { "h" },
+                    if lang == Language::Zh { "分" } else { "min" }
+                )
+            }
+        }
+    }
 }
 
 fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -1124,8 +1313,11 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
     let (eyebrow, title, subtitle) = match kind {
         PlayedKind::Most => (
             app.t("COLLECTIONS", "收藏"),
-            app.t("Most played", "最多播放"),
-            app.t("The songs you keep coming back to.", "你最常回到的那些歌。"),
+            app.t("Leaderboard", "排行榜"),
+            app.t(
+                "Ranked by how many times you played each song.",
+                "按歌曲播放次数排名。",
+            ),
         ),
         PlayedKind::Recent => (
             app.t("COLLECTIONS", "收藏"),
@@ -1200,6 +1392,9 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
             }
         },
     );
+    if kind == PlayedKind::Most {
+        listen_stats_card(app, ui, palette, false);
+    }
     if indices.is_empty() {
         widgets::empty_state(
             ui,

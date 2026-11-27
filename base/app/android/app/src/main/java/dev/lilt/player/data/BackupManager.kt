@@ -73,6 +73,9 @@ class BackupManager(private val context: Context) {
                     lastPlayedAt = state.lastPlayedAt,
                 )
             },
+            listenDays = db.listenDao().all().map { entry ->
+                BackupListenDay(entry.day, entry.seconds)
+            },
             history = db.musicDao().allHistory().map { entry ->
                 BackupHistory(entry.mediaId, entry.playedAt)
             },
@@ -195,6 +198,15 @@ class BackupManager(private val context: Context) {
                         }
                     }.distinctBy { it.mediaId },
                 )
+
+                db.listenDao().clear()
+                if (backup.listenDays.isNotEmpty()) {
+                    db.listenDao().putAll(
+                        backup.listenDays.map {
+                            ListenDailyEntity(it.day, it.seconds)
+                        },
+                    )
+                }
 
                 db.musicDao().clearHistory()
                 val history = backup.history.mapNotNull { entry ->

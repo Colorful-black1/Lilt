@@ -180,6 +180,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val songStates: StateFlow<Map<Long, SongStateEntity>> = repository.observeSongStates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val listenDays: StateFlow<Map<String, Long>> = repository.observeListenDays()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val history: StateFlow<List<HistoryEntity>> = repository.observeHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val bookmarks: StateFlow<List<BookmarkEntity>> = repository.observeBookmarks()
@@ -197,6 +199,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val activeQueueId = settings.activeQueueId
     val songSort = settings.songSort
     val songSortDescending = settings.songSortDescending
+    val statsUnit = settings.statsUnit
     val fadeInMs = settings.fadeInMs
     val fadeOutMs = settings.fadeOutMs
     val sleepHours = settings.sleepHours
@@ -1065,6 +1068,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setQueueConflict(value: String) = settings.setQueueConflict(value)
     fun setSongSort(value: String) = settings.setSongSort(value)
     fun setSongSortDescending(value: Boolean) = settings.setSongSortDescending(value)
+    fun setStatsUnit(value: String) = settings.setStatsUnit(value)
     fun setRememberQueuePositions(value: Boolean) = settings.setRememberQueuePositions(value)
     fun setLyricsFontSize(value: Float) = settings.setLyricsFontSize(value)
     fun setLyricsOpacity(value: Float) = settings.setLyricsOpacity(value)

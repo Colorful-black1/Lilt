@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -147,6 +148,8 @@ fun LibraryBrowser(
     modifier: Modifier = Modifier,
     locateRequest: Int = 0,
     onLocateConsumed: () -> Unit = {},
+    fixedSection: LibrarySection? = null,
+    showSectionChips: Boolean = true,
 ) {
     val states by vm.songStates.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -154,7 +157,7 @@ fun LibraryBrowser(
     val sortId by vm.songSort.collectAsStateWithLifecycle()
     val descending by vm.songSortDescending.collectAsStateWithLifecycle()
 
-    val section = LibrarySection.valueOf(sectionName)
+    val section = fixedSection ?: LibrarySection.valueOf(sectionName)
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var playlistTarget by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
@@ -209,28 +212,32 @@ fun LibraryBrowser(
     }
 
     Column(modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LibrarySection.entries.forEach { entry ->
-                ChoicePill(
-                    label = when (entry) {
-                        LibrarySection.Songs -> t("Songs", "歌曲")
-                        LibrarySection.Albums -> t("Albums", "专辑")
-                        LibrarySection.Artists -> t("Artists", "艺术家")
-                        LibrarySection.Favorites -> t("Favorites", "收藏")
-                        LibrarySection.Recent -> t("Recent", "最近添加")
-                        LibrarySection.MostPlayed -> t("Most played", "最多播放")
-                        LibrarySection.History -> t("History", "历史")
-                        LibrarySection.Bookmarks -> t("Bookmarks", "书签")
-                    },
-                    selected = section == entry,
-                    onClick = { onSectionChange(entry.name) },
-                )
+        if (showSectionChips) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LibrarySection.entries
+                    .filter { it != LibrarySection.Favorites }
+                    .forEach { entry ->
+                        ChoicePill(
+                            label = when (entry) {
+                                LibrarySection.Songs -> t("Songs", "歌曲")
+                                LibrarySection.Albums -> t("Albums", "专辑")
+                                LibrarySection.Artists -> t("Artists", "艺术家")
+                                LibrarySection.Favorites -> t("Favorites", "我喜欢")
+                                LibrarySection.Recent -> t("Recent", "最近添加")
+                                LibrarySection.MostPlayed -> t("Leaderboard", "排行榜")
+                                LibrarySection.History -> t("History", "历史")
+                                LibrarySection.Bookmarks -> t("Bookmarks", "书签")
+                            },
+                            selected = section == entry,
+                            onClick = { onSectionChange(entry.name) },
+                        )
+                    }
             }
         }
 
@@ -271,7 +278,7 @@ fun LibraryBrowser(
                 states = states,
                 player = player,
                 favoriteIds = favoriteIds,
-                emptyTitle = t("No favorites yet", "还没有收藏"),
+                emptyTitle = t("No favorites yet", "还没有喜欢的歌曲"),
                 emptyBody = t("Tap the heart beside a song to save it here.", "点击歌曲旁的心形即可收藏到这里。"),
                 countLabel = songCountLabel(favorites.size),
                 sort = sort,
@@ -406,7 +413,13 @@ private fun SongListSection(
     onLocateConsumed: () -> Unit = {},
 ) {
     if (songs.isEmpty()) {
-        EmptyState(title = emptyTitle, body = emptyBody)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            EmptyState(title = emptyTitle, body = emptyBody)
+        }
         return
     }
     val ordered = remember(songs, states, sort, descending) {

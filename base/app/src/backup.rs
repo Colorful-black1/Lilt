@@ -9,7 +9,7 @@ use crate::model::{
     now_secs, EqProfile, Persisted, Playlist, Queue, Settings, SongExtra, FADE_MAX_MS,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 pub const BACKUP_APP: &str = "lilt";
@@ -52,6 +52,7 @@ pub struct BackupData {
     pub eq_profiles: HashMap<String, EqProfile>,
     pub next_id: u64,
     pub recent_searches: Vec<String>,
+    pub listen_days: BTreeMap<String, u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,6 +98,7 @@ pub fn make_backup(state: &Persisted) -> BackupFile {
             eq_profiles: state.eq_profiles.clone(),
             next_id: state.next_id,
             recent_searches: state.recent_searches.clone(),
+            listen_days: state.listen_days.clone(),
         },
     }
 }
@@ -175,6 +177,7 @@ pub fn apply_backup(
     state.eq_profiles = data.eq_profiles;
     state.next_id = data.next_id.max(state.next_id);
     state.recent_searches = data.recent_searches;
+    state.listen_days = data.listen_days;
 
     summary.playlists = state.playlists.len();
     summary.queues = state.queues.len();
@@ -268,6 +271,9 @@ impl Settings {
         self.min_duration_seconds = self.min_duration_seconds.min(3600);
         self.sleep_history_hm.truncate(5);
         self.sleep_history_n.truncate(5);
+        if !matches!(self.stats_unit.as_str(), "auto" | "minutes" | "hours") {
+            self.stats_unit = "auto".to_owned();
+        }
     }
 }
 
@@ -317,6 +323,8 @@ mod tests {
         state.settings.fade_in_ms = 750;
         state.settings.shuffle = true;
         state.settings.repeat = RepeatMode::One;
+        state.settings.stats_unit = "minutes".to_owned();
+        state.listen_days.insert("2026-11-27".to_owned(), 540);
         state.playlists.push(Playlist {
             id: 7,
             name: "Night list".to_owned(),
@@ -359,6 +367,8 @@ mod tests {
         assert_eq!(parsed.data.settings.volume, 0.42);
         assert!(parsed.data.settings.shuffle);
         assert_eq!(parsed.data.settings.repeat, RepeatMode::One);
+        assert_eq!(parsed.data.settings.stats_unit, "minutes");
+        assert_eq!(parsed.data.listen_days["2026-11-27"], 540);
         assert_eq!(parsed.data.playlists.len(), 1);
         assert_eq!(parsed.data.playlists[0].songs, vec!["a.mp3", "b.mp3"]);
         assert_eq!(parsed.data.queues[0].position, 12.5);
@@ -371,6 +381,8 @@ mod tests {
         assert_eq!(summary.lyrics, 1);
         assert_eq!(summary.bookmarks, 1);
         assert_eq!(restored.settings.fade_in_ms, 750);
+        assert_eq!(restored.settings.stats_unit, "minutes");
+        assert_eq!(restored.listen_days["2026-11-27"], 540);
         assert_eq!(restored.active_queue, 9);
     }
 

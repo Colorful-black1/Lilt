@@ -3,6 +3,7 @@ package dev.lilt.player
 import dev.lilt.player.data.BackupBookmark
 import dev.lilt.player.data.BackupEq
 import dev.lilt.player.data.BackupHistory
+import dev.lilt.player.data.BackupListenDay
 import dev.lilt.player.data.BackupLyrics
 import dev.lilt.player.data.BackupPlaylist
 import dev.lilt.player.data.BackupQueue
@@ -53,6 +54,7 @@ class BackupTest {
         queues = listOf(BackupQueue("Evening", 20, 1, 12_500, listOf(17, 18))),
         activeQueueIndex = 0,
         songStates = listOf(BackupSongState(17, true, 4, 123)),
+        listenDays = listOf(BackupListenDay("2026-11-27", 540)),
         history = listOf(BackupHistory(17, 124)),
         bookmarks = listOf(BackupBookmark(17, 8_000, "Chorus", 125)),
         lyrics = listOf(BackupLyrics(17, "[00:01.00]First light", 250, 126)),
@@ -67,6 +69,7 @@ class BackupTest {
             playbackSpeed = 1.25f,
             shuffle = true,
             repeatMode = "one",
+            statsUnit = "hours",
             fadeInMs = 750,
             floatingFontSize = 31.5f,
             floatingPlayedColor = 0xFF12AB34.toInt(),
@@ -95,6 +98,7 @@ class BackupTest {
         assertEquals(12_500L, decoded.queues.single().lastPositionMs)
         assertEquals(0, decoded.activeQueueIndex)
         assertTrue(decoded.songStates.single().favorite)
+        assertEquals(540L, decoded.listenDays.single().seconds)
         assertEquals("Chorus", decoded.bookmarks.single().note)
         assertEquals(250, decoded.lyrics.single().offsetMs)
         assertEquals("Glass", decoded.tags.single().title)
@@ -104,6 +108,7 @@ class BackupTest {
         assertEquals(1.25f, decoded.settings.playbackSpeed, 0.001f)
         assertTrue(decoded.settings.shuffle)
         assertEquals("one", decoded.settings.repeatMode)
+        assertEquals("hours", decoded.settings.statsUnit)
         assertEquals(31.5f, decoded.settings.floatingFontSize, 0.001f)
         assertEquals(0xFF12AB34.toInt(), decoded.settings.floatingPlayedColor)
         assertEquals(0xFFF0E6DC.toInt(), decoded.settings.floatingUnplayedColor)

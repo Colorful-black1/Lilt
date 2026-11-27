@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 sealed interface ScanState {
     data object Idle : ScanState
@@ -33,6 +34,7 @@ class MusicRepository(
 ) {
     private val music = db.musicDao()
     private val songStates = db.songStateDao()
+    private val listen = db.listenDao()
     private val tagOverrides = db.tagOverrideDao()
     private val bookmarks = db.bookmarkDao()
     private val searches = db.searchHistoryDao()
@@ -65,6 +67,8 @@ class MusicRepository(
     fun observeFavoriteIds(): Flow<Set<Long>> = songStates.observeFavoriteIds().map { it.toSet() }
     fun observeSongStates(): Flow<Map<Long, SongStateEntity>> =
         songStates.observeStates().map { states -> states.associateBy { it.mediaId } }
+    fun observeListenDays(): Flow<Map<String, Long>> =
+        listen.observeAll().map { rows -> rows.associate { it.day to it.seconds } }
     fun observePlaylists(): Flow<List<PlaylistSummary>> = playlists.observePlaylists()
     fun observePlaylistSongs(id: Long): Flow<List<SongEntity>> =
         combine(playlists.observePlaylistSongs(id), tagOverrides.observeAll()) { songs, overrides ->
@@ -491,6 +495,15 @@ class MusicRepository(
             songStates.upsert(next)
         }
     }
+
+    suspend fun recordListening(seconds: Long, day: String = LocalDate.now().toString()) =
+        withContext(Dispatchers.IO) {
+            if (seconds <= 0L) return@withContext
+            db.withTransaction {
+                val current = listen.seconds(day) ?: 0L
+                listen.put(ListenDailyEntity(day, current + seconds))
+            }
+        }
 
     suspend fun toggleFavorite(mediaId: Long) = withContext(Dispatchers.IO) {
         db.withTransaction {

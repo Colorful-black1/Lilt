@@ -207,6 +207,21 @@ class PlaybackService : MediaSessionService() {
             }
         }
     }
+    private var listenLastTick = 0L
+    private var listenPendingMs = 0L
+    private val listenTicker = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            if (listenLastTick > 0L) addListening(now - listenLastTick)
+            listenLastTick = now
+            if (player?.isPlaying == true) {
+                mainHandler.postDelayed(this, 5_000L)
+            } else {
+                listenLastTick = 0L
+                flushListening()
+            }
+        }
+    }
     private val abTicker = object : Runnable {
         override fun run() {
             val exo = player ?: return
@@ -326,12 +341,14 @@ class PlaybackService : MediaSessionService() {
                     startSleepTicker()
                     startWidgetTicker()
                     startSessionTicker()
+                    startListenTicker()
                     if (stopAfterCurrent) startStopAfterTicker()
                     maybeFetchOnlineLyrics(exo.currentMediaItem)
                 } else {
                     stopSleepTicker()
                     stopWidgetTicker()
                     stopSessionTicker()
+                    stopListenTicker()
                     saveSession()
                 }
                 overlay?.applyState(overlayState())
@@ -770,6 +787,32 @@ class PlaybackService : MediaSessionService() {
 
     private fun stopSessionTicker() {
         mainHandler.removeCallbacks(sessionTicker)
+    }
+
+    private fun startListenTicker() {
+        mainHandler.removeCallbacks(listenTicker)
+        listenLastTick = SystemClock.elapsedRealtime()
+        mainHandler.postDelayed(listenTicker, 5_000L)
+    }
+
+    private fun stopListenTicker() {
+        mainHandler.removeCallbacks(listenTicker)
+        listenLastTick = 0L
+        flushListening()
+    }
+
+    private fun addListening(elapsedMs: Long) {
+        listenPendingMs += elapsedMs.coerceIn(0L, 6_000L)
+        flushListening()
+    }
+
+    private fun flushListening() {
+        val seconds = listenPendingMs / 1_000L
+        if (seconds <= 0L) return
+        listenPendingMs -= seconds * 1_000L
+        CoroutineScope(Dispatchers.IO).launch {
+            repository.recordListening(seconds)
+        }
     }
 
     private fun repeatModeValue(value: String): Int = when (value) {
@@ -1361,6 +1404,7 @@ class PlaybackService : MediaSessionService() {
         stopSleepTicker()
         stopWidgetTicker()
         stopSessionTicker()
+        stopListenTicker()
         saveSessionNow()
         mainHandler.removeCallbacks(abTicker)
         mainHandler.removeCallbacks(stopAfterTicker)

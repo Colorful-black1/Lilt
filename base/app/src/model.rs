@@ -1,6 +1,7 @@
+use chrono::{Datelike, Local, NaiveDate};
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -63,6 +64,36 @@ pub fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// Local calendar day key used by the listening-time buckets.
+pub fn listen_day_key() -> String {
+    Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// Returns `(today, this week, all time)` in seconds. Weeks start on Monday.
+pub fn listen_summary(days: &BTreeMap<String, u64>) -> (u64, u64, u64) {
+    listen_summary_for(days, Local::now().date_naive())
+}
+
+pub fn listen_summary_for(days: &BTreeMap<String, u64>, today: NaiveDate) -> (u64, u64, u64) {
+    let week_start = today - chrono::Duration::days(today.weekday().num_days_from_monday() as i64);
+    let mut today_seconds = 0;
+    let mut week_seconds = 0;
+    let mut total_seconds = 0;
+    for (day, seconds) in days {
+        total_seconds += *seconds;
+        let Ok(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+            continue;
+        };
+        if date == today {
+            today_seconds += *seconds;
+        }
+        if date >= week_start && date <= today {
+            week_seconds += *seconds;
+        }
+    }
+    (today_seconds, week_seconds, total_seconds)
 }
 
 pub fn normalize_key(path: &std::path::Path) -> String {
@@ -655,6 +686,8 @@ pub struct Settings {
     pub day_end_minutes: u32,
     pub volume: f32,
     pub playback_speed: f32,
+    /// Listening-time display unit: `auto`, `minutes` or `hours`.
+    pub stats_unit: String,
     /// Base size of lyric lines in the now-playing panel, 10–24 px.
     pub lyrics_font_size: f32,
     /// Lyric text opacity in percent, 30–100.
@@ -766,6 +799,7 @@ impl Default for Settings {
             volume: 0.8,
             // `k_f_plyspd4` default 10000 (1.00×).
             playback_speed: 1.0,
+            stats_unit: "auto".to_owned(),
             lyrics_font_size: 13.0,
             lyrics_opacity: 100,
             audio_visualizer: true,
@@ -822,6 +856,8 @@ pub struct Persisted {
     pub starter_library: bool,
     pub recent_searches: Vec<String>,
     pub first_run: bool,
+    /// Listening time in whole seconds, keyed by local `YYYY-MM-DD`.
+    pub listen_days: BTreeMap<String, u64>,
 }
 
 impl Default for Persisted {
@@ -841,6 +877,7 @@ impl Default for Persisted {
             starter_library: false,
             recent_searches: Vec::new(),
             first_run: true,
+            listen_days: BTreeMap::new(),
         }
     }
 }
@@ -989,6 +1026,7 @@ pub enum Page {
     Folders,
     Playlists,
     Songs,
+    Favorites,
     Albums,
     Artists,
     Queues,
@@ -1240,6 +1278,17 @@ mod tests {
         assert_eq!(format_duration(0.0), "0:00");
         assert_eq!(format_duration(65.4), "1:05");
         assert_eq!(format_duration(3661.0), "1:01:01");
+    }
+
+    #[test]
+    fn listen_summary_uses_today_and_monday_week() {
+        let mut days = BTreeMap::new();
+        days.insert("2026-11-27".to_owned(), 120);
+        days.insert("2026-11-26".to_owned(), 30);
+        days.insert("2026-11-23".to_owned(), 60);
+        days.insert("2026-11-22".to_owned(), 600);
+        let today = NaiveDate::from_ymd_opt(2026, 11, 27).unwrap();
+        assert_eq!(listen_summary_for(&days, today), (120, 210, 810));
     }
 
     #[test]

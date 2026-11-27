@@ -15,6 +15,7 @@ data class LiltBackup(
     val queues: List<BackupQueue> = emptyList(),
     val activeQueueIndex: Int = -1,
     val songStates: List<BackupSongState> = emptyList(),
+    val listenDays: List<BackupListenDay> = emptyList(),
     val history: List<BackupHistory> = emptyList(),
     val bookmarks: List<BackupBookmark> = emptyList(),
     val lyrics: List<BackupLyrics> = emptyList(),
@@ -85,6 +86,12 @@ data class LiltBackup(
                 put("favorite", state.favorite)
                 put("playCount", state.playCount)
                 put("lastPlayedAt", state.lastPlayedAt)
+            }
+        })
+        root.put("listenDays", listenDays.toJsonArray { entry ->
+            JSONObject().apply {
+                put("day", entry.day)
+                put("seconds", entry.seconds)
             }
         })
         root.put("history", history.toJsonArray { entry ->
@@ -217,6 +224,11 @@ data class LiltBackup(
                         lastPlayedAt = item.longOr("lastPlayedAt", 0L).coerceAtLeast(0L),
                     )
                 },
+                listenDays = root.optJSONArray("listenDays").objects().mapNotNull { item ->
+                    val day = item.stringOr("day", "").trim()
+                    val seconds = item.longOr("seconds", 0L).coerceAtLeast(0L)
+                    if (day.isEmpty() || seconds <= 0L) null else BackupListenDay(day, seconds)
+                },
                 history = root.optJSONArray("history").objects().mapNotNull { item ->
                     val id = item.longOr("mediaId", 0L)
                     if (id <= 0L) null else BackupHistory(
@@ -314,6 +326,8 @@ data class BackupSongState(
     val lastPlayedAt: Long,
 )
 
+data class BackupListenDay(val day: String, val seconds: Long)
+
 data class BackupHistory(val mediaId: Long, val playedAt: Long)
 
 data class BackupBookmark(
@@ -358,6 +372,7 @@ data class BackupSettings(
     val repeatMode: String = "off",
     val songSort: String = "title",
     val songSortDescending: Boolean = false,
+    val statsUnit: String = "auto",
     val fadeInMs: Int = 0,
     val fadeOutMs: Int = 0,
     val sleepHours: Int = 1,
@@ -391,6 +406,7 @@ data class BackupSettings(
         put("repeatMode", repeatMode)
         put("songSort", songSort)
         put("songSortDescending", songSortDescending)
+        put("statsUnit", statsUnit)
         put("fadeInMs", fadeInMs)
         put("fadeOutMs", fadeOutMs)
         put("sleepHours", sleepHours)
@@ -446,6 +462,7 @@ data class BackupSettings(
                 }
             },
             songSortDescending = json.booleanOr("songSortDescending", false),
+            statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
             fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),
             fadeOutMs = json.intOr("fadeOutMs", 0, 0, 4_000),
             sleepHours = json.intOr("sleepHours", 1, 0, 23),

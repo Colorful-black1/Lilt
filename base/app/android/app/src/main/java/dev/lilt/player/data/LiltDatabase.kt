@@ -12,6 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SongEntity::class,
         MissingSongEntity::class,
         SongStateEntity::class,
+        ListenDailyEntity::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
         QueueEntity::class,
@@ -24,12 +25,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderRuleEntity::class,
         TagOverrideEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class LiltDatabase : RoomDatabase() {
     abstract fun musicDao(): MusicDao
     abstract fun songStateDao(): SongStateDao
+    abstract fun listenDao(): ListenDao
     abstract fun tagOverrideDao(): TagOverrideDao
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun searchHistoryDao(): SearchHistoryDao
@@ -195,6 +197,20 @@ abstract class LiltDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `listen_daily` (
+                        `day` TEXT NOT NULL,
+                        `seconds` INTEGER NOT NULL,
+                        PRIMARY KEY(`day`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var instance: LiltDatabase? = null
 
@@ -214,6 +230,7 @@ abstract class LiltDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                     .build()
                     .also { instance = it }

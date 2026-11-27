@@ -110,6 +110,27 @@ interface SongStateDao {
 }
 
 @Dao
+interface ListenDao {
+    @Query("SELECT * FROM listen_daily ORDER BY day")
+    fun observeAll(): Flow<List<ListenDailyEntity>>
+
+    @Query("SELECT * FROM listen_daily ORDER BY day")
+    suspend fun all(): List<ListenDailyEntity>
+
+    @Query("SELECT seconds FROM listen_daily WHERE day = :day")
+    suspend fun seconds(day: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(entry: ListenDailyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAll(entries: List<ListenDailyEntity>)
+
+    @Query("DELETE FROM listen_daily")
+    suspend fun clear()
+}
+
+@Dao
 interface TagOverrideDao {
     @Query("SELECT * FROM tag_overrides WHERE mediaId = :mediaId")
     fun observe(mediaId: Long): Flow<TagOverrideEntity?>

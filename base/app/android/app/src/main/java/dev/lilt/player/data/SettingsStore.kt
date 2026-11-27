@@ -16,6 +16,11 @@ fun normalizeRepeatMode(value: String?): String = when (value) {
     else -> "off"
 }
 
+fun normalizeStatsUnit(value: String?): String = when (value) {
+    "minutes", "hours" -> value
+    else -> "auto"
+}
+
 /** Small, local preferences. No account and no network. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("lilt_settings", Context.MODE_PRIVATE)
@@ -35,6 +40,9 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getString("song_sort", "title") ?: "title")
     val songSortDescending: StateFlow<Boolean> =
         MutableStateFlow(prefs.getBoolean("song_sort_desc", false))
+    /** `auto`, `minutes` or `hours`. */
+    val statsUnit: StateFlow<String> =
+        MutableStateFlow(normalizeStatsUnit(prefs.getString("stats_unit", "auto")))
     val fadeInMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_in_ms", 0))
     val fadeOutMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_out_ms", 0))
     val sleepHours: StateFlow<Int> = MutableStateFlow(prefs.getInt("sleep_hours", 1))
@@ -192,6 +200,12 @@ class SettingsStore(context: Context) {
     fun setSongSortDescending(value: Boolean) {
         prefs.edit { putBoolean("song_sort_desc", value) }
         (songSortDescending as MutableStateFlow).value = value
+    }
+
+    fun setStatsUnit(value: String) {
+        val clean = normalizeStatsUnit(value)
+        prefs.edit { putString("stats_unit", clean) }
+        (statsUnit as MutableStateFlow).value = clean
     }
 
     /** Fade lengths are kept in 250 ms steps between off and four seconds. */
@@ -355,6 +369,7 @@ class SettingsStore(context: Context) {
         repeatMode = repeatMode.value,
         songSort = songSort.value,
         songSortDescending = songSortDescending.value,
+        statsUnit = statsUnit.value,
         fadeInMs = fadeInMs.value,
         fadeOutMs = fadeOutMs.value,
         sleepHours = sleepHours.value,
@@ -390,6 +405,7 @@ class SettingsStore(context: Context) {
         setRepeatMode(backup.repeatMode)
         setSongSort(backup.songSort)
         setSongSortDescending(backup.songSortDescending)
+        setStatsUnit(backup.statsUnit)
         setFadeInMs(backup.fadeInMs)
         setFadeOutMs(backup.fadeOutMs)
         setSleepDefaults(

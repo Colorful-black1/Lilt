@@ -2,6 +2,7 @@ package dev.lilt.player.ui
 
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -17,9 +18,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -47,8 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
@@ -85,6 +88,8 @@ private fun fileName(context: android.content.Context, uri: Uri): String {
     }.getOrNull()?.substringBeforeLast('.') ?: "Imported playlist"
 }
 
+private enum class HomeSection { Home, Library, Favorites, Playlists, Folders }
+
 @Composable
 fun HomeScreen(
     vm: LiltViewModel,
@@ -100,13 +105,16 @@ fun HomeScreen(
     val songs by vm.songs.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
+    val listenDays by vm.listenDays.collectAsStateWithLifecycle()
+    val statsUnit by vm.statsUnit.collectAsStateWithLifecycle()
     val scan by vm.scanState.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    var tab by rememberSaveable { mutableStateOf(0) }
-    var folderPath by rememberSaveable { mutableStateOf("") }
+    var sectionName by rememberSaveable { mutableStateOf(HomeSection.Home.name) }
+    val section = HomeSection.valueOf(sectionName)
     var librarySection by rememberSaveable { mutableStateOf(LibrarySection.Songs.name) }
+    var folderPath by rememberSaveable { mutableStateOf("") }
     var showNewPlaylist by remember { mutableStateOf(false) }
     var songForPlaylist by remember { mutableStateOf<SongEntity?>(null) }
     var locateRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -116,17 +124,41 @@ fun HomeScreen(
     val importPlaylist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.importPlaylist(it, fileName(context, it)) }
     }
+    val reduceMotion = LocalReduceMotion.current
+    val songAction: (SongEntity, SongAction) -> Unit = { song, action ->
+        when (action) {
+            SongAction.PlayNext -> vm.enqueueNext(song)
+            SongAction.AddToQueue -> vm.addToQueue(song)
+            SongAction.AddToPlaylist -> songForPlaylist = song
+            SongAction.EditTags -> onEditTags(song.mediaId)
+        }
+    }
+
+    BackHandler(enabled = section != HomeSection.Home) {
+        sectionName = HomeSection.Home.name
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AppBar(
-                title = t("Lilt", "Lilt 音乐"),
+                title = when (section) {
+                    HomeSection.Home -> t("Lilt", "Lilt 音乐")
+                    HomeSection.Library -> t("Library", "曲库")
+                    HomeSection.Favorites -> t("Favorites", "我喜欢")
+                    HomeSection.Playlists -> t("Playlists", "歌单")
+                    HomeSection.Folders -> t("Folders", "文件夹")
+                },
+                onBack = if (section == HomeSection.Home) {
+                    null
+                } else {
+                    { sectionName = HomeSection.Home.name }
+                },
                 actions = {
                     IconButton(
                         onClick = {
-                            tab = 2
+                            sectionName = HomeSection.Library.name
                             librarySection = LibrarySection.Songs.name
                             locateRequest += 1
                         },
@@ -159,16 +191,14 @@ fun HomeScreen(
         },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-            TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(t("Folders", "文件夹")) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(t("Playlists", "歌单")) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(t("Library", "曲库")) })
-            }
             when (scan) {
                 is ScanState.Scanning -> {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
                         Text(
-                            t("Scanning your device… ${(scan as ScanState.Scanning).seen} found", "正在扫描设备… 已找到 ${(scan as ScanState.Scanning).seen} 首"),
+                            t(
+                                "Scanning your device… ${(scan as ScanState.Scanning).seen} found",
+                                "正在扫描设备… 已找到 ${(scan as ScanState.Scanning).seen} 首",
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -197,72 +227,110 @@ fun HomeScreen(
             if (scan is ScanState.Scanning && songs.isEmpty()) {
                 LoadingSkeleton(modifier = Modifier.weight(1f))
             } else {
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
-                        slideInHorizontally { it / 18 }) togetherWith
-                        (fadeOut(tween(LiltMotion.FastMs)) +
-                            slideOutHorizontally { -it / 22 })
-                },
-                modifier = Modifier.weight(1f),
-                label = "home-tabs",
-            ) { selected ->
-                when (selected) {
-                    0 -> FolderBrowser(
-                        vm = vm,
-                        tree = tree,
-                        node = node,
-                        songs = songs,
-                        player = player,
-                        favoriteIds = favoriteIds,
-                        folderPath = folderPath,
-                        onFolder = { folderPath = it },
-                        onRescan = vm::scan,
-                        onOpenPlayer = onOpenPlayer,
-                        onToggleFavorite = vm::toggleFavorite,
-                        onSongAction = { song, action ->
-                            when (action) {
-                                SongAction.PlayNext -> vm.enqueueNext(song)
-                                SongAction.AddToQueue -> vm.addToQueue(song)
-                                SongAction.AddToPlaylist -> songForPlaylist = song
-                                SongAction.EditTags -> onEditTags(song.mediaId)
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    1 -> PlaylistBrowser(
-                        vm = vm,
-                        playlists = playlists,
-                        onCreate = { showNewPlaylist = true },
-                        onOpen = onOpenPlaylist,
-                        onImport = { importPlaylist.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    else -> LibraryBrowser(
-                        vm = vm,
-                        songs = songs,
-                        player = player,
-                        favoriteIds = favoriteIds,
-                        sectionName = librarySection,
-                        onSectionChange = { librarySection = it },
-                        locateRequest = locateRequest,
-                        onLocateConsumed = { locateRequest = 0 },
-                        onOpenPlayer = onOpenPlayer,
-                        onOpenAlbum = onOpenAlbum,
-                        onOpenArtist = onOpenArtist,
-                        onSongAction = { song, action ->
-                            when (action) {
-                                SongAction.PlayNext -> vm.enqueueNext(song)
-                                SongAction.AddToQueue -> vm.addToQueue(song)
-                                SongAction.AddToPlaylist -> songForPlaylist = song
-                                SongAction.EditTags -> onEditTags(song.mediaId)
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                AnimatedContent(
+                    targetState = section,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
+                                slideInHorizontally { it / 18 }) togetherWith
+                                (fadeOut(tween(LiltMotion.FastMs)) +
+                                    slideOutHorizontally { -it / 22 })
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "home-section",
+                ) { current ->
+                    when (current) {
+                        HomeSection.Home -> HomeDashboard(
+                            vm = vm,
+                            songs = songs,
+                            playlistCount = playlists.size,
+                            favoriteIds = favoriteIds,
+                            listenDays = listenDays,
+                            statsUnit = statsUnit,
+                            player = player,
+                            onCycleUnit = { vm.setStatsUnit(nextStatsUnit(statsUnit)) },
+                            onOpenFavorites = { sectionName = HomeSection.Favorites.name },
+                            onOpenLibrary = {
+                                sectionName = HomeSection.Library.name
+                                librarySection = LibrarySection.Songs.name
+                            },
+                            onOpenPlaylists = { sectionName = HomeSection.Playlists.name },
+                            onOpenFolders = { sectionName = HomeSection.Folders.name },
+                            onOpenLeaderboard = {
+                                sectionName = HomeSection.Library.name
+                                librarySection = LibrarySection.MostPlayed.name
+                            },
+                            onOpenHistory = {
+                                sectionName = HomeSection.Library.name
+                                librarySection = LibrarySection.History.name
+                            },
+                            onOpenRecent = {
+                                sectionName = HomeSection.Library.name
+                                librarySection = LibrarySection.Recent.name
+                            },
+                            onOpenPlayer = onOpenPlayer,
+                            onToggleFavorite = vm::toggleFavorite,
+                            onSongAction = songAction,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HomeSection.Library -> LibraryBrowser(
+                            vm = vm,
+                            songs = songs,
+                            player = player,
+                            favoriteIds = favoriteIds,
+                            sectionName = librarySection,
+                            onSectionChange = { librarySection = it },
+                            locateRequest = locateRequest,
+                            onLocateConsumed = { locateRequest = 0 },
+                            onOpenPlayer = onOpenPlayer,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenArtist = onOpenArtist,
+                            onSongAction = songAction,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HomeSection.Favorites -> LibraryBrowser(
+                            vm = vm,
+                            songs = songs,
+                            player = player,
+                            favoriteIds = favoriteIds,
+                            sectionName = LibrarySection.Favorites.name,
+                            onSectionChange = {},
+                            onOpenPlayer = onOpenPlayer,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenArtist = onOpenArtist,
+                            onSongAction = songAction,
+                            modifier = Modifier.fillMaxSize(),
+                            fixedSection = LibrarySection.Favorites,
+                            showSectionChips = false,
+                        )
+                        HomeSection.Playlists -> PlaylistBrowser(
+                            vm = vm,
+                            playlists = playlists,
+                            onCreate = { showNewPlaylist = true },
+                            onOpen = onOpenPlaylist,
+                            onImport = { importPlaylist.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*")) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HomeSection.Folders -> FolderBrowser(
+                            vm = vm,
+                            tree = tree,
+                            node = node,
+                            songs = songs,
+                            player = player,
+                            favoriteIds = favoriteIds,
+                            folderPath = folderPath,
+                            onFolder = { folderPath = it },
+                            onRescan = vm::scan,
+                            onOpenPlayer = onOpenPlayer,
+                            onToggleFavorite = vm::toggleFavorite,
+                            onSongAction = songAction,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
-            }
             }
         }
     }
@@ -284,6 +352,185 @@ fun HomeScreen(
             vm = vm,
             songs = listOf(pickedSong),
             onDismiss = { songForPlaylist = null },
+        )
+    }
+}
+
+@Composable
+private fun HomeDashboard(
+    vm: LiltViewModel,
+    songs: List<SongEntity>,
+    playlistCount: Int,
+    favoriteIds: Set<Long>,
+    listenDays: Map<String, Long>,
+    statsUnit: String,
+    player: PlayerUiState,
+    onCycleUnit: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenRecent: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onSongAction: (SongEntity, SongAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val states by vm.songStates.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val stats = remember(listenDays) { listenStats(listenDays) }
+    val folderCount = remember(songs) { FolderTree.build(songs).size }
+    val songsById = remember(songs) { songs.associateBy { it.mediaId } }
+    val recentPlay = remember(history, songsById) {
+        history.mapNotNull { entry -> songsById[entry.mediaId]?.let { it to entry.playedAt } }
+            .distinctBy { it.first.mediaId }
+            .take(8)
+    }
+    val recentSongs = remember(recentPlay) { recentPlay.map { it.first } }
+    val recentAdded = remember(songs) {
+        songs.sortedWith(
+            compareByDescending<SongEntity> { it.dateAdded }
+                .thenBy { it.title },
+        ).take(5)
+    }
+    val mostPlayed = remember(songs, states) {
+        songs.filter { (states[it.mediaId]?.playCount ?: 0) > 0 }
+            .sortedWith(
+                compareByDescending<SongEntity> { states[it.mediaId]?.playCount ?: 0 }
+                    .thenByDescending { states[it.mediaId]?.lastPlayedAt ?: 0L }
+                    .thenBy { it.title },
+            )
+            .take(3)
+    }
+
+    LazyColumn(modifier = modifier.fillMaxSize()) {
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                ListeningStatsCard(
+                    stats = stats,
+                    unit = statsUnit,
+                    onCycleUnit = onCycleUnit,
+                    onOpenLeaderboard = onOpenLeaderboard,
+                )
+                Spacer(Modifier.height(10.dp))
+                QuickEntryRow(
+                    favoriteCount = favoriteIds.size,
+                    songCount = songs.size,
+                    playlistCount = playlistCount,
+                    folderCount = folderCount,
+                    onFavorites = onOpenFavorites,
+                    onLibrary = onOpenLibrary,
+                    onPlaylists = onOpenPlaylists,
+                    onFolders = onOpenFolders,
+                )
+            }
+        }
+        if (recentPlay.isNotEmpty()) {
+            item { HomeHeading(t("Recently played", "最近播放"), onOpenHistory) }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(recentPlay, key = { it.first.mediaId }) { (song, _) ->
+                        RecentPlayCard(
+                            song = song,
+                            isCurrent = song.mediaId == player.mediaId,
+                            onClick = {
+                                vm.playSongs(recentSongs, recentSongs.indexOf(song))
+                                onOpenPlayer()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (mostPlayed.isNotEmpty()) {
+            item { HomeHeading(t("Leaderboard", "排行榜"), onOpenLeaderboard) }
+            items(mostPlayed, key = { "top${it.mediaId}" }) { song ->
+                val plays = states[song.mediaId]?.playCount ?: 0
+                val label = if (plays == 1) t("1 play", "播放 1 次") else t("$plays plays", "播放 $plays 次")
+                SongRow(
+                    song = song,
+                    isCurrent = song.mediaId == player.mediaId,
+                    isFavorite = song.mediaId in favoriteIds,
+                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                    onClick = {
+                        vm.playSongs(mostPlayed, mostPlayed.indexOf(song))
+                        onOpenPlayer()
+                    },
+                    onAction = { onSongAction(song, it) },
+                    subtitle = "$label · ${song.artist}",
+                )
+            }
+        }
+        if (recentAdded.isNotEmpty()) {
+            item { HomeHeading(t("Recently added", "最近添加"), onOpenRecent) }
+            items(recentAdded, key = { "new${it.mediaId}" }) { song ->
+                SongRow(
+                    song = song,
+                    isCurrent = song.mediaId == player.mediaId,
+                    isFavorite = song.mediaId in favoriteIds,
+                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                    onClick = {
+                        vm.playSongs(recentAdded, recentAdded.indexOf(song))
+                        onOpenPlayer()
+                    },
+                    onAction = { onSongAction(song, it) },
+                )
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun HomeHeading(title: String, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 18.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onOpen) {
+            Text(t("All", "全部"), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun RecentPlayCard(song: SongEntity, isCurrent: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(126.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+    ) {
+        AlbumArt(
+            albumId = song.albumId,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            corner = 16.dp,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            song.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            song.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

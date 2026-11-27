@@ -96,6 +96,13 @@ data class SongStateEntity(
     val lastPlayedAt: Long = 0,
 )
 
+/** Listening time in whole seconds, keyed by a local `YYYY-MM-DD` day. */
+@Entity(tableName = "listen_daily")
+data class ListenDailyEntity(
+    @PrimaryKey val day: String,
+    val seconds: Long = 0,
+)
+
 /**
  * Non-destructive user tag overrides. The scanned [SongEntity] row remains the
  * source of truth for the media file; display and playback use these values

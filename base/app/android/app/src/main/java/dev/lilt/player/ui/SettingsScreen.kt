@@ -975,8 +975,8 @@ fun SettingsScreen(
             SettingCard(t("Backup & restore", "备份与恢复")) {
                 Text(
                     t(
-                        "One local JSON file with playlists, queues, favourites, history, lyrics, bookmarks, tags and settings. Audio files are never included.",
-                        "一个本地 JSON 文件，包含歌单、队列、收藏、历史、歌词、书签、标签和设置；不包含音频文件。",
+                        "One local JSON file with playlists, queues, favourites, listening time, history, lyrics, bookmarks, tags and settings. Audio files are never included.",
+                        "一个本地 JSON 文件，包含歌单、队列、收藏、听歌时长、历史、歌词、书签、标签和设置；不包含音频文件。",
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1044,8 +1044,8 @@ fun SettingsScreen(
             text = {
                 Text(
                     t(
-                        "This replaces playlists, queues, favourites, history, lyrics, bookmarks, tags and settings on this phone. Audio files are not changed.",
-                        "这会替换本机的歌单、队列、收藏、历史、歌词、书签、标签和设置；音频文件不会被修改。",
+                        "This replaces playlists, queues, favourites, listening time, history, lyrics, bookmarks, tags and settings on this phone. Audio files are not changed.",
+                        "这会替换本机的歌单、队列、收藏、听歌时长、历史、歌词、书签、标签和设置；音频文件不会被修改。",
                     ) + "\n\n" + t(
                         "Backup contains: ",
                         "备份包含：",
@@ -1502,9 +1502,9 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             listOf(
                 t("MediaStore scan and folder browsing", "MediaStore 扫描与文件夹浏览"),
-                t("Songs, albums, artists and favourites", "歌曲、专辑、艺术家与收藏"),
+                t("Library, favorites, playlists and folders", "曲库、我喜欢、歌单与文件夹"),
                 t("Album and artist detail pages", "专辑与艺术家详情页"),
-                t("Recent, most played, history and bookmarks", "最近添加、最多播放、历史与书签"),
+                t("Listening time, leaderboard, history and bookmarks", "听歌时长、排行榜、历史与书签"),
                 t("Sorting, multi-select and A-Z index", "排序、多选与字母索引"),
                 t("Grouped search with query history", "分组搜索与搜索历史"),
                 t("Local lyrics with LRC timing and import", "本地歌词、LRC 时间轴与导入"),

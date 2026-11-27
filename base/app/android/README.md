@@ -69,10 +69,19 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   `7 Rings` and `1984` stay titles; real tags and single-song tag overrides always win.
 - Folder-first browsing with breadcrumbs, recursive play/shuffle and folder counts.
 - Include-only and exclude folder rules that rebuild the visible library immediately.
-- **Library tab with songs, albums, artists, favourites, recently added, most played,
-  history and bookmarks.** Album and artist detail pages support play all, shuffle, queue
-  and playlist actions. Favourite hearts appear in the library, folder, playlist, search
-  and now-playing screens.
+- **Single home dashboard.** The app opens on a KuGou-style home page instead of a tab
+  row: a large listening-time card (today, this week and all time), four quick entries
+  for Favorites / Library / Playlists / Folders, a horizontal **Recently played** row,
+  a top-three **Leaderboard** and the latest additions. Tapping an entry opens that
+  page with a back arrow; system back returns home. Favorites is a dedicated page and
+  is no longer a filter inside Library. Library keeps songs, albums, artists, recently
+  added, the play-count Leaderboard, history and bookmarks. Album and artist detail
+  pages support play all, shuffle, queue and playlist actions. Favourite hearts appear
+  in the library, folder, playlist, search and now-playing screens.
+- **Listening time.** The playback service records the time actually played into a
+  local daily table, so today, this-week (Monday start) and all-time totals survive
+  pauses, track changes and restarts. The home card switches between auto, minutes
+  and hours; the choice is stored with the other settings and included in backups.
 - **List tools** on the song views and folder pages: title, artist, album, duration, date
   added, play count, last played, track number and file name sorting with an
   ascending/descending toggle that survives restarts. Chinese titles, artists, albums and
@@ -150,7 +159,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   position to a local session file every five seconds and on pause, seek, task removal and
   destroy. A cold start loads it paused, shows the saved song in the mini player, and Play
   continues from the same position; it never autoplays. Missing files are skipped and tag
-  overrides are applied. Page/tab/search state and the transient session are not restored
+  overrides are applied. Page/search state and the transient session are not restored
   from the backup.
 - **Manual update check.** About shows the current version and the GitHub Releases URL.
   Checking downloads a newer APK automatically; **Install update** hands it to the system
@@ -225,8 +234,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   missing row; conflicts keep the existing row for the new id.
 - **Local backup and restore.** **Settings → Data → Backup & restore** writes one versioned JSON
   file through the system file picker. It contains playlists, queues, favourites, play
-  counts, history, bookmarks, lyrics and offsets, tag overrides, folder rules, recent
-  searches, EQ settings (including shuffle/repeat) and app settings; audio files and the
+  counts, listening time, history, bookmarks, lyrics and offsets, tag overrides, folder
+  rules, recent searches, EQ settings (including shuffle/repeat) and app settings; audio files and the
   transient playback session are never included. Restore asks for
   confirmation, resolves backup song ids against the current library (by id, then folder +
   file name, then title/artist/duration), replaces the user tables in one Room transaction
@@ -247,11 +256,12 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **History and bookmarks.** Playback history keeps the latest 200 starts and can be
   cleared. A bookmark stores a song position plus an optional note; bookmarks are listed
   in the library and as one-tap chips on the now-playing screen.
-- **Room database v8** with a separate `song_state` table for favourites, play counts and
-  last-played time, so a MediaStore rescan cannot wipe user data. It also stores bookmarks,
-  search history, lyrics with a per-song offset, named queue positions, virtual tag
-  overrides and `missing_songs` metadata for relocated files. Upgrades from v1/v2/v3/v4/v5/v6/v7
-  keep the existing library, playlists, queues and user state.
+- **Room database v11** with separate `song_state` and `listen_daily` tables for
+  favourites, play counts, last-played time and daily listening seconds, so a MediaStore
+  rescan cannot wipe user data. It also stores bookmarks, search history, lyrics with a
+  per-song offset, named queue positions, virtual tag overrides and `missing_songs`
+  metadata for relocated files. Upgrades from v1…v10 keep the existing library,
+  playlists, queues and user state.
 - **Play counts** are recorded after 30% of a track has been heard; history is recorded at
   playback start.
 - Playback through Media3 ExoPlayer inside a foreground `MediaSessionService`:

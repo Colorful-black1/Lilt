@@ -161,9 +161,15 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - Up to 20 named queues with unique names, no duplicates, remembered positions, loading
   from a playlist, M3U export, and the target's Replace/Merge policy for same-name
   creation (Replace is the default).
-- Playlists with M3U import/export and move up/down, Most Played with CSV export, recent
-  and history views, bookmarks/notes, tag editing (including batch), lyrics from
-  embedded tags / `Lyrics` folder / editor, and live search across songs, albums, artists, folders
+- **Favourites, listening stats and leaderboard.** The sidebar has a dedicated
+  **Favorites** page (favourites are no longer a filter on the Songs page). The
+  **Leaderboard** page replaces the old Most Played label, keeps play-count ordering
+  and CSV export, and opens with today, this week and all-time listening time in
+  auto, minutes or hours. Both pages keep multi-select, queue, playlist and tag
+  actions.
+- Playlists with M3U import/export and move up/down, recent and history views,
+  bookmarks/notes, tag editing (including batch), lyrics from embedded tags /
+  `Lyrics` folder / editor, and live search across songs, albums, artists, folders
   and playlists.
 - **Online lyrics (optional).** When a track starts without lyrics, Lilt queries
   NetEase Cloud Music first, then QQ Music and finally LRCLIB in the background.
@@ -208,8 +214,9 @@ Set `LILT_DATA_DIR` to use a different data folder.
   state to the new key, refreshes the library immediately and rewrites playlist/queue
   references.
 - **Local backup & restore.** **Settings → Data → Backup & restore** exports one versioned JSON
-  file with playlists, queues, favourites, play counts, last positions, bookmarks, lyrics
-  and offsets, tag overrides, EQ profiles, recent searches and settings. Restore validates
+  file with playlists, queues, favourites, play counts, listening time, last positions,
+  bookmarks, lyrics and offsets, tag overrides, EQ profiles, recent searches and settings.
+  Restore validates
   the app, format and platform, stops playback, replaces the user data, saves the state and
   rescans the library. Audio files and the scanned index are never copied into the backup;
   playlists whose files are gone keep their keys so the missing-file tool can re-link them.

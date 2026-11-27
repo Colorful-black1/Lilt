@@ -257,7 +257,6 @@ pub struct LiltApp {
     pub selected: HashSet<String>,
     pub selection_mode: bool,
     pub jump_letter: Option<char>,
-    pub favorites_only: bool,
 
     pub current_key: Option<String>,
     pub playing: bool,
@@ -267,6 +266,10 @@ pub struct LiltApp {
     pub repeat: RepeatMode,
     pub pending_next: Option<usize>,
     pub counted_current: bool,
+    listen_mark: Instant,
+    listen_position: f64,
+    listen_key: Option<String>,
+    listen_pending: f64,
     pub ab_loop: Option<AbLoop>,
     /// One-shot "pause at the end of the current track" flag.
     pub stop_after_current: bool,
@@ -390,6 +393,7 @@ impl LiltApp {
             "queues" => Page::Queues,
             "playlists" => Page::Playlists,
             "songs" => Page::Songs,
+            "favorites" => Page::Favorites,
             _ => Page::Folders,
         };
         let initial_settings_tab = match std::env::var("LILT_SETTINGS_TAB")
@@ -431,7 +435,6 @@ impl LiltApp {
             selected: HashSet::new(),
             selection_mode: false,
             jump_letter: None,
-            favorites_only: false,
             current_key: None,
             playing: false,
             fade: None,
@@ -439,6 +442,10 @@ impl LiltApp {
             repeat: saved_repeat,
             pending_next: None,
             counted_current: false,
+            listen_mark: Instant::now(),
+            listen_position: 0.0,
+            listen_key: None,
+            listen_pending: 0.0,
             ab_loop: None,
             stop_after_current: false,
             lyrics: None,
@@ -527,6 +534,7 @@ impl LiltApp {
         if let Ok(start) = std::env::var("LILT_START_PAGE") {
             app.page = match start.as_str() {
                 "songs" => Page::Songs,
+                "favorites" => Page::Favorites,
                 "albums" => Page::Albums,
                 "artists" => Page::Artists,
                 "playlists" => Page::Playlists,
@@ -2254,8 +2262,45 @@ impl LiltApp {
         });
     }
 
+    /// Adds the playback that happened since the previous frame. Using the
+    /// position delta instead of wall time keeps seeks and buffering from
+    /// inflating the total, and still counts playback while minimised.
+    fn track_listening(&mut self, position: f64) {
+        let now = Instant::now();
+        let elapsed = now.duration_since(self.listen_mark).as_secs_f64();
+        if elapsed > 0.0 {
+            if self.listen_key == self.current_key {
+                let advance = position - self.listen_position;
+                if advance > 0.0 {
+                    let speed = self.state.settings.playback_speed.clamp(0.5, 3.0) as f64;
+                    self.listen_pending += elapsed.min(advance / speed + 0.25);
+                }
+            } else {
+                // A track change between samples (for example while the main
+                // window was minimised) proves playback kept going. Count the
+                // wall time, capped so a suspended machine cannot add hours.
+                self.listen_pending += elapsed.min(6.0 * 3600.0);
+            }
+        }
+        self.listen_mark = now;
+        self.listen_position = position;
+        self.listen_key = self.current_key.clone();
+
+        while self.listen_pending >= 1.0 {
+            self.listen_pending -= 1.0;
+            let day = crate::model::listen_day_key();
+            *self.state.listen_days.entry(day).or_insert(0) += 1;
+            self.dirty = true;
+        }
+    }
+
     fn update_playback(&mut self) {
         if !self.playing {
+            self.listen_mark = Instant::now();
+            self.listen_key = self.current_key.clone();
+            if let Some(audio) = &self.audio {
+                self.listen_position = audio.position();
+            }
             return;
         }
         let Some((len, empty, pos)) = self
@@ -2338,6 +2383,7 @@ impl LiltApp {
         }
 
         self.last_play_pos = pos;
+        self.track_listening(pos);
         if let Some(queue) = self.state.active_queue_mut() {
             queue.position = pos;
         }
@@ -4502,7 +4548,6 @@ impl LiltApp {
             return;
         }
         self.navigate(Page::Songs);
-        self.favorites_only = false;
         self.selection_mode = false;
         self.jump_letter = None;
         self.scroll_to_current = true;
@@ -5090,6 +5135,7 @@ impl LiltApp {
                     } else {
                         let page = match name.as_str() {
                             "songs" => Some(Page::Songs),
+                            "favorites" => Some(Page::Favorites),
                             "albums" => Some(Page::Albums),
                             "artists" => Some(Page::Artists),
                             "settings" => Some(Page::Settings),
