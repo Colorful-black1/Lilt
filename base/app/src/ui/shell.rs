@@ -1,7 +1,7 @@
 use crate::app::LiltApp;
 use crate::icons::{self, Icon};
 use crate::model::*;
-use crate::theme::{display_font, with_alpha, Palette};
+use crate::theme::{display_font, mix, with_alpha, Palette};
 use crate::ui::common::{detail_parent, nav_page};
 use crate::widgets;
 use eframe::egui::{
@@ -12,14 +12,14 @@ use eframe::egui::{
 pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
     let palette = app.palette;
     let screen = ctx.screen_rect();
-    let compact = screen.width() < 1000.0;
+    let compact = screen.width() < 900.0;
 
     egui::TopBottomPanel::top("top_bar")
-        .exact_height(64.0)
+        .exact_height(56.0)
         .frame(
             egui::Frame::NONE
                 .fill(palette.bg)
-                .inner_margin(Margin::symmetric(18, 0)),
+                .inner_margin(Margin::symmetric(16, 0)),
         )
         .show(ctx, |ui| {
             top_bar(app, ui, &palette, compact);
@@ -29,16 +29,16 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
                     egui::pos2(rect.left(), rect.bottom()),
                     egui::pos2(rect.right(), rect.bottom()),
                 ],
-                Stroke::new(1.0, palette.border),
+                Stroke::new(1.0, mix(palette.bg, palette.text, 0.08)),
             );
         });
 
     egui::TopBottomPanel::bottom("player_bar")
-        .exact_height(94.0)
+        .exact_height(74.0)
         .frame(
             egui::Frame::NONE
                 .fill(palette.surface)
-                .inner_margin(Margin::symmetric(18, 7)),
+                .inner_margin(Margin::symmetric(16, 6)),
         )
         .show(ctx, |ui| {
             let rect = ui.max_rect();
@@ -47,18 +47,18 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
                     egui::pos2(rect.left(), rect.top()),
                     egui::pos2(rect.right(), rect.top()),
                 ],
-                Stroke::new(1.0, palette.border),
+                Stroke::new(1.0, mix(palette.surface, palette.text, 0.06)),
             );
             player_bar(app, ctx, ui, &palette, compact);
         });
 
     egui::SidePanel::left("sidebar")
-        .exact_width(if compact { 68.0 } else { 218.0 })
+        .exact_width(if compact { 68.0 } else { 196.0 })
         .resizable(false)
         .frame(
             egui::Frame::NONE
                 .fill(palette.sidebar)
-                .inner_margin(Margin::symmetric(if compact { 8 } else { 11 }, 12)),
+                .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
         )
         .show(ctx, |ui| {
             sidebar(app, ui, &palette, compact);
@@ -68,19 +68,19 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
                     egui::pos2(rect.right(), rect.top()),
                     egui::pos2(rect.right(), rect.bottom()),
                 ],
-                Stroke::new(1.0, palette.border),
+                Stroke::new(1.0, mix(palette.sidebar, palette.text, 0.06)),
             );
         });
 
     if !app.now_playing {
-        queue_overlay(app, ctx, &palette, palette.surface, 92);
+        queue_overlay(app, ctx, &palette, palette.surface, 62);
     }
 
     egui::CentralPanel::default()
         .frame(
             egui::Frame::NONE
                 .fill(palette.bg)
-                .inner_margin(Margin::symmetric(if compact { 18 } else { 26 }, 18)),
+                .inner_margin(Margin::symmetric(if compact { 18 } else { 26 }, 16)),
         )
         .show(ctx, |ui| {
             crate::ui::pages::render_page(app, ui, &palette, compact);
@@ -115,21 +115,19 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
 }
 
 fn draw_logo(painter: &egui::Painter, rect: Rect, palette: &Palette) {
-    painter.rect_filled(rect, 9.0, palette.accent);
-    let clip = painter.with_clip_rect(rect);
-    for i in 0..3 {
-        let y = rect.center().y - 5.0 + i as f32 * 5.0;
-        let width = 12.0 - (i as f32 * 2.0);
-        let start = rect.center().x - width / 2.0;
-        clip.line_segment(
-            [egui::pos2(start, y), egui::pos2(start + width, y)],
-            Stroke::new(2.0, palette.on_accent),
-        );
-    }
-    clip.circle_filled(
-        egui::pos2(rect.center().x + 6.0, rect.center().y - 6.0),
-        2.0,
+    painter.rect_filled(rect, 9.0, palette.accent_lo);
+    painter.rect_filled(
+        Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.center().y)),
+        9.0,
+        with_alpha(palette.accent_hi, 70),
+    );
+    painter.rect_filled(rect.shrink(1.0), 8.0, palette.accent);
+    icons::paint(
+        painter,
+        rect.shrink(8.0),
+        Icon::Music,
         palette.on_accent,
+        1.8,
     );
 }
 
@@ -146,7 +144,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                 ui.add_space(2.0);
                 ui.label(
                     RichText::new("Lilt")
-                        .font(display_font(21.0))
+                        .font(display_font(16.0))
                         .color(palette.text),
                 );
                 if !compact {
@@ -161,12 +159,12 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
             ui.add_space(18.0);
 
             let right_reserve = if compact { 154.0 } else { 244.0 };
-            let search_width = (ui.available_width() - right_reserve).clamp(150.0, 410.0);
+            let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
             let frame = egui::Frame::NONE
-                .fill(palette.surface)
-                .stroke(Stroke::new(1.0, palette.border))
-                .corner_radius(10.0)
-                .inner_margin(Margin::symmetric(10, 5));
+                .fill(mix(palette.bg, palette.text, 0.045))
+                .stroke(Stroke::new(1.0, mix(palette.bg, palette.text, 0.09)))
+                .corner_radius(9.0)
+                .inner_margin(Margin::symmetric(11, 7));
             frame.show(ui, |ui| {
                 ui.set_width(search_width - 20.0);
                 ui.horizontal(|ui| {
@@ -722,20 +720,20 @@ fn player_bar(
     let current = app.current_song().cloned();
     let width = ui.available_width();
     let gap = ui.spacing().item_spacing.x;
-    let center_w = 260.0;
+    let center_w = 330.0;
     let side_w = ((width - center_w - gap * 2.0) / 2.0).max(120.0);
     ui.allocate_ui_with_layout(
-        Vec2::new(width, 80.0),
+        Vec2::new(width, 62.0),
         Layout::left_to_right(Align::Center),
         |ui| {
             // Left: artwork + title. A fixed-width column keeps the centre
             // transport independent of the title/artist length.
             ui.allocate_ui_with_layout(
-                Vec2::new(side_w, 76.0),
+                Vec2::new(side_w, 62.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.set_width(side_w);
-                    let cover_size = 54.0;
+                    let cover_size = 44.0;
                     let texture = current
                         .as_ref()
                         .and_then(|song| app.load_cover_texture(ctx, song));
@@ -760,9 +758,9 @@ fn player_bar(
                         app.now_playing = true;
                     }
                     ui.add_space(10.0);
-                    let text_width = (side_w - 92.0).max(90.0);
+                    let text_width = (side_w - 80.0).max(90.0);
                     ui.allocate_ui_with_layout(
-                        Vec2::new(text_width, 54.0),
+                        Vec2::new(text_width, 42.0),
                         Layout::top_down(Align::LEFT),
                         |ui| {
                             ui.add_space(2.0);
@@ -773,7 +771,7 @@ fn player_bar(
                             let title_response = ui.add(
                                 egui::Label::new(
                                     RichText::new(title.clone())
-                                        .size(12.8)
+                                        .size(12.0)
                                         .color(palette.text)
                                         .strong(),
                                 )
@@ -789,7 +787,7 @@ fn player_bar(
                                 .unwrap_or_else(|| {
                                     app.t("Your local library", "你的本地曲库").to_owned()
                                 });
-                            ui.label(RichText::new(subtitle).size(10.5).color(palette.muted));
+                            ui.label(RichText::new(subtitle).size(10.0).color(palette.faint));
                         },
                     );
                     if !compact && current.as_ref().map(|s| s.favorite).unwrap_or(false) {
@@ -800,16 +798,16 @@ fn player_bar(
 
             // Center: transport + seek
             ui.allocate_ui_with_layout(
-                Vec2::new(center_w, 76.0),
+                Vec2::new(center_w, 62.0),
                 Layout::top_down(Align::Center),
                 |ui| {
                     ui.set_width(center_w);
-                    ui.add_space(2.0);
+                    ui.add_space(1.0);
                     ui.allocate_ui_with_layout(
-                        Vec2::new(ui.available_width(), 44.0),
+                        Vec2::new(ui.available_width(), 38.0),
                         Layout::left_to_right(Align::Center),
                         |ui| {
-                            let group = 28.0 + 30.0 + 40.0 + 30.0 + 28.0 + gap * 4.0 + 4.0;
+                            let group = 26.0 + 28.0 + 36.0 + 28.0 + 26.0 + gap * 4.0 + 4.0;
                             let space = ((ui.available_width() - group) / 2.0).max(0.0);
                             ui.add_space(space);
                             let shuffle_color = if app.shuffle {
@@ -820,7 +818,7 @@ fn player_bar(
                             if icons::icon_button(
                                 ui,
                                 Icon::Shuffle,
-                                28.0,
+                                26.0,
                                 shuffle_color,
                                 palette.surface_hi,
                                 app.t("Shuffle", "随机"),
@@ -832,7 +830,7 @@ fn player_bar(
                             if icons::icon_button(
                                 ui,
                                 Icon::Prev,
-                                30.0,
+                                28.0,
                                 palette.text,
                                 palette.surface_hi,
                                 app.t("Previous", "上一首"),
@@ -842,14 +840,14 @@ fn player_bar(
                                 app.prev_track();
                             }
                             ui.add_space(2.0);
-                            if widgets::play_button(ui, 40.0, app.playing, palette).clicked() {
+                            if widgets::play_button(ui, 36.0, app.playing, palette).clicked() {
                                 app.toggle_play();
                             }
                             ui.add_space(2.0);
                             if icons::icon_button(
                                 ui,
                                 Icon::Next,
-                                30.0,
+                                28.0,
                                 palette.text,
                                 palette.surface_hi,
                                 app.t("Next", "下一首"),
@@ -871,7 +869,7 @@ fn player_bar(
                             if icons::icon_button(
                                 ui,
                                 repeat_icon,
-                                28.0,
+                                26.0,
                                 repeat_color,
                                 palette.surface_hi,
                                 app.t("Repeat", "循环"),
@@ -882,7 +880,7 @@ fn player_bar(
                             }
                         },
                     );
-                    ui.add_space(2.0);
+                    ui.add_space(1.0);
                     let duration = app.duration();
                     let position = app.position().min(duration);
                     let fraction = if duration > 0.0 {
@@ -893,15 +891,15 @@ fn player_bar(
                     ui.horizontal(|ui| {
                         ui.label(
                             RichText::new(format_duration(position))
-                                .font(FontId::monospace(9.5))
+                                .font(FontId::monospace(9.0))
                                 .color(palette.faint),
                         );
-                        let seek_width = (ui.available_width() - 76.0).max(80.0);
+                        let seek_width = (ui.available_width() - 72.0).max(80.0);
                         ui.allocate_ui_with_layout(
-                            Vec2::new(seek_width, 16.0),
+                            Vec2::new(seek_width, 14.0),
                             Layout::left_to_right(Align::Center),
                             |ui| {
-                                let seek = widgets::seek_bar(ui, fraction, palette, 16.0);
+                                let seek = widgets::seek_bar(ui, fraction, palette, 14.0);
                                 if let Some(value) = seek.changed {
                                     app.seek_fraction(value);
                                 }
@@ -909,7 +907,7 @@ fn player_bar(
                         );
                         ui.label(
                             RichText::new(format_duration(duration))
-                                .font(FontId::monospace(9.5))
+                                .font(FontId::monospace(9.0))
                                 .color(palette.faint),
                         );
                     });
@@ -918,14 +916,14 @@ fn player_bar(
 
             // Right: volume, sleep, queue, expand
             ui.allocate_ui_with_layout(
-                Vec2::new(side_w, 76.0),
+                Vec2::new(side_w, 62.0),
                 Layout::right_to_left(Align::Center),
                 |ui| {
                     ui.set_width(side_w);
                     if icons::icon_button(
                         ui,
                         Icon::Expand,
-                        28.0,
+                        26.0,
                         palette.muted,
                         palette.surface_hi,
                         app.t("Open player", "打开播放页"),
@@ -937,7 +935,7 @@ fn player_bar(
                     if icons::icon_button(
                         ui,
                         Icon::MiniPlayer,
-                        28.0,
+                        26.0,
                         if app.state.settings.mini_player {
                             palette.accent
                         } else {
@@ -954,7 +952,7 @@ fn player_bar(
                     let queue_response = icons::icon_button(
                         ui,
                         Icon::Queue,
-                        28.0,
+                        26.0,
                         if app.queue_drawer {
                             palette.accent
                         } else {
@@ -966,10 +964,10 @@ fn player_bar(
                     if queue_count > 0 {
                         let badge = Rect::from_center_size(
                             queue_response.rect.right_top() + Vec2::new(-3.0, 5.0),
-                            Vec2::splat(14.0),
+                            Vec2::splat(13.0),
                         );
                         ui.painter()
-                            .circle_filled(badge.center(), 7.0, palette.accent);
+                            .circle_filled(badge.center(), 6.5, palette.accent);
                         ui.painter().text(
                             badge.center(),
                             Align2::CENTER_CENTER,
@@ -986,7 +984,7 @@ fn player_bar(
                         if icons::icon_button(
                             ui,
                             Icon::Clock,
-                            28.0,
+                            26.0,
                             palette.accent,
                             palette.surface_hi,
                             app.t("Sleep timer", "睡眠定时"),
@@ -1005,7 +1003,7 @@ fn player_bar(
                     } else if icons::icon_button(
                         ui,
                         Icon::Clock,
-                        28.0,
+                        26.0,
                         palette.muted,
                         palette.surface_hi,
                         app.t("Sleep timer", "睡眠定时"),
@@ -1018,7 +1016,7 @@ fn player_bar(
                         ui.add_space(4.0);
                         let mut volume = app.state.settings.volume;
                         let response = ui.allocate_ui_with_layout(
-                            Vec2::new(128.0, 20.0),
+                            Vec2::new(104.0, 18.0),
                             Layout::left_to_right(Align::Center),
                             |ui| widgets::volume_slider(ui, volume, palette),
                         );
@@ -1063,16 +1061,19 @@ pub(crate) fn queue_overlay(
     }
     let eased = crate::ui::motion::ease_out_cubic(progress);
     let margin = 16.0;
-    let panel_w = (screen.width() * 0.38)
-        .clamp(280.0, 360.0)
-        .min((screen.width() - margin * 2.0).max(1.0));
+    let panel_w = 306.0_f32.min((screen.width() - margin * 2.0).max(1.0));
     // At zero the panel sits just beyond the right edge; at one it leaves the
     // usual margin. Easing is applied to the travel, not the width, so the
     // list itself never stretches.
     let left = screen.right() - (panel_w + margin) * eased;
+    let (top_margin, bottom_margin) = if app.now_playing {
+        (56.0, 104.0)
+    } else {
+        (68.0, 86.0)
+    };
     let panel = Rect::from_min_max(
-        egui::pos2(left, screen.top() + margin),
-        egui::pos2(left + panel_w, screen.bottom() - margin),
+        egui::pos2(left, screen.top() + top_margin),
+        egui::pos2(left + panel_w, screen.bottom() - bottom_margin),
     );
     egui::Area::new(egui::Id::new("queue_drawer_overlay"))
         .fixed_pos(screen.min)
@@ -1100,7 +1101,7 @@ pub(crate) fn queue_overlay(
                 panel,
                 16.0,
                 panel_fill,
-                Stroke::new(1.0, with_alpha(palette.text, 30)),
+                Stroke::new(1.0, mix(panel_fill, palette.text, 0.09)),
                 egui::StrokeKind::Inside,
             );
             let inner = panel.shrink2(Vec2::new(14.0, 12.0));
@@ -1110,15 +1111,15 @@ pub(crate) fn queue_overlay(
                     .layout(Layout::top_down(Align::Min)),
             );
             child.set_clip_rect(inner.intersect(ui.clip_rect()));
-            queue_drawer(app, &mut child, palette);
+            queue_drawer(app, &mut child, palette, panel_fill);
         });
 }
 
-pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, panel_fill: Color32) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(app.t("Play queue", "播放队列"))
-                .font(display_font(18.0))
+                .font(display_font(14.0))
                 .color(palette.text),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1187,7 +1188,7 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     continue;
                 };
                 let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 50.0), Sense::click());
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
                 let is_current = index == current_index;
                 if is_current && app.queue_scroll_to_current {
                     ui.scroll_to_rect(rect, Some(Align::Center));
@@ -1195,9 +1196,10 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
                 if is_current {
                     ui.painter()
-                        .rect_filled(rect, 8.0, with_alpha(palette.accent, 14));
+                        .rect_filled(rect, 8.0, mix(panel_fill, palette.accent, 0.10));
                 } else if response.hovered() {
-                    ui.painter().rect_filled(rect, 8.0, palette.surface_hi);
+                    ui.painter()
+                        .rect_filled(rect, 8.0, mix(panel_fill, palette.text, 0.05));
                 }
                 let art = Rect::from_center_size(
                     egui::pos2(rect.left() + 22.0, rect.center().y),
@@ -1275,15 +1277,23 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 fn draw_toast(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette) {
     let Some(toast) = &app.toast else { return };
     let text = toast.text.clone();
+    let elapsed = toast.born.elapsed().as_secs_f32();
+    let enter = (elapsed / crate::ui::motion::TOAST_SECONDS).clamp(0.0, 1.0);
+    let exit = ((1.9 - elapsed) / crate::ui::motion::TOAST_SECONDS).clamp(0.0, 1.0);
+    let alpha = crate::ui::motion::ease_out_cubic(enter.min(exit));
+    let rise = (1.0 - crate::ui::motion::ease_out_cubic(enter)) * 10.0;
+    let fill = mix(palette.surface, palette.text, 0.04);
     egui::Area::new(egui::Id::new("toast"))
-        .anchor(Align2::LEFT_BOTTOM, [18.0, -108.0])
+        .anchor(Align2::CENTER_BOTTOM, [0.0, -116.0 + rise])
         .order(egui::Order::Tooltip)
+        .fade_in(false)
         .show(ctx, |ui| {
+            ui.set_opacity(alpha);
             egui::Frame::NONE
-                .fill(palette.surface)
-                .stroke(Stroke::new(1.0, palette.border_strong))
-                .corner_radius(10.0)
-                .inner_margin(Margin::symmetric(12, 8))
+                .fill(fill)
+                .stroke(Stroke::new(1.0, mix(fill, palette.text, 0.10)))
+                .corner_radius(11.0)
+                .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
                     ui.set_max_width(400.0);
                     ui.horizontal(|ui| {
@@ -1302,4 +1312,7 @@ fn draw_toast(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette) {
                     });
                 });
         });
+    if elapsed < 1.9 {
+        ctx.request_repaint();
+    }
 }

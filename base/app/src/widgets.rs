@@ -26,20 +26,22 @@ pub fn nav_item(
     palette: &Palette,
 ) -> Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
     let hovered = response.hovered();
     if selected {
-        ui.painter().rect_filled(rect, 8.0, palette.accent_dim);
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(palette.sidebar, palette.accent, 0.12));
         ui.painter().rect_filled(
             Rect::from_min_size(
                 egui::pos2(rect.left(), rect.center().y - 8.0),
-                Vec2::new(2.5, 16.0),
+                Vec2::new(3.0, 16.0),
             ),
             2.0,
             palette.accent,
         );
     } else if hovered {
-        ui.painter().rect_filled(rect, 8.0, palette.surface_hi);
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(palette.sidebar, palette.text, 0.055));
     }
     let icon_color = if selected {
         palette.accent
@@ -51,7 +53,7 @@ pub fn nav_item(
     if collapsed {
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(rect.center(), Vec2::splat(18.0)),
+            Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
             icon,
             icon_color,
             1.5,
@@ -61,50 +63,67 @@ pub fn nav_item(
         icons::paint(
             ui.painter(),
             Rect::from_min_size(
-                egui::pos2(rect.left() + 12.0, rect.center().y - 8.5),
-                Vec2::splat(17.0),
+                egui::pos2(rect.left() + 9.0, rect.center().y - 7.0),
+                Vec2::splat(14.0),
             ),
             icon,
             icon_color,
             1.5,
         );
         ui.painter().text(
-            egui::pos2(rect.left() + 38.0, rect.center().y),
+            egui::pos2(rect.left() + 31.0, rect.center().y),
             Align2::LEFT_CENTER,
             label,
-            FontId::proportional(13.0),
-            if selected { palette.text } else { icon_color },
+            FontId::proportional(12.0),
+            if selected { palette.accent } else { icon_color },
         );
         response
     }
 }
 
 pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Palette) -> Response {
-    let mut content = egui::text::LayoutJob::default();
-    if icon.is_some() {
-        content.append("    ", 0.0, egui::TextFormat::default());
-    }
-    content.append(
-        label,
-        0.0,
-        egui::TextFormat {
-            font_id: FontId::proportional(13.0),
-            color: palette.on_accent,
-            valign: egui::Align::Center,
-            ..Default::default()
-        },
+    let font = FontId::proportional(12.5);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, palette.on_accent);
+    let icon_w = if icon.is_some() { 20.0 } else { 0.0 };
+    let size = Vec2::new(galley.size().x + icon_w + 24.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let press = ui.ctx().animate_bool_with_time(
+        ui.id().with("primary-press"),
+        response.is_pointer_button_down_on(),
+        0.09,
     );
-    let button = egui::Button::new(content)
-        .fill(palette.accent)
-        .stroke(Stroke::NONE)
-        .corner_radius(9.0)
-        .min_size(Vec2::new(0.0, 34.0));
-    let response = ui.add(button);
+    let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.035));
+    let hover = response.hovered();
+    let fill = if hover {
+        mix(palette.accent, Color32::WHITE, 0.08)
+    } else {
+        palette.accent
+    };
+    ui.painter().rect_filled(draw, 8.0, palette.accent_lo);
+    ui.painter().rect_filled(
+        Rect::from_min_max(draw.min, egui::pos2(draw.right(), draw.center().y)),
+        8.0,
+        with_alpha(palette.accent_hi, 58),
+    );
+    ui.painter().rect_filled(draw.shrink(1.0), 7.0, fill);
+    let text_pos = if icon.is_some() {
+        egui::pos2(
+            draw.left() + 13.0 + icon_w,
+            draw.center().y - galley.size().y / 2.0,
+        )
+    } else {
+        egui::pos2(
+            draw.center().x - galley.size().x / 2.0,
+            draw.center().y - galley.size().y / 2.0,
+        )
+    };
     if let Some(icon) = icon {
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
-                egui::pos2(response.rect.left() + 16.0, response.rect.center().y),
+                egui::pos2(draw.left() + 13.0 + 7.0, draw.center().y),
                 Vec2::splat(14.0),
             ),
             icon,
@@ -112,35 +131,50 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
             1.6,
         );
     }
+    ui.painter().galley(text_pos, galley, palette.on_accent);
     response
 }
 
 pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Palette) -> Response {
-    let mut content = egui::text::LayoutJob::default();
-    if icon.is_some() {
-        content.append("    ", 0.0, egui::TextFormat::default());
-    }
-    content.append(
-        label,
-        0.0,
-        egui::TextFormat {
-            font_id: FontId::proportional(12.5),
-            color: palette.text,
-            valign: egui::Align::Center,
-            ..Default::default()
-        },
+    let font = FontId::proportional(12.0);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, palette.text);
+    let icon_w = if icon.is_some() { 19.0 } else { 0.0 };
+    let size = Vec2::new(galley.size().x + icon_w + 22.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let press = ui.ctx().animate_bool_with_time(
+        ui.id().with("ghost-press"),
+        response.is_pointer_button_down_on(),
+        0.09,
     );
-    let button = egui::Button::new(content)
-        .fill(palette.surface_hi)
-        .stroke(Stroke::new(1.0, palette.border))
-        .corner_radius(9.0)
-        .min_size(Vec2::new(0.0, 32.0));
-    let response = ui.add(button);
+    let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.035));
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(draw, 8.0, mix(palette.bg, palette.text, 0.06));
+    }
+    ui.painter().rect_stroke(
+        draw,
+        8.0,
+        Stroke::new(1.0, mix(palette.bg, palette.text, 0.13)),
+        StrokeKind::Inside,
+    );
+    let text_pos = if icon.is_some() {
+        egui::pos2(
+            draw.left() + 12.0 + icon_w,
+            draw.center().y - galley.size().y / 2.0,
+        )
+    } else {
+        egui::pos2(
+            draw.center().x - galley.size().x / 2.0,
+            draw.center().y - galley.size().y / 2.0,
+        )
+    };
     if let Some(icon) = icon {
         icons::paint(
             ui.painter(),
             Rect::from_center_size(
-                egui::pos2(response.rect.left() + 15.0, response.rect.center().y),
+                egui::pos2(draw.left() + 12.0 + 6.5, draw.center().y),
                 Vec2::splat(13.0),
             ),
             icon,
@@ -148,75 +182,73 @@ pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pale
             1.5,
         );
     }
+    ui.painter().galley(text_pos, galley, palette.text);
     response
 }
 
 pub fn chip(ui: &mut Ui, text: &str, selected: bool, palette: &Palette) -> Response {
-    let font = FontId::proportional(12.0);
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        font,
-        if selected {
-            palette.on_accent
-        } else {
-            palette.muted
-        },
-    );
-    let size = Vec2::new(galley.size().x + 22.0, 27.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let fill = if selected {
+    let font = FontId::proportional(11.5);
+    let text_color = if selected {
         palette.accent
+    } else {
+        palette.muted
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, text_color);
+    let size = Vec2::new(galley.size().x + 26.0, 28.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let press = ui.ctx().animate_bool_with_time(
+        ui.id().with("chip-press"),
+        response.is_pointer_button_down_on(),
+        0.09,
+    );
+    let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.03));
+    let fill = if selected {
+        mix(palette.bg, palette.accent, 0.14)
     } else if response.hovered() {
-        palette.surface_hi
+        mix(palette.bg, palette.text, 0.06)
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, 13.0, fill);
-    if !selected {
-        ui.painter().rect_stroke(
-            rect,
-            13.0,
-            Stroke::new(1.0, palette.border),
-            StrokeKind::Inside,
-        );
-    }
+    ui.painter().rect_filled(draw, 14.0, fill);
+    ui.painter().rect_stroke(
+        draw,
+        14.0,
+        Stroke::new(
+            1.0,
+            if selected {
+                mix(palette.bg, palette.accent, 0.38)
+            } else {
+                mix(palette.bg, palette.text, 0.10)
+            },
+        ),
+        StrokeKind::Inside,
+    );
     ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, palette.text);
+        .galley(draw.center() - galley.size() / 2.0, galley, text_color);
     response
 }
 
 pub fn toggle_switch(ui: &mut Ui, value: &mut bool, palette: &Palette) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(38.0, 22.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(34.0, 19.0), Sense::click());
     if response.clicked() {
         *value = !*value;
     }
-    let fill = if *value {
-        palette.accent
-    } else {
-        palette.surface_hi
-    };
-    ui.painter().rect_filled(rect, 11.0, fill);
-    if !*value {
-        ui.painter().rect_stroke(
-            rect,
-            11.0,
-            Stroke::new(1.0, palette.border_strong),
-            StrokeKind::Inside,
-        );
-    }
-    let knob_x = if *value {
-        rect.right() - 11.0
-    } else {
-        rect.left() + 11.0
-    };
+    let on = ui
+        .ctx()
+        .animate_bool_with_time(ui.id().with("switch-on"), *value, 0.16);
+    let fill = mix(
+        with_alpha(palette.text, 34),
+        with_alpha(palette.accent, 170),
+        on,
+    );
+    ui.painter().rect_filled(rect, 10.0, fill);
+    let knob_x = egui::lerp((rect.left() + 9.5)..=(rect.right() - 9.5), on);
     ui.painter().circle_filled(
         egui::pos2(knob_x, rect.center().y),
-        8.0,
-        if *value {
-            palette.on_accent
-        } else {
-            palette.muted
-        },
+        7.5,
+        mix(with_alpha(palette.text, 200), palette.on_accent, on),
     );
     response
 }
@@ -227,26 +259,65 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
     let press = ui.ctx().animate_bool_with_time(
         ui.id().with("play-press"),
         response.is_pointer_button_down_on(),
-        0.10,
+        0.09,
     );
     let morph = ui
         .ctx()
-        .animate_bool_with_time(ui.id().with("play-morph"), playing, 0.18);
-    let radius = size * 0.5 * (1.0 - press * 0.035);
-    if hovered || press > 0.0 {
-        ui.painter().circle_filled(
-            rect.center(),
-            radius + 3.0,
-            with_alpha(palette.accent, (26.0 + press * 20.0) as u8),
-        );
+        .animate_bool_with_time(ui.id().with("play-morph"), playing, 0.24);
+    let radius = size * 0.5 * (1.0 - press * 0.08);
+    let center = rect.center();
+    let shadow = with_alpha(Color32::BLACK, 74 - (press * 24.0) as u8);
+    ui.painter()
+        .circle_filled(center + Vec2::new(0.0, 5.0), radius, shadow);
+    if hovered && press < 0.5 {
+        ui.painter()
+            .circle_filled(center, radius + 3.0, with_alpha(palette.accent, 24));
     }
     ui.painter()
-        .circle_filled(rect.center(), radius, palette.accent);
-    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(size * 0.46));
+        .circle_filled(center, radius, palette.accent_lo);
+    ui.painter().circle_filled(
+        center - Vec2::new(0.0, radius * 0.12),
+        radius * 0.94,
+        if hovered {
+            mix(palette.accent, Color32::WHITE, 0.06)
+        } else {
+            palette.accent
+        },
+    );
+    ui.painter().circle_filled(
+        center - Vec2::new(radius * 0.20, radius * 0.30),
+        radius * 0.62,
+        with_alpha(palette.accent_hi, if hovered { 92 } else { 72 }),
+    );
+
+    // One-shot ring on every play/pause state change.
+    let now = ui.ctx().input(|input| input.time);
+    let last_id = ui.id().with("play-last-state");
+    let pulse_id = ui.id().with("play-ring-start");
+    let last = ui.ctx().data(|data| data.get_temp::<bool>(last_id));
+    if last.is_some() && last != Some(playing) {
+        ui.ctx().data_mut(|data| data.insert_temp(pulse_id, now));
+    }
+    ui.ctx().data_mut(|data| data.insert_temp(last_id, playing));
+    if let Some(start) = ui.ctx().data(|data| data.get_temp::<f64>(pulse_id)) {
+        let elapsed = now - start;
+        if (0.0..0.62).contains(&elapsed) {
+            let t = (elapsed / 0.62) as f32;
+            ui.painter().circle_stroke(
+                center,
+                radius * (1.0 + 0.5 * t),
+                Stroke::new(1.0, with_alpha(palette.accent, (140.0 * (1.0 - t)) as u8)),
+            );
+            ui.ctx().request_repaint();
+        }
+    }
+
+    let play_scale = 0.55 + 0.45 * (1.0 - morph);
+    let pause_scale = 0.55 + 0.45 * morph;
     if morph < 0.999 {
         icons::paint(
             ui.painter(),
-            icon_rect,
+            Rect::from_center_size(center, Vec2::splat(size * 0.46 * play_scale)),
             Icon::Play,
             with_alpha(palette.on_accent, ((1.0 - morph) * 255.0) as u8),
             2.0,
@@ -255,7 +326,7 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
     if morph > 0.001 {
         icons::paint(
             ui.painter(),
-            icon_rect,
+            Rect::from_center_size(center, Vec2::splat(size * 0.46 * pause_scale)),
             Icon::Pause,
             with_alpha(palette.on_accent, (morph * 255.0) as u8),
             2.0,
@@ -401,31 +472,142 @@ pub struct SeekResponse {
 }
 
 pub fn seek_bar(ui: &mut Ui, fraction: f64, palette: &Palette, height: f32) -> SeekResponse {
+    seek_bar_impl(ui, fraction, None, palette, height)
+}
+
+/// Seek bar with a live time bubble while dragging. The caller passes the
+/// current position and duration in seconds; the bubble shows both the target
+/// time and the remaining time without needing a second overlay layer.
+pub fn seek_bar_timed(
+    ui: &mut Ui,
+    fraction: f64,
+    position: f64,
+    duration: f64,
+    palette: &Palette,
+    height: f32,
+) -> SeekResponse {
+    seek_bar_impl(ui, fraction, Some((position, duration)), palette, height)
+}
+
+fn seek_bar_impl(
+    ui: &mut Ui,
+    fraction: f64,
+    times: Option<(f64, f64)>,
+    palette: &Palette,
+    height: f32,
+) -> SeekResponse {
     let width = ui.available_width().max(10.0);
+    let bar_height = height.max(if times.is_some() { 30.0 } else { 12.0 });
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(width, height.max(12.0)), Sense::click_and_drag());
+        ui.allocate_exact_size(Vec2::new(width, bar_height), Sense::click_and_drag());
+    let hovered = response.hovered();
+    let dragged = response.dragged();
+    let pointer_fraction = response
+        .interact_pointer_pos()
+        .map(|pos| ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0));
+    let shown_fraction = if dragged {
+        pointer_fraction.unwrap_or(fraction.clamp(0.0, 1.0) as f32) as f64
+    } else {
+        fraction.clamp(0.0, 1.0)
+    };
+    let rail_h = if dragged {
+        6.0
+    } else if hovered {
+        5.0
+    } else {
+        3.0
+    };
+    let rail_y = if times.is_some() {
+        rect.bottom() - 7.0
+    } else {
+        rect.center().y
+    };
     let rail = Rect::from_min_size(
-        egui::pos2(rect.left(), rect.center().y - 1.6),
-        Vec2::new(rect.width(), 3.2),
+        egui::pos2(rect.left(), rail_y - rail_h / 2.0),
+        Vec2::new(rect.width(), rail_h),
     );
+    let rail_alpha = if dragged {
+        54
+    } else if hovered {
+        42
+    } else {
+        32
+    };
     ui.painter()
-        .rect_filled(rail, 2.0, with_alpha(palette.text, 24));
-    let fraction = fraction.clamp(0.0, 1.0);
+        .rect_filled(rail, rail_h / 2.0, with_alpha(palette.text, rail_alpha));
     let filled = Rect::from_min_size(
         rail.min,
-        Vec2::new(rail.width() * fraction as f32, rail.height()),
+        Vec2::new(rail.width() * shown_fraction as f32, rail.height()),
     );
-    ui.painter().rect_filled(filled, 2.0, palette.accent);
-    let thumb = egui::pos2(
-        rect.left() + rect.width() * fraction as f32,
-        rect.center().y,
-    );
-    if response.hovered() || response.dragged() {
-        ui.painter().circle_filled(thumb, 6.0, palette.accent);
-        ui.painter().circle_filled(thumb, 2.4, palette.on_accent);
-    } else {
-        ui.painter().circle_filled(thumb, 4.0, palette.accent);
+    ui.painter()
+        .rect_filled(filled, rail_h / 2.0, palette.accent);
+    if hovered || dragged {
+        for tick in [0.27_f32, 0.545, 0.79] {
+            let x = rect.left() + rect.width() * tick;
+            ui.painter().line_segment(
+                [
+                    egui::pos2(x, rail.center().y - 4.5),
+                    egui::pos2(x, rail.center().y + 4.5),
+                ],
+                Stroke::new(1.0, with_alpha(palette.text, 56)),
+            );
+        }
     }
+    let thumb = egui::pos2(
+        rect.left() + rect.width() * shown_fraction as f32,
+        rail.center().y,
+    );
+    let thumb_radius = if dragged {
+        7.0
+    } else if hovered {
+        6.5
+    } else {
+        5.5
+    };
+    if hovered || dragged {
+        ui.painter().circle_filled(
+            thumb,
+            thumb_radius + if dragged { 7.0 } else { 5.0 },
+            with_alpha(palette.accent, if dragged { 46 } else { 34 }),
+        );
+    }
+    ui.painter()
+        .circle_filled(thumb, thumb_radius, palette.accent);
+    ui.painter()
+        .circle_filled(thumb, (thumb_radius * 0.38).max(1.5), palette.on_accent);
+
+    if let Some((position, duration)) = times {
+        if dragged {
+            let preview = duration * shown_fraction;
+            let left = format_clock(duration - preview);
+            let label = format!("{}  -{}", format_clock(preview), left);
+            let galley = ui
+                .painter()
+                .layout_no_wrap(label, FontId::monospace(10.0), palette.text);
+            let bubble_w = galley.size().x + 18.0;
+            let bubble = Rect::from_min_size(
+                egui::pos2(
+                    (thumb.x - bubble_w / 2.0)
+                        .clamp(rect.left(), (rect.right() - bubble_w).max(rect.left())),
+                    (rail.top() - 30.0).max(rect.top()),
+                ),
+                Vec2::new(bubble_w, 23.0),
+            );
+            ui.painter()
+                .rect_filled(bubble, 9.0, Color32::from_rgb(0x17, 0x13, 0x11));
+            ui.painter().rect_stroke(
+                bubble,
+                9.0,
+                Stroke::new(1.0, with_alpha(palette.text, 28)),
+                StrokeKind::Inside,
+            );
+            ui.painter()
+                .galley(bubble.center() - galley.size() / 2.0, galley, palette.text);
+        } else {
+            let _ = (position, duration);
+        }
+    }
+
     let mut changed = None;
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
@@ -436,28 +618,52 @@ pub fn seek_bar(ui: &mut Ui, fraction: f64, palette: &Palette, height: f32) -> S
     SeekResponse { response, changed }
 }
 
+fn format_clock(seconds: f64) -> String {
+    let seconds = seconds.max(0.0).round() as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 pub fn volume_slider(ui: &mut Ui, value: f32, palette: &Palette) -> Option<f32> {
     let width = ui.available_width().clamp(60.0, 130.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::click_and_drag());
+    let rail_left = rect.left() + 22.0;
+    let rail_w = (rect.width() - 28.0).max(8.0);
+    let drag = response.dragged();
+    let hover = response.hovered();
+    let rail_h = if drag {
+        5.0
+    } else if hover {
+        4.0
+    } else {
+        3.0
+    };
     let rail = Rect::from_min_size(
-        egui::pos2(rect.left() + 22.0, rect.center().y - 1.5),
-        Vec2::new(rect.width() - 28.0, 3.0),
+        egui::pos2(rail_left, rect.center().y - rail_h / 2.0),
+        Vec2::new(rail_w, rail_h),
     );
     ui.painter()
-        .rect_filled(rail, 2.0, with_alpha(palette.text, 24));
+        .rect_filled(rail, rail_h / 2.0, with_alpha(palette.text, 34));
     let filled = Rect::from_min_size(
         rail.min,
         Vec2::new(rail.width() * value.clamp(0.0, 1.0), rail.height()),
     );
-    ui.painter().rect_filled(filled, 2.0, palette.accent);
-    ui.painter().circle_filled(
-        egui::pos2(
-            rail.left() + rail.width() * value.clamp(0.0, 1.0),
-            rail.center().y,
-        ),
-        3.5,
-        palette.accent,
+    ui.painter().rect_filled(
+        filled,
+        rail_h / 2.0,
+        if drag {
+            palette.accent
+        } else {
+            with_alpha(palette.text, 140)
+        },
     );
+    let thumb_x = rail.left() + rail.width() * value.clamp(0.0, 1.0);
+    if hover || drag {
+        ui.painter().circle_filled(
+            egui::pos2(thumb_x, rail.center().y),
+            if drag { 5.0 } else { 4.5 },
+            palette.text,
+        );
+    }
     let icon = if value <= 0.001 {
         Icon::VolumeMute
     } else {
@@ -470,10 +676,14 @@ pub fn volume_slider(ui: &mut Ui, value: f32, palette: &Palette) -> Option<f32> 
             Vec2::splat(15.0),
         ),
         icon,
-        palette.muted,
+        if hover || drag {
+            palette.text
+        } else {
+            palette.muted
+        },
         1.4,
     );
-    if response.dragged() || response.clicked() {
+    if drag || response.clicked() {
         if let Some(pos) = response.interact_pointer_pos() {
             return Some(((pos.x - rail.left()) / rail.width()).clamp(0.0, 1.0));
         }

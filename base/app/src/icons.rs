@@ -602,13 +602,30 @@ pub fn icon_button_scaled(
             hover,
         );
     }
+    let press = ui.ctx().animate_bool_with_time(
+        ui.id().with("icon-press"),
+        response.is_pointer_button_down_on(),
+        0.09,
+    );
+    let icon_scale = 1.0 - press * 0.12;
     paint(
         ui.painter(),
-        Rect::from_center_size(rect.center(), Vec2::splat((size * 0.52).max(0.5))),
+        Rect::from_center_size(
+            rect.center(),
+            Vec2::splat((size * 0.52 * icon_scale).max(0.5)),
+        ),
         icon,
         color,
         (1.6 * scale).max(0.3),
     );
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.shrink(1.0),
+            7.0 * scale,
+            Stroke::new(1.5 * scale, color),
+            StrokeKind::Inside,
+        );
+    }
     if !tooltip.is_empty() {
         response.clone().on_hover_text(tooltip)
     } else {

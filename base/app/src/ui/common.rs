@@ -226,7 +226,7 @@ pub fn song_table(
         };
         let is_current = app.current_key.as_deref() == Some(song.key.as_str());
         let selected = app.selected.contains(&song.key);
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 46.0), Sense::click());
         let hovered = response.hovered();
         if is_current && app.scroll_to_current {
             ui.scroll_to_rect(rect, Some(Align::Center));
@@ -234,12 +234,13 @@ pub fn song_table(
         }
         if selected {
             ui.painter()
-                .rect_filled(rect, 7.0, with_alpha(palette.accent, 18));
+                .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.14));
         } else if is_current {
             ui.painter()
-                .rect_filled(rect, 7.0, with_alpha(palette.accent, 11));
+                .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.09));
         } else if hovered {
-            ui.painter().rect_filled(rect, 7.0, palette.surface_hi);
+            ui.painter()
+                .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.045));
         }
 
         let check_rect = Rect::from_center_size(
@@ -296,15 +297,15 @@ pub fn song_table(
         }
 
         let title_rect = Rect::from_min_max(
-            egui::pos2(rect.left() + title_x, rect.top() + 7.0),
-            egui::pos2(rect.left() + album_x - 8.0, rect.bottom() - 5.0),
+            egui::pos2(rect.left() + title_x, rect.top() + 6.0),
+            egui::pos2(rect.left() + album_x - 8.0, rect.bottom() - 4.0),
         );
         let clip = ui.painter().with_clip_rect(title_rect);
         clip.text(
-            egui::pos2(title_rect.left(), title_rect.top() + 8.0),
+            egui::pos2(title_rect.left(), title_rect.top() + 7.0),
             Align2::LEFT_CENTER,
             song.display_title(),
-            FontId::proportional(13.0),
+            FontId::proportional(12.5),
             if is_current {
                 palette.accent
             } else {
@@ -312,7 +313,7 @@ pub fn song_table(
             },
         );
         clip.text(
-            egui::pos2(title_rect.left(), title_rect.bottom() - 8.0),
+            egui::pos2(title_rect.left(), title_rect.bottom() - 7.0),
             Align2::LEFT_CENTER,
             format!(
                 "{}{}{}",
@@ -320,8 +321,8 @@ pub fn song_table(
                 if song.year.is_empty() { "" } else { "  ·  " },
                 song.year
             ),
-            FontId::proportional(11.0),
-            palette.muted,
+            FontId::proportional(10.0),
+            palette.faint,
         );
         if song.favorite {
             icons::paint(
@@ -346,8 +347,8 @@ pub fn song_table(
                 egui::pos2(album_rect.left(), album_rect.center().y),
                 Align2::LEFT_CENTER,
                 song.display_album(),
-                FontId::proportional(11.5),
-                palette.muted,
+                FontId::proportional(11.0),
+                palette.faint,
             );
         }
         if show_plays {
@@ -355,8 +356,8 @@ pub fn song_table(
                 egui::pos2(rect.left() + plays_x, rect.center().y),
                 Align2::RIGHT_CENTER,
                 song.play_count.to_string(),
-                FontId::monospace(11.0),
-                palette.muted,
+                FontId::monospace(10.5),
+                palette.faint,
             );
         }
         ui.painter().text(
@@ -366,7 +367,7 @@ pub fn song_table(
             ),
             Align2::RIGHT_CENTER,
             format_duration(song.duration),
-            FontId::monospace(11.0),
+            FontId::monospace(10.5),
             palette.faint,
         );
 

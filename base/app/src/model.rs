@@ -724,7 +724,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             // `in.krosbits.musicolet.b.a(Context)` 0x001e writes THMR_BT = "2".
-            theme: ThemeMode::Black,
+            theme: ThemeMode::Dark,
             accent: Accent::Ember,
             language: Language::En,
             // `b.a` 0x0016 writes key_folder_structure = "1" (hierarchical).
@@ -1264,7 +1264,7 @@ mod tests {
     #[test]
     fn defaults_match_the_target() {
         let settings = Settings::default();
-        assert_eq!(settings.theme, ThemeMode::Black);
+        assert_eq!(settings.theme, ThemeMode::Dark);
         assert!(settings.folder_hierarchical);
         assert!(!settings.previous_always);
         assert_eq!(settings.min_play_percent, 30);

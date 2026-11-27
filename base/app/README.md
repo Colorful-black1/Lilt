@@ -121,24 +121,24 @@ Set `LILT_DATA_DIR` to use a different data folder.
   transport group stays at the window centre and previous/next align with play
   regardless of the song title length.
 - **Lyrics-first now-playing page.** The overlay uses two columns: cover and song facts on
-  the left, a large lyric sheet on the right, and one transport bar along the bottom. The
-  lyric sheet and controls have no card fill or border and sit on the cover-tinted page
-  background. A full-window progress line separates the lyrics from the controls; the
-  played part uses the theme accent. Quick actions sit at the two outer edges while
+  the left, a large lyric sheet on the right, and a full-width seek row with a three-column
+  transport bar along the bottom. The lyric sheet and controls have no card fill or border
+  and sit on the cover-tinted page background. Dragging the seek row shows a time bubble and
+  the filled part uses the theme accent. Quick actions sit at the two outer edges while
   shuffle, previous, play/pause, next and repeat stay exactly centred; medium windows use
   short labels and the narrowest windows use icons, so no control is clipped. Maximized
   windows expand the content instead of leaving side bars, and the left cover group is
   vertically balanced. The current line follows playback, is kept in the middle, and has a
   short accent underline. Clicking any timed line seeks to it. The **Details** tab keeps Up
   next and the file card. The **Queue** button opens the play queue as a right-side drawer
-  over the player. It slides in, scrolls to the current track, and closes from its X,
-  Escape or a click outside; the list page uses the same drawer.
+  docked above the player bar. It slides in, scrolls to the current track, and closes from
+  its X, Escape or a click outside; the list page uses the same drawer.
 - **Immersive player motion and real spectrum.** The player background now takes its
   palette from the embedded cover (with a generated fallback), cross-fades when the song
   changes and drifts slowly behind the lyrics. The cover has a 1.8 % breathing scale only
   while playing and settles when paused; the play/pause icon morphs, lyric lines ease into
   their emphasis, and the current line keeps the same playback clock. Page changes use a
-  200 ms background fade-through and the player enters with a 220 ms fade plus a 12 px
+  200 ms background fade-through and the player enters with a 320 ms fade plus a 12 px
   rise. On Windows, expanding the mini player tweens the native window from the mini
   player's position to the saved main-window bounds over 260 ms, with reduced motion
   skipping the tween. **Settings → General → Audio → Audio visualizer** draws a 16-band
@@ -268,9 +268,9 @@ Set `LILT_DATA_DIR` to use a different data folder.
   preamp modes, bass boost, virtualizer, 0–200 balance, headroom suggestion and five
   stored device profiles; changes apply to the live audio source and persist after
   restart.
-- Light, dark, black, day/night (06:00–17:59) and follow-system themes, five accent
-  colours, English/Chinese UI, generated cover artwork, accessibility-sized controls and
-  responsive layouts.
+- Light, warm-dark (default), black, day/night (06:00–17:59) and follow-system themes,
+  five accent colours, English/Chinese UI, generated cover artwork, accessibility-sized
+  controls and responsive layouts.
 - A **Sound output** picker with a test tone at the top of Settings, so a Windows default
   pointed at an HDMI screen can be changed without editing files.
 - A separate, installable **Android APK** in `android/` built with Kotlin, Compose,

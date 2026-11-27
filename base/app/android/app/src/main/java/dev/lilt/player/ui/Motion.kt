@@ -27,12 +27,12 @@ import androidx.compose.ui.platform.LocalContext
  * is switched off when the system asks for reduced motion.
  */
 object LiltMotion {
-    const val PressMs = 130
-    const val FastMs = 170
-    const val StandardMs = 230
+    const val PressMs = 90
+    const val FastMs = 160
+    const val StandardMs = 220
     const val EmphasizedMs = 320
     const val ScreenMs = 340
-    const val BackdropMs = 900
+    const val BackdropMs = 700
 
     val EaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
     val EaseInOut = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)

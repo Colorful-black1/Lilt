@@ -7,21 +7,23 @@
 use eframe::egui::{Color32, Context, Id};
 use std::sync::OnceLock;
 
-pub const PRESS_SECONDS: f32 = 0.13;
-pub const FAST_SECONDS: f32 = 0.17;
-pub const STANDARD_SECONDS: f32 = 0.23;
+pub const PRESS_SECONDS: f32 = 0.09;
+pub const FAST_SECONDS: f32 = 0.16;
+pub const STANDARD_SECONDS: f32 = 0.22;
 pub const EMPHASIZED_SECONDS: f32 = 0.32;
-pub const BACKDROP_SECONDS: f32 = 0.90;
+pub const BACKDROP_SECONDS: f32 = 0.70;
 /// Fade-through when the central page changes: new content fades in from the
 /// window background instead of cutting.
 pub const PAGE_FADE_SECONDS: f32 = 0.20;
 /// The now-playing overlay fades in and lifts a few pixels.
-pub const PLAYER_ENTER_SECONDS: f32 = 0.22;
+pub const PLAYER_ENTER_SECONDS: f32 = 0.32;
 /// Native window tween when the mini player expands into the full window.
 pub const MINI_EXPAND_SECONDS: f32 = 0.26;
 /// Right-side drawers slide in and back out at this duration. Keeping it close
-/// to `STANDARD_SECONDS` makes the panel feel attached to the button.
-pub const DRAWER_SECONDS: f32 = 0.24;
+/// to the prototype's 340 ms makes the panel feel attached to the button.
+pub const DRAWER_SECONDS: f32 = 0.34;
+/// Toast entrance and exit. The hold time lives in the caller.
+pub const TOAST_SECONDS: f32 = 0.16;
 
 /// Cubic ease-out for one-shot entrances.
 pub fn ease_out_cubic(t: f32) -> f32 {

@@ -2141,7 +2141,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         "用于高亮、控件和封面。",
                     ),
                     |ui| {
-                        for accent in Accent::ALL {
+                        for accent in Accent::ALL.into_iter().rev() {
                             let color = crate::theme::accent_color(accent, palette.dark);
                             let (rect, response) =
                                 ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());

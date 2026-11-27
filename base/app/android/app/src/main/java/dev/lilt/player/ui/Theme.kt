@@ -22,7 +22,7 @@ fun t(en: String, zh: String): String =
 data class AccentChoice(val id: String, val name: String, val color: Color)
 
 val accents = listOf(
-    AccentChoice("ember", "Ember", Color(0xFFF2B46B)),
+    AccentChoice("ember", "Ember", Color(0xFFEAA574)),
     AccentChoice("sage", "Sage", Color(0xFF9BC49A)),
     AccentChoice("sky", "Sky", Color(0xFF8FB7F0)),
     AccentChoice("rose", "Rose", Color(0xFFE6A0B4)),

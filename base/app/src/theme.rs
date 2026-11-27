@@ -65,6 +65,8 @@ pub struct Palette {
     pub muted: Color32,
     pub faint: Color32,
     pub accent: Color32,
+    pub accent_hi: Color32,
+    pub accent_lo: Color32,
     pub accent_soft: Color32,
     pub accent_dim: Color32,
     pub on_accent: Color32,
@@ -115,67 +117,95 @@ impl Palette {
             }
         };
         let dark = matches!(resolved, ThemeMode::Dark | ThemeMode::Black);
+        let accent_choice = accent;
         let accent = accent_color(accent, dark);
+        // The prototype's ember gradient is intentionally warmer than a plain
+        // white/black mix. Other accents derive the same two stops so every
+        // theme keeps the same "lit from above" play button.
+        let (accent_hi, accent_lo) = match (accent_choice, resolved) {
+            (Accent::Ember, ThemeMode::Light) => (
+                Color32::from_rgb(0xD9, 0x86, 0x68),
+                Color32::from_rgb(0x8E, 0x3D, 0x22),
+            ),
+            (Accent::Ember, _) => (
+                Color32::from_rgb(0xF7, 0xC9, 0xA1),
+                Color32::from_rgb(0xD0, 0x8B, 0x57),
+            ),
+            (_, ThemeMode::Light) => (
+                mix(accent, Color32::WHITE, 0.26),
+                mix(accent, Color32::BLACK, 0.22),
+            ),
+            _ => (
+                mix(accent, Color32::WHITE, 0.34),
+                mix(accent, Color32::BLACK, 0.20),
+            ),
+        };
         match resolved {
             ThemeMode::Light => Palette {
                 dark: false,
-                bg: Color32::from_rgb(0xF5, 0xF1, 0xE9),
-                bg_alt: Color32::from_rgb(0xEE, 0xE8, 0xDC),
-                sidebar: Color32::from_rgb(0xF0, 0xEB, 0xE1),
-                surface: Color32::from_rgb(0xFF, 0xFC, 0xF6),
-                surface_hi: Color32::from_rgb(0xF5, 0xEF, 0xE4),
-                border: Color32::from_rgb(0xE1, 0xD7, 0xC7),
-                border_strong: Color32::from_rgb(0xCF, 0xC2, 0xAE),
-                text: Color32::from_rgb(0x24, 0x1F, 0x19),
-                muted: Color32::from_rgb(0x78, 0x70, 0x65),
-                faint: Color32::from_rgb(0xA6, 0x9D, 0x90),
+                bg: Color32::from_rgb(0xF6, 0xF2, 0xEA),
+                bg_alt: Color32::from_rgb(0xEF, 0xE9, 0xDE),
+                sidebar: Color32::from_rgb(0xF1, 0xEC, 0xE3),
+                surface: Color32::from_rgb(0xFB, 0xF8, 0xF2),
+                surface_hi: Color32::from_rgb(0xEF, 0xE9, 0xDE),
+                border: Color32::from_rgb(0xDC, 0xD3, 0xC4),
+                border_strong: Color32::from_rgb(0xC9, 0xBD, 0xA9),
+                text: Color32::from_rgb(0x1E, 0x1A, 0x16),
+                muted: Color32::from_rgb(0x6F, 0x66, 0x5C),
+                faint: Color32::from_rgb(0x9A, 0x91, 0x85),
                 accent,
+                accent_hi,
+                accent_lo,
                 accent_soft: with_alpha(accent, 26),
                 accent_dim: with_alpha(accent, 12),
-                on_accent: Color32::from_rgb(0xFF, 0xFC, 0xF6),
-                good: Color32::from_rgb(0x3F, 0x7D, 0x5A),
-                warn: Color32::from_rgb(0xA0, 0x6B, 0x1F),
-                danger: Color32::from_rgb(0xA8, 0x3F, 0x38),
+                on_accent: Color32::from_rgb(0xFF, 0xF8, 0xF0),
+                good: Color32::from_rgb(0x3F, 0x6E, 0x58),
+                warn: Color32::from_rgb(0x8A, 0x64, 0x13),
+                danger: Color32::from_rgb(0xA8, 0x4A, 0x44),
             },
             ThemeMode::Black => Palette {
                 dark: true,
-                bg: Color32::from_rgb(0x03, 0x03, 0x04),
+                bg: Color32::from_rgb(0x03, 0x03, 0x03),
                 bg_alt: Color32::from_rgb(0x00, 0x00, 0x00),
                 sidebar: Color32::from_rgb(0x00, 0x00, 0x00),
-                surface: Color32::from_rgb(0x0C, 0x0C, 0x0E),
-                surface_hi: Color32::from_rgb(0x15, 0x15, 0x18),
-                border: Color32::from_rgb(0x23, 0x23, 0x27),
-                border_strong: Color32::from_rgb(0x35, 0x35, 0x3B),
-                text: Color32::from_rgb(0xF1, 0xEE, 0xE7),
-                muted: Color32::from_rgb(0x9A, 0x9A, 0xA1),
-                faint: Color32::from_rgb(0x5F, 0x5F, 0x66),
+                surface: Color32::from_rgb(0x0A, 0x09, 0x08),
+                surface_hi: Color32::from_rgb(0x14, 0x11, 0x10),
+                border: Color32::from_rgb(0x21, 0x1D, 0x1A),
+                border_strong: Color32::from_rgb(0x30, 0x2A, 0x26),
+                text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
+                muted: Color32::from_rgb(0x9B, 0x92, 0x86),
+                faint: Color32::from_rgb(0x64, 0x5C, 0x53),
                 accent,
+                accent_hi,
+                accent_lo,
                 accent_soft: with_alpha(accent, 30),
                 accent_dim: with_alpha(accent, 14),
-                on_accent: Color32::from_rgb(0x12, 0x0D, 0x0A),
-                good: Color32::from_rgb(0x85, 0xC7, 0x9E),
-                warn: Color32::from_rgb(0xD8, 0xAF, 0x68),
-                danger: Color32::from_rgb(0xE1, 0x7A, 0x72),
+                on_accent: Color32::from_rgb(0x1C, 0x14, 0x10),
+                good: Color32::from_rgb(0x8E, 0xCD, 0xB4),
+                warn: Color32::from_rgb(0xD9, 0xAE, 0x66),
+                danger: Color32::from_rgb(0xE7, 0x95, 0x95),
             },
             _ => Palette {
                 dark: true,
-                bg: Color32::from_rgb(0x0F, 0x11, 0x15),
-                bg_alt: Color32::from_rgb(0x0B, 0x0D, 0x11),
-                sidebar: Color32::from_rgb(0x0B, 0x0D, 0x11),
-                surface: Color32::from_rgb(0x17, 0x1A, 0x20),
-                surface_hi: Color32::from_rgb(0x1E, 0x22, 0x2B),
-                border: Color32::from_rgb(0x27, 0x2C, 0x36),
-                border_strong: Color32::from_rgb(0x38, 0x3F, 0x4C),
-                text: Color32::from_rgb(0xF2, 0xEF, 0xE8),
-                muted: Color32::from_rgb(0x97, 0x9E, 0xAB),
-                faint: Color32::from_rgb(0x64, 0x6B, 0x78),
+                bg: Color32::from_rgb(0x0B, 0x0A, 0x09),
+                bg_alt: Color32::from_rgb(0x08, 0x07, 0x06),
+                sidebar: Color32::from_rgb(0x0B, 0x0A, 0x09),
+                surface: Color32::from_rgb(0x13, 0x11, 0x10),
+                surface_hi: Color32::from_rgb(0x1B, 0x18, 0x16),
+                border: Color32::from_rgb(0x26, 0x22, 0x20),
+                border_strong: Color32::from_rgb(0x35, 0x30, 0x2C),
+                text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
+                muted: Color32::from_rgb(0xA3, 0x9A, 0x8E),
+                faint: Color32::from_rgb(0x6F, 0x67, 0x5D),
                 accent,
+                accent_hi,
+                accent_lo,
                 accent_soft: with_alpha(accent, 30),
                 accent_dim: with_alpha(accent, 14),
-                on_accent: Color32::from_rgb(0x14, 0x0F, 0x0B),
-                good: Color32::from_rgb(0x83, 0xC7, 0x9C),
+                on_accent: Color32::from_rgb(0x1C, 0x14, 0x10),
+                good: Color32::from_rgb(0x8E, 0xCD, 0xB4),
                 warn: Color32::from_rgb(0xD9, 0xAE, 0x66),
-                danger: Color32::from_rgb(0xE2, 0x7A, 0x72),
+                danger: Color32::from_rgb(0xE7, 0x95, 0x95),
             },
         }
     }
@@ -356,17 +386,17 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
         (TextStyle::Heading, display_font(22.0)),
-        (TextStyle::Body, body_font(13.5)),
-        (TextStyle::Monospace, FontId::monospace(12.5)),
-        (TextStyle::Button, body_font(13.0)),
-        (TextStyle::Small, body_font(11.5)),
+        (TextStyle::Body, body_font(13.0)),
+        (TextStyle::Monospace, FontId::monospace(12.0)),
+        (TextStyle::Button, body_font(12.5)),
+        (TextStyle::Small, body_font(11.0)),
     ]
     .into();
-    style.spacing.item_spacing = egui::vec2(9.0, 8.0);
-    style.spacing.button_padding = egui::vec2(12.0, 7.0);
+    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    style.spacing.button_padding = egui::vec2(11.0, 6.0);
     style.spacing.interact_size = egui::vec2(30.0, 30.0);
     style.spacing.slider_width = 150.0;
-    style.spacing.slider_rail_height = 4.0;
+    style.spacing.slider_rail_height = 3.0;
     style.spacing.scroll.bar_width = 6.0;
     style.spacing.scroll.floating = true;
     style.visuals = Visuals::dark();
@@ -385,7 +415,7 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
     style.visuals.window_shadow = egui::epaint::Shadow::NONE;
     style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
 
-    let radius = CornerRadius::same(9);
+    let radius = CornerRadius::same(8);
     style.visuals.widgets.noninteractive.bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.noninteractive.weak_bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);

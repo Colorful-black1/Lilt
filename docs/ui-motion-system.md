@@ -31,15 +31,16 @@ The numeric ranges follow the brief, tightened for controls that are used often.
 
 | Token | Android | Desktop | Used for |
 | --- | --- | --- | --- |
-| Press | 130 ms | 130 ms | play button, custom sliders, favourite pop |
-| Fast | 170 ms | 170 ms | icon cross-fade, lyrics emphasis |
-| Standard | 230 ms | 230 ms | list/tab content, title/artist change |
+| Press | 90 ms | 90 ms | play button, custom sliders, favourite pop |
+| Fast | 160 ms | 160 ms | icon cross-fade, lyrics emphasis |
+| Standard | 220 ms | 220 ms | list/tab content, title/artist change |
 | Emphasized | 320 ms | 320 ms | player page entry, drawers |
 | Page fade | 340 ms NavHost | 200 ms fade-through | page/detail changes |
-| Player entrance | 320 ms | 220 ms fade + 12 px rise | now-playing surface |
+| Player entrance | 320 ms | 320 ms fade + 12 px rise | now-playing surface |
 | Mini expand | 230 ms slide | 260 ms native geometry | mini → full player |
-| Backdrop | 900 ms | 900 ms | cover-derived colour change |
+| Backdrop | 700 ms | 700 ms | cover-derived colour change |
 | Breath | 15.6 s round trip | 12 s round trip | very slow cover scale while playing |
+| Toast | 160 ms in / 160 ms out | 160 ms in / 160 ms out | one-line feedback above the transport |
 
 Curves:
 
@@ -58,13 +59,13 @@ continuous atmosphere belongs only to the playback surfaces.
 
 | Element | Purpose | Decision |
 | --- | --- | --- |
-| Play/pause icon | state indication | 170–180 ms cross-fade/scale; no bounce |
-| Press on play button | feedback | 130 ms scale to 0.92–0.95 |
+| Play/pause icon | state indication | 160 ms cross-fade/scale; no bounce |
+| Press on play button | feedback | 90 ms scale to 0.92 |
 | Favourite heart | state indication | one 0.78 → 1.16 → 1.0 pop, favourite only |
-| Cover on player | state indication / atmosphere | 1.8 % breath while playing; returns to 1.0 on pause |
-| Backdrop | spatial consistency | 900 ms colour interpolation; 28 s low-amplitude drift |
-| Album change | preventing a jarring change | 380 ms cover cross-fade, 230 ms title slide |
-| Lyrics line | state indication | 210–230 ms emphasis and 1.03 scale; never a fake timeline |
+| Cover on player | state indication / atmosphere | 1.2 % breath while playing; returns to 1.0 on pause |
+| Backdrop | spatial consistency | 700 ms colour interpolation; 28 s low-amplitude drift |
+| Album change | preventing a jarring change | 380 ms cover cross-fade, 220 ms title slide |
+| Lyrics line | state indication | 160–220 ms emphasis and 1.03 scale; never a fake timeline |
 | Page navigation | spatial consistency | 320 ms slide/fade on Android; 200 ms background fade-through on desktop |
 | Album grid entrance | delight, first view only | 30 ms stagger up to 12 cards, 220 ms fade + 10 px rise |
 | Mini player | spatial consistency | slide/fade/expand, 230 ms |
@@ -87,7 +88,7 @@ immediately and a background scrim fades from 232/255 alpha to zero over 200 ms.
 The top bar, sidebar and player bar stay still, which makes the content area
 read as one surface changing rather than a hard cut.
 
-The now-playing surface has its own entrance. For 220 ms it fades in from the
+The now-playing surface has its own entrance. For 320 ms it fades in from the
 deep cover colour while the content rises 12 px and the cover starts at 96 % of
 its normal size. The area's built-in `fade_in` is disabled so the page below can
 never show through the player during the entrance.

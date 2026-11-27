@@ -20,7 +20,6 @@ use eframe::egui::{
 
 const MAX_CONTENT_WIDTH: f32 = 2200.0;
 const OUTER_MARGIN: f32 = 24.0;
-const LEFT_GAP: f32 = 20.0;
 
 pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let screen = ctx.screen_rect();
@@ -267,48 +266,106 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             let content_width = (screen.width() - OUTER_MARGIN * 2.0)
                 .min(MAX_CONTENT_WIDTH)
                 .max(560.0);
-            let bottom_h = 112.0;
+            let bottom_h = 94.0;
 
             ui.allocate_ui_with_layout(
                 Vec2::new(screen.width(), screen.height()),
                 Layout::top_down(Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.add_space(14.0 + lift);
+                    ui.add_space(6.0 + lift);
 
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(content_width, 26.0),
+                    let (header_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(content_width, 44.0), Sense::hover());
+                    child_ui(
+                        ui,
+                        header_rect,
                         Layout::left_to_right(Align::Center),
                         |ui| {
-                            ui.label(
-                                RichText::new(app.t("NOW PLAYING", "正在播放"))
-                                    .size(9.5)
-                                    .color(with_alpha(ink, 150))
-                                    .strong(),
-                            );
+                            if icons::icon_button(
+                                ui,
+                                Icon::ChevronDown,
+                                34.0,
+                                with_alpha(ink, 210),
+                                mix(cp.deep, ink, 0.08),
+                                app.t("Collapse player", "收起播放页"),
+                            )
+                            .clicked()
+                            {
+                                close = true;
+                            }
+                            ui.add_space(8.0);
+                            ui.vertical(|ui| {
+                                ui.add_space(1.0);
+                                ui.label(
+                                    RichText::new(app.t("NOW PLAYING", "正在播放"))
+                                        .font(display_font(13.0))
+                                        .color(ink),
+                                );
+                                let sub = current
+                                    .as_ref()
+                                    .map(|song| {
+                                        format!(
+                                            "{} · {} · {:.1} kHz",
+                                            app.t("LOCAL", "本地"),
+                                            song.format,
+                                            song.sample_rate as f32 / 1000.0
+                                        )
+                                    })
+                                    .unwrap_or_else(|| app.t("LOCAL MUSIC", "本地音乐").to_owned());
+                                ui.label(
+                                    RichText::new(sub)
+                                        .size(9.0)
+                                        .color(with_alpha(ink, 105))
+                                        .strong(),
+                                );
+                            });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if icons::icon_button(
+                                let queue_count =
+                                    app.active_queue().map(|q| q.songs.len()).unwrap_or(0);
+                                let queue = icons::icon_button(
                                     ui,
-                                    Icon::Close,
-                                    28.0,
-                                    with_alpha(ink, 190),
-                                    with_alpha(ink, 22),
-                                    app.t("Close", "关闭"),
-                                )
-                                .clicked()
-                                {
-                                    close = true;
+                                    Icon::Queue,
+                                    34.0,
+                                    if app.queue_drawer {
+                                        app.palette.accent
+                                    } else {
+                                        with_alpha(ink, 200)
+                                    },
+                                    mix(cp.deep, ink, 0.08),
+                                    app.t("Queue", "队列"),
+                                );
+                                if queue_count > 0 {
+                                    let badge = Rect::from_center_size(
+                                        queue.rect.right_top() + Vec2::new(-2.0, 6.0),
+                                        Vec2::splat(13.0),
+                                    );
+                                    ui.painter().circle_filled(
+                                        badge.center(),
+                                        6.5,
+                                        app.palette.accent,
+                                    );
+                                    ui.painter().text(
+                                        badge.center(),
+                                        Align2::CENTER_CENTER,
+                                        queue_count.to_string(),
+                                        FontId::monospace(8.0),
+                                        app.palette.on_accent,
+                                    );
+                                }
+                                if queue.clicked() {
+                                    open_queue = true;
                                 }
                             });
                         },
                     );
-                    ui.add_space(8.0);
+                    ui.add_space(4.0);
 
-                    let body_h = (screen.bottom() - 14.0 - bottom_h - ui.cursor().top()).max(250.0);
-                    let left_w = (content_width * 0.32)
-                        .clamp(250.0, 560.0)
-                        .min(content_width - 300.0);
-                    let right_w = content_width - left_w - LEFT_GAP;
+                    let body_h = (screen.bottom() - 10.0 - bottom_h - ui.cursor().top()).max(250.0);
+                    let left_w = 300.0_f32
+                        .min((content_width - 280.0).max(200.0))
+                        .min(content_width - 260.0);
+                    let right_w = content_width - left_w - 28.0;
 
                     let (body_rect, _) =
                         ui.allocate_exact_size(Vec2::new(content_width, body_h), Sense::hover());
@@ -339,11 +396,11 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                             );
                         });
 
-                        ui.add_space(LEFT_GAP);
+                        ui.add_space(28.0);
 
                         let (pane_rect, _) =
                             ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
-                        let inner = pane_rect.shrink2(Vec2::new(18.0, 14.0));
+                        let inner = pane_rect.shrink2(Vec2::new(4.0, 0.0));
                         child_ui(ui, inner, Layout::top_down(Align::Min), |ui| {
                             right_pane(
                                 ui,
@@ -414,7 +471,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             }
         });
 
-    crate::ui::shell::queue_overlay(app, ctx, &op, mix(cp.deep, Color32::BLACK, 0.86), 80);
+    crate::ui::shell::queue_overlay(app, ctx, &op, mix(cp.deep, Color32::BLACK, 0.86), 62);
 
     if close {
         app.now_playing = false;
@@ -527,8 +584,8 @@ fn left_column(
     locate_current: &mut bool,
     toggle_desktop: &mut bool,
 ) {
-    let cover = (body_h - 160.0).max(100.0).min(body_h * 0.58).min(left_w);
-    let offset = ((body_h - (cover + 175.0)) * 0.5).clamp(0.0, 100.0);
+    let cover = (body_h - 220.0).clamp(180.0, 300.0).min(left_w);
+    let offset = ((body_h - (cover + 195.0)) * 0.42).clamp(0.0, 48.0);
     ui.add_space(offset);
     let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(cover), Sense::hover());
     let display_rect = Rect::from_center_size(cover_rect.center(), Vec2::splat(cover * breath));
@@ -555,7 +612,7 @@ fn left_column(
             display_rect,
             egui::Image::new(texture)
                 .fit_to_exact_size(display_rect.size())
-                .corner_radius(14.0),
+                .corner_radius(16.0),
         );
     } else {
         widgets::draw_cover(ui.painter(), display_rect, seed, palette);
@@ -566,7 +623,7 @@ fn left_column(
     let title = current
         .map(|s| s.display_title().to_owned())
         .unwrap_or_else(|| app.t("Nothing playing", "暂无播放").to_owned());
-    let title_size = (cover * 0.085).clamp(20.0, 34.0);
+    let title_size = (cover * 0.085).clamp(20.0, 25.0);
     ui.add(
         egui::Label::new(
             RichText::new(title.clone())
@@ -576,15 +633,15 @@ fn left_column(
         .truncate(),
     )
     .on_hover_text(title);
-    ui.add_space(2.0);
+    ui.add_space(1.0);
     let artist = current
         .map(|s| s.display_artist().to_owned())
         .unwrap_or_else(|| "—".to_owned());
     ui.add(
         egui::Label::new(
             RichText::new(artist.clone())
-                .size(15.0)
-                .color(with_alpha(ink, 215)),
+                .size(12.5)
+                .color(with_alpha(ink, 190)),
         )
         .truncate(),
     )
@@ -603,22 +660,35 @@ fn left_column(
             )
         })
         .unwrap_or_default();
-    ui.add(egui::Label::new(RichText::new(meta.clone()).size(10.5).color(ink_muted)).truncate())
+    ui.add(egui::Label::new(RichText::new(meta.clone()).size(10.0).color(ink_muted)).truncate())
         .on_hover_text(meta);
     if let Some(song) = current {
-        let quality = format!(
-            "{}  ·  {:.1} kHz  ·  {}  ·  {} kb/s",
-            if song.channels == 2 { "stereo" } else { "mono" },
-            song.sample_rate as f32 / 1000.0,
-            song.format,
-            song.bitrate
-        );
-        ui.add(egui::Label::new(RichText::new(quality).size(9.5).color(ink_muted)).truncate());
+        ui.add_space(5.0);
+        ui.horizontal(|ui| {
+            for text in [
+                song.format.clone(),
+                format!("{:.1} kHz", song.sample_rate as f32 / 1000.0),
+                format!("{} kb/s", song.bitrate),
+            ] {
+                egui::Frame::NONE
+                    .stroke(Stroke::new(1.0, with_alpha(ink, 32)))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::symmetric(5, 1))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(text)
+                                .size(8.5)
+                                .color(with_alpha(ink, 145))
+                                .strong(),
+                        );
+                    });
+            }
+        });
     }
     if app.state.settings.audio_visualizer {
         if let Some(values) = spectrum {
             ui.add_space(8.0);
-            widgets::spectrum_bars(ui, &values, palette, left_w.min(320.0), 42.0);
+            widgets::spectrum_bars(ui, &values, palette, left_w.min(280.0), 30.0);
         }
     }
     ui.add_space(10.0);
@@ -746,14 +816,30 @@ fn right_pane(
         .map(|song| app.lyrics_provider_for(&song.key))
         .unwrap_or_default();
     ui.horizontal(|ui| {
-        if widgets::chip(ui, app.t("Lyrics", "歌词"), *show_lyrics, op).clicked() {
+        if pane_tab(
+            ui,
+            app.t("Lyrics", "歌词"),
+            *show_lyrics,
+            ink,
+            app.palette.accent,
+        )
+        .clicked()
+        {
             *show_lyrics = true;
         }
-        if widgets::chip(ui, app.t("Details", "详情"), !*show_lyrics, op).clicked() {
+        if pane_tab(
+            ui,
+            app.t("Details", "详情"),
+            !*show_lyrics,
+            ink,
+            app.palette.accent,
+        )
+        .clicked()
+        {
             *show_lyrics = false;
         }
         if *show_lyrics && !lyrics.is_empty() {
-            ui.add_space(5.0);
+            ui.add_space(8.0);
             let label = if provider.is_empty() {
                 app.t(lyrics_source.label_en(), lyrics_source.label_zh())
             } else {
@@ -769,7 +855,7 @@ fn right_pane(
                 label.push_str(&format!(" · {count} {}", app.t("versions", "个版本")));
             }
             ui.add(
-                egui::Label::new(RichText::new(label).size(9.5).color(with_alpha(ink, 120)))
+                egui::Label::new(RichText::new(label).size(9.0).color(with_alpha(ink, 105)))
                     .truncate(),
             );
         }
@@ -825,6 +911,9 @@ fn right_pane(
             }
         });
     });
+    ui.add_space(2.0);
+    widgets::divider(ui, op);
+    ui.add_space(4.0);
 
     if *show_lyrics && lyrics_timed {
         ui.add_space(2.0);
@@ -968,6 +1057,38 @@ fn right_pane(
         ui.add_space(pad);
         ui.data_mut(|data| data.insert_temp(auto_id, active_line));
     });
+}
+
+fn pane_tab(
+    ui: &mut Ui,
+    label: &str,
+    active: bool,
+    ink: Color32,
+    accent: Color32,
+) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        FontId::proportional(11.5),
+        if active { ink } else { with_alpha(ink, 120) },
+    );
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(galley.size().x + 8.0, 30.0), Sense::click());
+    ui.painter().galley(
+        Pos2::new(rect.left() + 4.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        if active { ink } else { with_alpha(ink, 120) },
+    );
+    if active {
+        ui.painter().rect_filled(
+            Rect::from_min_size(
+                Pos2::new(rect.left() + 4.0, rect.bottom() - 3.0),
+                Vec2::new((rect.width() - 8.0).max(8.0), 2.0),
+            ),
+            1.0,
+            accent,
+        );
+    }
+    response
 }
 
 fn lyric_line(
@@ -1276,44 +1397,6 @@ fn details_body(
     }
 }
 
-fn divider_seek(
-    ui: &mut Ui,
-    fraction: f64,
-    palette: &Palette,
-    ink: Color32,
-    width: f32,
-) -> Option<f64> {
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(width.max(10.0), 16.0), Sense::click_and_drag());
-    let y = rect.top() + 1.0;
-    let fraction = fraction.clamp(0.0, 1.0);
-    ui.painter().line_segment(
-        [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-        Stroke::new(2.0, with_alpha(ink, 32)),
-    );
-    let x = rect.left() + rect.width() * fraction as f32;
-    if fraction > 0.0 {
-        ui.painter().line_segment(
-            [Pos2::new(rect.left(), y), Pos2::new(x, y)],
-            Stroke::new(2.0, palette.accent),
-        );
-    }
-    if response.hovered() || response.dragged() {
-        ui.painter()
-            .circle_filled(Pos2::new(x, y), 4.0, palette.accent);
-        ui.painter()
-            .circle_filled(Pos2::new(x, y), 1.8, palette.on_accent);
-    }
-    if response.clicked() || response.dragged() {
-        response
-            .interact_pointer_pos()
-            .map(|pos| (((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0)) as f64)
-    } else {
-        None
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn transport_bar(
     ui: &mut Ui,
     app: &LiltApp,
@@ -1340,38 +1423,44 @@ fn transport_bar(
     toggle_desktop: &mut bool,
 ) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    if let Some(value) = divider_seek(ui, fraction, &app.palette, ink, screen_width) {
-        *seek = Some(value);
-    }
-    ui.add_space(4.0);
 
     let outer_pad = ((screen_width - width) / 2.0).max(16.0);
     let content_rect = Rect::from_min_max(
         Pos2::new(ui.cursor().left() + outer_pad, ui.cursor().top()),
         Pos2::new(
             ui.cursor().left() + screen_width - outer_pad,
-            (ui.max_rect().bottom() - 10.0).max(ui.cursor().top()),
+            (ui.max_rect().bottom() - 8.0).max(ui.cursor().top()),
         ),
     );
     child_ui(ui, content_rect, Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let content_left = ui.cursor().left();
-        let (time_rect, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
+        let (seek_row, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
         ui.painter().text(
-            Pos2::new(content_left, time_rect.top()),
-            Align2::LEFT_TOP,
+            Pos2::new(seek_row.left(), seek_row.center().y),
+            Align2::LEFT_CENTER,
             format_duration(position),
             FontId::monospace(10.0),
             ink_muted,
         );
         ui.painter().text(
-            Pos2::new(content_left + width, time_rect.top()),
-            Align2::RIGHT_TOP,
+            Pos2::new(seek_row.right(), seek_row.center().y),
+            Align2::RIGHT_CENTER,
             format_duration(duration),
             FontId::monospace(10.0),
             ink_muted,
         );
-        ui.add_space(4.0);
+        let seek_rect = Rect::from_min_max(
+            Pos2::new(seek_row.left() + 46.0, seek_row.top()),
+            Pos2::new(seek_row.right() - 46.0, seek_row.bottom()),
+        );
+        child_ui(ui, seek_rect, Layout::top_down(Align::Min), |ui| {
+            if let Some(value) =
+                widgets::seek_bar_timed(ui, fraction, position, duration, op, 30.0).changed
+            {
+                *seek = Some(value);
+            }
+        });
+        ui.add_space(2.0);
 
         let play_size = 54.0;
         let skip_size = 38.0;

@@ -5378,7 +5378,7 @@ impl eframe::App for LiltApp {
         self.load_current_lyrics();
         self.track_transition_state();
         if let Some(toast) = &self.toast {
-            if toast.born.elapsed() > Duration::from_secs(3) {
+            if toast.born.elapsed() > Duration::from_millis(1900) {
                 self.toast = None;
             }
         }
