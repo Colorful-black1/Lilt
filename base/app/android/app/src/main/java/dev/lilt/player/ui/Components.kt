@@ -510,7 +510,7 @@ fun SongRow(
                     onClick = { menu = false; onAction(SongAction.AddToQueue) },
                 )
                 DropdownMenuItem(
-                    text = { Text(t("Add to playlist", "加入播放列表")) },
+                    text = { Text(t("Add to playlist", "加入歌单")) },
                     onClick = { menu = false; onAction(SongAction.AddToPlaylist) },
                 )
                 DropdownMenuItem(

@@ -118,7 +118,7 @@ fun SearchScreen(
                             title = t("Type to search", "输入以搜索"),
                             body = t(
                                 "Results cover songs, albums, artists, folders and playlists on this phone.",
-                                "搜索范围包括本机的歌曲、专辑、艺术家、文件夹和播放列表。",
+                                "搜索范围包括本机的歌曲、专辑、艺术家、文件夹和歌单。",
                             ),
                         )
                     } else {
@@ -298,7 +298,7 @@ private fun SearchResultList(
             }
         }
         if (results.playlists.isNotEmpty()) {
-            item { ResultHeader(t("Playlists", "播放列表"), results.playlists.size) }
+            item { ResultHeader(t("Playlists", "歌单"), results.playlists.size) }
             items(results.playlists, key = { "p${it.id}" }) { playlist ->
                 PlaylistRow(
                     playlist = playlist,

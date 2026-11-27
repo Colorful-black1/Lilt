@@ -130,8 +130,7 @@ pub fn selection_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         new_name: String::new(),
                     });
                 }
-                if ghost_button(ui, app.t("Playlist", "播放列表"), Some(Icon::Plus), palette)
-                    .clicked()
+                if ghost_button(ui, app.t("Playlist", "歌单"), Some(Icon::Plus), palette).clicked()
                 {
                     let keys = app.selection_or_current();
                     app.open_add_to_playlist(keys);
@@ -397,10 +396,7 @@ pub fn song_table(
                                 menu_action = Some(MenuAction::Queue(song.key.clone()));
                                 ui.close_menu();
                             }
-                            if ui
-                                .button(app.t("Add to playlist", "加入播放列表"))
-                                .clicked()
-                            {
+                            if ui.button(app.t("Add to playlist", "加入歌单")).clicked() {
                                 menu_action = Some(MenuAction::Playlist(song.key.clone()));
                                 ui.close_menu();
                             }
@@ -433,7 +429,7 @@ pub fn song_table(
                             }
                             if let Some(id) = playlist_id {
                                 if ui
-                                    .button(app.t("Remove from playlist", "从播放列表移除"))
+                                    .button(app.t("Remove from playlist", "从歌单移除"))
                                     .clicked()
                                 {
                                     menu_action =
@@ -971,10 +967,10 @@ pub fn playlist_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         widgets::empty_state(
             ui,
             Icon::List,
-            app.t("No playlists yet", "还没有播放列表"),
+            app.t("No playlists yet", "还没有歌单"),
             app.t(
                 "Make one for a mood, a trip, or a favourite set.",
-                "按心情或场景创建一个播放列表。",
+                "按心情或场景创建一个歌单。",
             ),
             palette,
         );
@@ -1304,7 +1300,7 @@ pub fn detail_parent(detail: &DetailPage) -> Page {
 pub fn title_for_page(app: &LiltApp, page: Page) -> String {
     match page {
         Page::Folders => app.t("Folders", "文件夹").to_owned(),
-        Page::Playlists => app.t("Playlists", "播放列表").to_owned(),
+        Page::Playlists => app.t("Playlists", "歌单").to_owned(),
         Page::Songs => app.t("Songs", "歌曲").to_owned(),
         Page::Albums => app.t("Albums", "专辑").to_owned(),
         Page::Artists => app.t("Artists", "艺术家").to_owned(),

@@ -92,7 +92,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                     ui.set_width(460.0);
                     match &mut modal {
                         Modal::NewPlaylist { name, songs } => {
-                            modal_header(ui, &palette, app.t("New playlist", "新建播放列表"), &mut close);
+                            modal_header(ui, &palette, app.t("New playlist", "新建歌单"), &mut close);
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(app.t(
@@ -139,7 +139,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             });
                         }
                         Modal::RenamePlaylist { id, name } => {
-                            modal_header(ui, &palette, app.t("Rename playlist", "重命名播放列表"), &mut close);
+                            modal_header(ui, &palette, app.t("Rename playlist", "重命名歌单"), &mut close);
                             ui.add_space(8.0);
                             text_field(ui, &palette, app.t("Name", "名称"), name);
                             ui.add_space(12.0);
@@ -271,7 +271,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 ui.label(
                                     RichText::new(app.t(
                                         "No playlists yet. Name one below.",
-                                        "还没有播放列表，在下面创建一个。",
+                                        "还没有歌单，在下面创建一个。",
                                     ))
                                     .size(10.5)
                                     .color(palette.faint),
@@ -316,7 +316,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             }
                             ui.add_space(8.0);
                             ui.label(
-                                RichText::new(app.t("Or make a new playlist", "或者新建播放列表"))
+                                RichText::new(app.t("Or make a new playlist", "或者新建歌单"))
                                     .size(10.5)
                                     .color(palette.faint),
                             );
@@ -529,7 +529,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             }
                         }
                         Modal::LoadQueueFromPlaylist { queue_id } => {
-                            modal_header(ui, &palette, app.t("Load a playlist", "装载播放列表"), &mut close);
+                            modal_header(ui, &palette, app.t("Load a playlist", "装载歌单"), &mut close);
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(app.t(
@@ -543,7 +543,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             let playlists = app.state.playlists.clone();
                             if playlists.is_empty() {
                                 ui.label(
-                                    RichText::new(app.t("No playlists to load.", "没有可装载的播放列表。"))
+                                    RichText::new(app.t("No playlists to load.", "没有可装载的歌单。"))
                                         .size(11.0)
                                         .color(palette.faint),
                                 );
@@ -1485,7 +1485,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             ui.label(
                                 RichText::new(app.t(
                                     "Playlists and saved song data keep their place when a file moves. Choose the new file to reconnect it; audio files are never changed.",
-                                    "文件移动后，播放列表和歌曲数据仍会保留。选择新文件即可重新关联；不会修改音频文件本身。",
+                                    "文件移动后，歌单和歌曲数据仍会保留。选择新文件即可重新关联；不会修改音频文件本身。",
                                 ))
                                 .size(10.5)
                                 .color(palette.muted),
@@ -1530,7 +1530,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                                             if !file.playlists.is_empty() {
                                                                 refs.push(format!(
                                                                     "{}: {}",
-                                                                    app.t("Playlists", "播放列表"),
+                                                                    app.t("Playlists", "歌单"),
                                                                     file.playlists.join(", ")
                                                                 ));
                                                             }
@@ -1628,7 +1628,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             ui.label(
                                 RichText::new(app.t(
                                     "A local, offline music player built for a calm library. It reads audio files from folders you choose, stores playlists and preferences on this machine. It only goes online for the optional lyrics feature and when you ask it to check for updates.",
-                                    "一个安静、纯本地的音乐播放器。只读取你选择的文件夹，播放列表与偏好都保存在本机；只有可选的在线歌词和手动检查更新会联网。",
+                                    "一个安静、纯本地的音乐播放器。只读取你选择的文件夹，歌单与偏好都保存在本机；只有可选的在线歌词和手动检查更新会联网。",
                                 ))
                                 .size(11.0)
                                 .color(palette.muted),
@@ -1953,7 +1953,7 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
         ModalAction::CreatePlaylist(name, songs, favorite) => {
             if name.trim().is_empty() {
                 app.notify(
-                    app.t("Give the playlist a name", "请给播放列表起个名字")
+                    app.t("Give the playlist a name", "请给歌单起个名字")
                         .to_owned(),
                 );
                 return;

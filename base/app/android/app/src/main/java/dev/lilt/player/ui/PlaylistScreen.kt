@@ -94,8 +94,8 @@ fun PlaylistScreen(
             AppBar(
                 title = when {
                     selecting -> t("${selectedSongs.size} selected", "已选择 ${selectedSongs.size} 首")
-                    reordering -> t("Reorder playlist", "调整播放列表顺序")
-                    else -> playlist?.name ?: t("Playlist", "播放列表")
+                    reordering -> t("Reorder playlist", "调整歌单顺序")
+                    else -> playlist?.name ?: t("Playlist", "歌单")
                 },
                 onBack = {
                     when {
@@ -322,7 +322,7 @@ fun PlaylistScreen(
 
     if (rename) {
         TextPromptDialog(
-            title = t("Rename playlist", "重命名播放列表"),
+            title = t("Rename playlist", "重命名歌单"),
             initial = playlist?.name.orEmpty(),
             onDismiss = { rename = false },
             onConfirm = {
@@ -333,7 +333,7 @@ fun PlaylistScreen(
     }
     if (confirmDelete) {
         ConfirmDialog(
-            title = t("Delete this playlist?", "删除这个播放列表？"),
+            title = t("Delete this playlist?", "删除这个歌单？"),
             body = t("The audio files stay on your phone.", "音频文件仍会保留在手机上。"),
             onDismiss = { confirmDelete = false },
             onConfirm = {

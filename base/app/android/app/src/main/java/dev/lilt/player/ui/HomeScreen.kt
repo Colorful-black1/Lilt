@@ -161,7 +161,7 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize().padding(inner)) {
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(t("Folders", "文件夹")) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(t("Playlists", "播放列表")) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(t("Playlists", "歌单")) })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(t("Library", "曲库")) })
             }
             when (scan) {
@@ -269,7 +269,7 @@ fun HomeScreen(
 
     if (showNewPlaylist) {
         TextPromptDialog(
-            title = t("New playlist", "新建播放列表"),
+            title = t("New playlist", "新建歌单"),
             onDismiss = { showNewPlaylist = false },
             onConfirm = {
                 vm.createPlaylist(it)
@@ -488,17 +488,17 @@ private fun PlaylistBrowser(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AddChip(t("New playlist", "新建列表"), onCreate)
+                AddChip(t("New playlist", "新建歌单"), onCreate)
                 AddChip(t("Import M3U", "导入 M3U"), onImport)
             }
         }
         if (playlists.isEmpty()) {
             item {
                 EmptyState(
-                    title = t("No playlists yet", "还没有播放列表"),
+                    title = t("No playlists yet", "还没有歌单"),
                     body = t(
                         "Make a list for a mood, a trip or a set of favourites.",
-                        "按心情、旅程或收藏创建自己的列表。",
+                        "按心情、旅程或收藏创建自己的歌单。",
                     ),
                 )
             }

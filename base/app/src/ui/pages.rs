@@ -44,7 +44,7 @@ fn tabs(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     let labels = [
         (app.t("Folders", "文件夹"), app.home_tab == HomeTab::Folders),
         (
-            app.t("Playlists", "播放列表"),
+            app.t("Playlists", "歌单"),
             app.home_tab == HomeTab::Playlists,
         ),
     ];
@@ -262,7 +262,7 @@ fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         ui,
         palette,
         app.t("COLLECTIONS", "收藏"),
-        app.t("Playlists", "播放列表"),
+        app.t("Playlists", "歌单"),
         app.t(
             "Hand-built sets that stay on this device.",
             "保存在本机的自定义歌单。",
@@ -270,7 +270,7 @@ fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         |app, ui| {
             if widgets::primary_button(
                 ui,
-                app.t("New playlist", "新建播放列表"),
+                app.t("New playlist", "新建歌单"),
                 Some(Icon::Plus),
                 palette,
             )
@@ -307,7 +307,7 @@ fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 fn playlists_home(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(app.t("Playlists", "播放列表"))
+            RichText::new(app.t("Playlists", "歌单"))
                 .font(display_font(17.0))
                 .color(palette.text),
         );
@@ -324,7 +324,7 @@ fn playlists_home(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             }
             if widgets::primary_button(
                 ui,
-                app.t("New playlist", "新建播放列表"),
+                app.t("New playlist", "新建歌单"),
                 Some(Icon::Plus),
                 palette,
             )
@@ -479,20 +479,29 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
             }
             letters.sort();
+            // The shared button metrics are too tall once a library has most
+            // initials, which used to cut the rail off at K. Use compact,
+            // evenly divided hit areas so the whole rail fits without scrolling.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let step = ((available_height - 6.0) / letters.len().max(1) as f32).clamp(10.0, 20.0);
             for letter in letters {
-                let color = if app
+                let active = app
                     .current_song()
                     .map(|s| chars_for_index(s.display_title()) == letter)
-                    .unwrap_or(false)
-                {
+                    .unwrap_or(false);
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(18.0, step), Sense::click());
+                let color = if active || response.hovered() {
                     palette.accent
                 } else {
                     palette.muted
                 };
-                let response = ui.add(
-                    egui::Button::new(RichText::new(letter.to_string()).size(9.0).color(color))
-                        .frame(false)
-                        .min_size(Vec2::new(16.0, 18.0)),
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    letter.to_string(),
+                    FontId::proportional(9.0),
+                    color,
                 );
                 if response.clicked() {
                     app.jump_letter = Some(letter);
@@ -500,12 +509,6 @@ fn songs_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             }
         });
     });
-}
-
-fn alphabet() -> Vec<char> {
-    let mut letters: Vec<char> = ('A'..='Z').collect();
-    letters.push('#');
-    letters
 }
 
 fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -726,10 +729,7 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                                     export = true;
                                     ui.close_menu();
                                 }
-                                if ui
-                                    .button(app.t("Load a playlist", "装载播放列表"))
-                                    .clicked()
-                                {
+                                if ui.button(app.t("Load a playlist", "装载歌单")).clicked() {
                                     load_playlist = true;
                                     ui.close_menu();
                                 }
@@ -950,7 +950,7 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
             back = true;
         }
         ui.label(
-            RichText::new(app.t("Playlists", "播放列表"))
+            RichText::new(app.t("Playlists", "歌单"))
                 .size(10.5)
                 .color(palette.faint),
         );
@@ -972,7 +972,7 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         ui.add_space(22.0);
         ui.vertical(|ui| {
             ui.label(
-                RichText::new(app.t("PLAYLIST", "播放列表"))
+                RichText::new(app.t("PLAYLIST", "歌单"))
                     .size(9.5)
                     .color(palette.faint)
                     .strong(),
@@ -1068,7 +1068,7 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
                 .clicked()
                 {
                     app.modal = Some(Modal::Confirm {
-                        title: app.t("Delete playlist?", "删除播放列表？").to_owned(),
+                        title: app.t("Delete playlist?", "删除歌单？").to_owned(),
                         body: app
                             .t("Songs stay in your library.", "歌曲仍会保留在曲库中。")
                             .to_owned(),
@@ -1083,7 +1083,7 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         widgets::empty_state(
             ui,
             Icon::Music,
-            app.t("This playlist is empty", "这个播放列表是空的"),
+            app.t("This playlist is empty", "这个歌单是空的"),
             app.t(
                 "Use Add songs above to build this playlist.",
                 "点击上方「添加歌曲」把歌曲加入这个歌单。",
@@ -3102,7 +3102,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     app.t("Backup & restore", "备份与恢复"),
                     app.t(
                         "One local JSON file with playlists, queues, favourites, lyrics, bookmarks and settings.",
-                        "一个本地 JSON 文件，包含播放列表、队列、收藏、歌词、书签与设置。",
+                        "一个本地 JSON 文件，包含歌单、队列、收藏、歌词、书签与设置。",
                     ),
                 );
                 ui.add_space(6.0);
@@ -3464,7 +3464,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 ui.add_space(8.0);
             }
             if !results.playlists.is_empty() {
-                common::section_title(ui, palette, app.t("Playlists", "播放列表"), "");
+                common::section_title(ui, palette, app.t("Playlists", "歌单"), "");
                 ui.add_space(4.0);
                 let playlists = app.state.playlists.clone();
                 for id in &results.playlists {

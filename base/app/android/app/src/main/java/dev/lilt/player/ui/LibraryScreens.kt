@@ -608,7 +608,7 @@ private fun SelectionBar(
             onClick = { if (selected.isNotEmpty()) onPlaylist(selected) },
             enabled = selected.isNotEmpty(),
         ) {
-            Icon(Icons.Rounded.PlaylistAdd, contentDescription = t("Add to playlist", "加入播放列表"))
+            Icon(Icons.Rounded.PlaylistAdd, contentDescription = t("Add to playlist", "加入歌单"))
         }
         TextButton(
             onClick = {

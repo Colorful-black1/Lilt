@@ -2498,11 +2498,8 @@ impl LiltApp {
             .any(|p| p.id != id && p.name.eq_ignore_ascii_case(&name))
         {
             self.notify(
-                self.t(
-                    "A playlist with this name already exists",
-                    "已存在同名播放列表",
-                )
-                .to_owned(),
+                self.t("A playlist with this name already exists", "已存在同名歌单")
+                    .to_owned(),
             );
             return;
         }
@@ -2636,7 +2633,7 @@ impl LiltApp {
         }
         self.dirty = true;
         self.notify(
-            self.t("Playlist loaded into queue", "播放列表已装载到队列")
+            self.t("Playlist loaded into queue", "歌单已装载到队列")
                 .to_owned(),
         );
     }
@@ -2697,11 +2694,8 @@ impl LiltApp {
             .any(|p| p.name.eq_ignore_ascii_case(&name))
         {
             self.notify(
-                self.t(
-                    "A playlist with this name already exists",
-                    "已存在同名播放列表",
-                )
-                .to_owned(),
+                self.t("A playlist with this name already exists", "已存在同名歌单")
+                    .to_owned(),
             );
             return;
         }
@@ -4031,7 +4025,7 @@ impl LiltApp {
             self.notify(
                 self.t(
                     "No songs from this playlist were found in the library",
-                    "播放列表中的歌曲均不在曲库中",
+                    "歌单中的歌曲均不在曲库中",
                 )
                 .to_owned(),
             );
@@ -4043,7 +4037,7 @@ impl LiltApp {
             .unwrap_or("Imported playlist")
             .to_owned();
         self.create_playlist(name, matched);
-        self.notify(self.t("Playlist imported", "播放列表已导入").to_owned());
+        self.notify(self.t("Playlist imported", "歌单已导入").to_owned());
     }
 
     pub fn export_most_played_csv(&mut self) {
@@ -4120,7 +4114,7 @@ impl LiltApp {
             backup::describe(&backup.data),
             self.t(
                 "This replaces the playlists, queues, favourites, lyrics, bookmarks and settings currently on this device. The music files themselves are not changed.",
-                "这会替换本机现有的播放列表、队列、收藏、歌词、书签与设置；音频文件本身不会被修改。",
+                "这会替换本机现有的歌单、队列、收藏、歌词、书签与设置；音频文件本身不会被修改。",
             ),
         );
         self.modal = Some(Modal::Confirm {
@@ -4176,7 +4170,7 @@ impl LiltApp {
             "{} {} {}, {} {}",
             self.t("Backup restored:", "备份已恢复："),
             summary.playlists,
-            self.t("playlists", "个播放列表"),
+            self.t("playlists", "个歌单"),
             summary.queues,
             self.t("queues", "个队列"),
         ));

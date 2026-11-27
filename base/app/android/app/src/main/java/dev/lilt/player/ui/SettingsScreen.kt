@@ -976,7 +976,7 @@ fun SettingsScreen(
                 Text(
                     t(
                         "One local JSON file with playlists, queues, favourites, history, lyrics, bookmarks, tags and settings. Audio files are never included.",
-                        "一个本地 JSON 文件，包含播放列表、队列、收藏、历史、歌词、书签、标签和设置；不包含音频文件。",
+                        "一个本地 JSON 文件，包含歌单、队列、收藏、历史、歌词、书签、标签和设置；不包含音频文件。",
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1045,11 +1045,11 @@ fun SettingsScreen(
                 Text(
                     t(
                         "This replaces playlists, queues, favourites, history, lyrics, bookmarks, tags and settings on this phone. Audio files are not changed.",
-                        "这会替换本机的播放列表、队列、收藏、历史、歌词、书签、标签和设置；音频文件不会被修改。",
+                        "这会替换本机的歌单、队列、收藏、历史、歌词、书签、标签和设置；音频文件不会被修改。",
                     ) + "\n\n" + t(
                         "Backup contains: ",
                         "备份包含：",
-                    ) + countText(preview.playlists, "playlist", "playlists", "个播放列表") +
+                    ) + countText(preview.playlists, "playlist", "playlists", "个歌单") +
                         ", " + countText(preview.queues, "queue", "queues", "个队列") +
                         ", " + countText(preview.favorites, "favourite", "favourites", "首收藏") +
                         ", " + countText(preview.lyrics, "lyric file", "lyric files", "份歌词") +
@@ -1078,7 +1078,7 @@ fun SettingsScreen(
                                             summary.playlists,
                                             "playlist",
                                             "playlists",
-                                            "个播放列表",
+                                            "个歌单",
                                         ) +
                                         ", " + countText(
                                             summary.queues,
@@ -1392,7 +1392,7 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
             Text(
                 t(
                     "This Android build scans the audio already on the phone through MediaStore. It keeps the library, playlists and queues in a local Room database. Playback runs in a foreground media session, so the notification, lock screen and headset buttons keep working while the screen is off. Audio and user data stay on the device. Online lyrics are optional: only the track title, artist, album and duration are sent to LRCLIB or the AI endpoint configured in Settings, and the feature can be turned off there. The app includes no advertising, analytics or crash-reporting code. It can check GitHub Releases for updates when you press the button on this page.",
-                    "这个 Android 版本通过 MediaStore 扫描手机中已有的音频，并把曲库、播放列表和队列保存在本地 Room 数据库。播放由前台媒体会话负责，所以息屏后通知栏、锁屏和耳机按键仍可控制。音频与用户数据都保存在本机。在线歌词是可选功能：只把歌名、艺术家、专辑和时长发送给 LRCLIB 或设置中配置的 AI 接口，可随时关闭。应用不包含广告、统计或崩溃上报代码。只有在这个页面手动检查更新时会访问 GitHub Releases。",
+                    "这个 Android 版本通过 MediaStore 扫描手机中已有的音频，并把曲库、歌单和队列保存在本地 Room 数据库。播放由前台媒体会话负责，所以息屏后通知栏、锁屏和耳机按键仍可控制。音频与用户数据都保存在本机。在线歌词是可选功能：只把歌名、艺术家、专辑和时长发送给 LRCLIB 或设置中配置的 AI 接口，可随时关闭。应用不包含广告、统计或崩溃上报代码。只有在这个页面手动检查更新时会访问 GitHub Releases。",
                 ),
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -1514,7 +1514,7 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
                 t("Virtual single-song tag editing", "单曲虚拟标签编辑"),
                 t("Foreground service, notification and lock-screen controls", "前台服务、通知栏与锁屏控制"),
                 t("Named queues with M3U import and export", "命名队列与 M3U 导入导出"),
-                t("Playlists, full sleep timer and playback speed", "播放列表、完整睡眠定时与播放速度"),
+                t("Playlists, full sleep timer and playback speed", "歌单、完整睡眠定时与播放速度"),
                 t("Play/pause fades and queue position memory", "播放/暂停淡入淡出与队列位置记忆"),
                 t("Ten-band equalizer with preamp, bass, balance and per-device profiles", "十段均衡器，支持前级、低音、平衡与按设备配置"),
                 t("Folder include and exclude rules", "文件夹包含与排除规则"),

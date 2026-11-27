@@ -290,7 +290,7 @@ fun PlayerScreen(
                                 onClick = { menu = false; showSaveQueue = true },
                             )
                             DropdownMenuItem(
-                                text = { Text(t("Add to playlist", "加入播放列表")) },
+                                text = { Text(t("Add to playlist", "加入歌单")) },
                                 leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                                 enabled = current != null,
                                 onClick = { menu = false; showPlaylistPicker = true },

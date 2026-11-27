@@ -170,7 +170,7 @@ fun MissingFilesScreen(vm: LiltViewModel, onBack: () -> Unit) {
 private fun MissingCard(entry: MissingReference, onRelink: () -> Unit) {
     val refs = buildList {
         if (entry.playlists.isNotEmpty()) {
-            add(t("Playlists", "播放列表") + ": " + entry.playlists.joinToString(", "))
+            add(t("Playlists", "歌单") + ": " + entry.playlists.joinToString(", "))
         }
         if (entry.queues.isNotEmpty()) {
             add(t("Queues", "队列") + ": " + entry.queues.joinToString(", "))

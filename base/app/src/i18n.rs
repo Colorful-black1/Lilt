@@ -42,7 +42,7 @@ pub fn playlists(lang: Language, count: usize) -> String {
                 format!("{count} playlists")
             }
         }
-        Language::Zh => format!("{count} 个播放列表"),
+        Language::Zh => format!("{count} 个歌单"),
     }
 }
 
