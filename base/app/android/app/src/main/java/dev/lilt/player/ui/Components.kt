@@ -30,6 +30,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +111,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,7 +154,7 @@ private suspend fun loadAlbumArt(albumId: Long, resolver: android.content.Conten
 }
 
 private val artPalettes = listOf(
-    Color(0xFF5B4BC4) to Color(0xFFF2B46B),
+    Color(0xFF5B4BC4) to Color(0xFFEAA574),
     Color(0xFF2E6F63) to Color(0xFF9BC49A),
     Color(0xFF8C4B5F) to Color(0xFFE6A0B4),
     Color(0xFF365C8D) to Color(0xFF8FB7F0),
@@ -655,15 +657,24 @@ fun QueueSheet(
             listState.scrollToItem(state.index)
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        scrimColor = Color.Black.copy(alpha = 0.55f),
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(t("Playback queue", "播放队列"), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        t("Playback queue", "播放队列"),
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    )
                     Text(
                         if (state.itemCount == 1) t("1 track", "1 首") else t("${state.itemCount} tracks", "${state.itemCount} 首"),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     )
                 }
                 if (state.itemCount > 1) {
@@ -691,7 +702,7 @@ fun QueueSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                                     else Color.Transparent
                                 )
                                 .clickable(enabled = !editing) { onPlayIndex(index) }
@@ -700,8 +711,8 @@ fun QueueSheet(
                         ) {
                             Text(
                                 "${index + 1}",
-                                modifier = Modifier.width(26.dp),
-                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.width(24.dp),
+                                style = TextStyle(fontSize = 10.5.sp),
                                 color = if (current) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -716,7 +727,10 @@ fun QueueSheet(
                                     song?.title ?: t("Unknown track", "未知歌曲"),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = TextStyle(
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                     color = if (current) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                 )
@@ -724,7 +738,7 @@ fun QueueSheet(
                                     song?.artist ?: "",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = TextStyle(fontSize = 10.5.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -958,6 +972,10 @@ fun CenteredTransport(
     sideSize: Dp = 52.dp,
     iconSize: Dp = 36.dp,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryHi = lerp(primary, Color.White, 0.30f)
+    val primaryLo = lerp(primary, Color.Black, 0.18f)
+    val reduceMotion = LocalReduceMotion.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -974,48 +992,69 @@ fun CenteredTransport(
                 )
             }
             val playInteraction = remember { MutableInteractionSource() }
-            val shape = CircleShape
-            Box(
-                modifier = Modifier
-                    .size(playSize)
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = shape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
+            val ring = remember { Animatable(1f) }
+            var firstRing by remember { mutableStateOf(true) }
+            LaunchedEffect(isPlaying) {
+                if (firstRing) {
+                    firstRing = false
+                } else if (!reduceMotion) {
+                    ring.snapTo(0f)
+                    ring.animateTo(1f, tween(620, easing = LiltMotion.EaseOut))
+                }
+            }
+            Box(contentAlignment = Alignment.Center) {
+                if (!reduceMotion && ring.value < 1f) {
+                    Box(
+                        modifier = Modifier
+                            .size(playSize)
+                            .graphicsLayer {
+                                scaleX = 1f + 0.5f * ring.value
+                                scaleY = 1f + 0.5f * ring.value
+                                alpha = 0.55f * (1f - ring.value)
+                            }
+                            .border(1.dp, primary.copy(alpha = 0.6f), CircleShape),
                     )
-                    .clip(shape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                }
+                val shape = CircleShape
+                Box(
+                    modifier = Modifier
+                        .size(playSize)
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = shape,
+                            ambientColor = primary.copy(alpha = 0.35f),
+                            spotColor = primary.copy(alpha = 0.62f),
+                        )
+                        .clip(shape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(primaryHi, primary, primaryLo),
                             ),
+                        )
+                        .pressScale(playInteraction, pressedScale = 0.92f)
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onPlayPause,
                         ),
-                    )
-                    .pressScale(playInteraction, pressedScale = 0.92f)
-                    .clickable(
-                        interactionSource = playInteraction,
-                        indication = LocalIndication.current,
-                        onClick = onPlayPause,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = isPlaying,
-                    transitionSpec = {
-                        (fadeIn(tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut)) +
-                            scaleIn(initialScale = 0.68f)) togetherWith
-                            (fadeOut(tween(90)) + scaleOut(targetScale = 0.68f))
-                    },
-                    label = "play-pause",
-                ) { playing ->
-                    Icon(
-                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = t("Play or pause", "播放或暂停"),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(if (playSize >= 70.dp) 38.dp else 34.dp),
-                    )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = isPlaying,
+                        transitionSpec = {
+                            (fadeIn(tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut)) +
+                                scaleIn(initialScale = 0.68f)) togetherWith
+                                (fadeOut(tween(90)) + scaleOut(targetScale = 0.68f))
+                        },
+                        label = "play-pause",
+                    ) { playing ->
+                        Icon(
+                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = t("Play or pause", "播放或暂停"),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(if (playSize >= 70.dp) 30.dp else 28.dp),
+                        )
+                    }
                 }
             }
             IconButton(onClick = onNext, modifier = Modifier.size(sideSize)) {
@@ -1046,6 +1085,7 @@ fun PlaybackModeButton(
     activeTint: Color = MaterialTheme.colorScheme.primary,
     inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 24.dp,
+    showLabel: Boolean = true,
 ) {
     val mode = playbackMode(shuffle, repeatMode)
     val icon = when (mode) {
@@ -1067,13 +1107,15 @@ fun PlaybackModeButton(
                 tint = tint,
                 modifier = Modifier.size(iconSize),
             )
-            Text(
-                playbackModeShortLabel(mode),
-                color = tint,
-                fontSize = 9.sp,
-                lineHeight = 10.sp,
-                maxLines = 1,
-            )
+            if (showLabel) {
+                Text(
+                    playbackModeShortLabel(mode),
+                    color = tint,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1150,6 +1192,7 @@ fun AppBar(
     title: String,
     onBack: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.background,
+    subtitle: String? = null,
     actions: @Composable () -> Unit = {},
 ) {
     Surface(
@@ -1157,19 +1200,41 @@ fun AppBar(
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 18.dp, end = 8.dp, top = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (onBack != null) 4.dp else 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = t("Back", "返回"))
                 }
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f),
-            )
+            if (subtitle == null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        subtitle,
+                        style = TextStyle(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.1.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             actions()
         }
     }

@@ -16,10 +16,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBars
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -74,6 +78,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -169,6 +175,9 @@ fun PlayerScreen(
     var bookmarkPosition by remember { mutableStateOf(0L) }
 
     val current = songs.firstOrNull { it.mediaId == state.mediaId }
+    val allSongs by vm.allSongs.collectAsStateWithLifecycle()
+    val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
+    var showQueue by remember { mutableStateOf(false) }
     val currentBookmarks = remember(bookmarks, state.mediaId) {
         bookmarks.filter { it.mediaId == state.mediaId }.sortedBy { it.positionMs }
     }
@@ -192,10 +201,14 @@ fun PlayerScreen(
             topBar = {
             AppBar(
                 title = t("Now playing", "正在播放"),
+                subtitle = listOf(
+                    t("LOCAL", "本地"),
+                    current?.album.orEmpty(),
+                ).filter { it.isNotBlank() }.joinToString(" · "),
                 onBack = onBack,
                 containerColor = Color.Transparent,
                 actions = {
-                    IconButton(onClick = onOpenQueues) {
+                    IconButton(onClick = { showQueue = true }) {
                         Icon(Icons.Rounded.QueueMusic, t("Queues", "队列"))
                     }
                     Box {
@@ -315,15 +328,7 @@ fun PlayerScreen(
             // a one-line lyric or title does not resize the cover. The transport
             // and quick actions live in the pinned column below, so a long lyric
             // can never push them off the screen.
-            val headline = MaterialTheme.typography.headlineMedium
-            val body = MaterialTheme.typography.bodyLarge
-            val titleBlockHeight = with(LocalDensity.current) {
-                val headlineLine =
-                    if (headline.lineHeight.isSp) headline.lineHeight else headline.fontSize * 1.2f
-                val bodyLine =
-                    if (body.lineHeight.isSp) body.lineHeight else body.fontSize * 1.2f
-                headlineLine.toDp() * 2 + bodyLine.toDp() + 6.dp
-            }
+            val titleBlockHeight = 56.dp
             val lyricsBlockHeight = compactLyricsHeight(lyricsFontSize)
             val showSpectrum = visualizer && state.mediaId > 0
 
@@ -332,13 +337,7 @@ fun PlayerScreen(
                 // area. The cover shrinks when the phone is short or the font is
                 // large, instead of pushing the controls out of the viewport.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val visualizerSpace = if (showSpectrum) 64.dp else 0.dp
-                    val fixedSpace = 6.dp + 16.dp + 10.dp
-                    val availableForCover = maxHeight -
-                        fixedSpace - lyricsBlockHeight - titleBlockHeight - visualizerSpace
-                    val coverSize = availableForCover
-                        .coerceAtMost(minOf(maxWidth * 0.74f, 360.dp))
-                        .coerceAtLeast(120.dp)
+                    val coverSize = minOf(maxWidth * 0.64f, 258.dp).coerceAtLeast(180.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -364,7 +363,73 @@ fun PlayerScreen(
                                 energy = lowEnergy,
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                AnimatedContent(
+                                    targetState = state.title to state.artist,
+                                    modifier = Modifier.height(titleBlockHeight),
+                                    contentAlignment = Alignment.CenterStart,
+                                    transitionSpec = {
+                                        (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
+                                            slideInVertically { it / 6 }) togetherWith
+                                            (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
+                                    },
+                                    label = "track-title",
+                                ) { (title, artist) ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.Start,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            title.ifBlank { t("Nothing playing", "暂无播放") },
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                fontSize = 25.sp,
+                                                lineHeight = 30.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Start,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            listOf(artist, state.album)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" · "),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                            if (current != null) {
+                                FavoriteButton(
+                                    favorite = current.mediaId in favoriteIds,
+                                    enabled = true,
+                                    onClick = { vm.toggleFavorite(current.mediaId) },
+                                    iconSize = 24.dp,
+                                )
+                            }
+                        }
+                        if (current != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PlayerBadge(t("LOCAL", "本地"))
+                                if (current.year > 0) PlayerBadge(current.year.toString())
+                                PlayerBadge(formatDuration(state.durationMs))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
                         CompactLyrics(
                             text = lyrics?.text,
                             fetchState = lyricsFetch,
@@ -375,42 +440,6 @@ fun PlayerScreen(
                             reservedHeight = lyricsBlockHeight,
                             onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
                         )
-                        Spacer(Modifier.height(10.dp))
-                        AnimatedContent(
-                            targetState = state.title to state.artist,
-                            modifier = Modifier.height(titleBlockHeight),
-                            contentAlignment = Alignment.Center,
-                            transitionSpec = {
-                                (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
-                                    slideInVertically { it / 6 }) togetherWith
-                                    (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
-                            },
-                            label = "track-title",
-                        ) { (title, artist) ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    title.ifBlank { t("Nothing playing", "暂无播放") },
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    listOf(artist, state.album)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
                         AnimatedVisibility(
                             visible = showSpectrum,
                             enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
@@ -423,7 +452,7 @@ fun PlayerScreen(
                                 colors = colors,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 10.dp, start = 18.dp, end = 18.dp),
+                                    .padding(top = 8.dp, start = 14.dp, end = 14.dp),
                             )
                         }
                     }
@@ -435,28 +464,25 @@ fun PlayerScreen(
                         .padding(horizontal = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     SeekBar(state = state, onSeek = vm::seekTo)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(2.dp))
                     CenteredTransport(
                         isPlaying = state.isPlaying,
                         onPrevious = vm::previous,
                         onPlayPause = vm::togglePlayPause,
                         onNext = vm::next,
-                        leading = {
-                            FavoriteButton(
-                                favorite = current != null && current.mediaId in favoriteIds,
-                                enabled = current != null,
-                                onClick = { current?.let { vm.toggleFavorite(it.mediaId) } },
-                            )
-                        },
+                        playSize = 70.dp,
+                        sideSize = 48.dp,
+                        iconSize = 30.dp,
                         trailing = {
                             PlaybackModeButton(
                                 shuffle = state.shuffle,
                                 repeatMode = state.repeatMode,
                                 enabled = current != null,
                                 onClick = vm::cyclePlaybackMode,
-                                modifier = Modifier.widthIn(min = 64.dp),
+                                showLabel = false,
+                                modifier = Modifier.widthIn(min = 52.dp),
                             )
                         },
                     )
@@ -486,7 +512,7 @@ fun PlayerScreen(
                     if (sleep.active) {
                         SleepStatus(sleep)
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(14.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -565,7 +591,7 @@ fun PlayerScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
@@ -630,6 +656,24 @@ fun PlayerScreen(
             )
         }
     }
+    if (showQueue) {
+        QueueSheet(
+            state = state,
+            songsById = songsById,
+            onDismiss = { showQueue = false },
+            onPlayIndex = vm::playQueueIndex,
+            onMove = vm::moveCurrentQueueItem,
+            onRemove = vm::removeCurrentQueueItem,
+            onSaveQueue = {
+                showQueue = false
+                showSaveQueue = true
+            },
+            onOpenQueues = {
+                showQueue = false
+                onOpenQueues()
+            },
+        )
+    }
     if (aiLyrics.visible) {
         AiLyricsDialog(
             state = aiLyrics,
@@ -662,93 +706,141 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
         ),
         label = "seek-progress",
     )
+    val draggingNow = dragging != null
+    val railHeight by animateDpAsState(
+        targetValue = if (draggingNow) 6.dp else 3.dp,
+        animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
+        label = "seek-rail",
+    )
     val thumbScale by animateFloatAsState(
-        targetValue = if (dragging != null) 1.55f else 1f,
-        animationSpec = tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut),
+        targetValue = if (draggingNow) 1.28f else 1f,
+        animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
         label = "seek-thumb",
     )
     val position = dragging ?: target
     val seekDescription = t("Playback position", "播放进度")
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val railColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
+    val tickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
     Column(Modifier.fillMaxWidth()) {
-        Canvas(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
-                .semantics {
-                    contentDescription = seekDescription
-                    progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
-                    setProgress { next ->
-                        onSeek((next.coerceIn(0f, 1f) * duration).toLong())
-                        true
+                .height(34.dp),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics {
+                        contentDescription = seekDescription
+                        progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                        setProgress { next ->
+                            onSeek((next.coerceIn(0f, 1f) * duration).toLong())
+                            true
+                        }
+                    }
+                    .pointerInput(state.mediaId, duration) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            fun fractionAt(x: Float): Float =
+                                (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            dragging = fractionAt(down.position.x)
+                            down.consume()
+                            drag(down.id) { change ->
+                                dragging = fractionAt(change.position.x)
+                                change.consume()
+                            }
+                            dragging?.let { onSeek((it * duration).toLong()) }
+                            dragging = null
+                        }
+                    },
+            ) {
+                val centerY = size.height / 2f
+                val railPx = railHeight.toPx()
+                val rail = Size(size.width, railPx)
+                val radius = CornerRadius(railPx / 2f, railPx / 2f)
+                drawRoundRect(
+                    color = railColor,
+                    topLeft = Offset(0f, centerY - railPx / 2f),
+                    size = rail,
+                    cornerRadius = radius,
+                )
+                for (tick in listOf(0.27f, 0.545f, 0.79f)) {
+                    if (draggingNow) {
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(size.width * tick, centerY - 4.5.dp.toPx()),
+                            end = Offset(size.width * tick, centerY + 4.5.dp.toPx()),
+                            strokeWidth = 1.dp.toPx(),
+                        )
                     }
                 }
-                .pointerInput(state.mediaId, duration) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        fun fractionAt(x: Float): Float =
-                            (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        dragging = fractionAt(down.position.x)
-                        down.consume()
-                        drag(down.id) { change ->
-                            dragging = fractionAt(change.position.x)
-                            change.consume()
-                        }
-                        dragging?.let { onSeek((it * duration).toLong()) }
-                        dragging = null
-                    }
-                },
-        ) {
-            val centerY = size.height / 2f
-            val railHeight = 3.5.dp.toPx()
-            val rail = Size(size.width, railHeight)
-            val radius = CornerRadius(railHeight / 2f, railHeight / 2f)
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.16f),
-                topLeft = Offset(0f, centerY - railHeight / 2f),
-                size = rail,
-                cornerRadius = radius,
-            )
-            val progressWidth = size.width * smooth
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        primaryColor,
-                        primaryColor.copy(alpha = 0.72f),
+                val progressWidth = size.width * smooth
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            lerp(primaryColor, Color.White, 0.20f),
+                            primaryColor,
+                        ),
                     ),
-                ),
-                topLeft = Offset(0f, centerY - railHeight / 2f),
-                size = Size(progressWidth, railHeight),
-                cornerRadius = radius,
-            )
-            val thumb = Offset(progressWidth.coerceIn(0f, size.width), centerY)
-            drawCircle(
-                color = primaryColor.copy(alpha = 0.20f),
-                radius = 10.dp.toPx() * thumbScale,
-                center = thumb,
-            )
-            drawCircle(
-                color = primaryColor,
-                radius = 4.5.dp.toPx() * thumbScale,
-                center = thumb,
-            )
-            drawCircle(
-                color = onPrimaryColor,
-                radius = 1.7.dp.toPx() * thumbScale,
-                center = thumb,
-            )
+                    topLeft = Offset(0f, centerY - railPx / 2f),
+                    size = Size(progressWidth, railPx),
+                    cornerRadius = radius,
+                )
+                val thumb = Offset(progressWidth.coerceIn(0f, size.width), centerY)
+                drawCircle(
+                    color = primaryColor.copy(alpha = if (draggingNow) 0.18f else 0.10f),
+                    radius = 10.dp.toPx() * thumbScale,
+                    center = thumb,
+                )
+                drawCircle(
+                    color = primaryColor,
+                    radius = 5.5.dp.toPx() * thumbScale,
+                    center = thumb,
+                )
+                drawCircle(
+                    color = onPrimaryColor,
+                    radius = 2.0.dp.toPx() * thumbScale,
+                    center = thumb,
+                )
+            }
+            dragging?.let { preview ->
+                val previewMs = (preview * duration).toLong()
+                val remaining = (duration - previewMs).coerceAtLeast(0L)
+                val bubbleWidth = 96.dp
+                val maxX = (maxWidth - bubbleWidth).coerceAtLeast(0.dp)
+                val bubbleX = (maxWidth * preview - bubbleWidth / 2).coerceIn(0.dp, maxX)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    shape = RoundedCornerShape(10.dp),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.offset(x = bubbleX, y = (-26).dp),
+                ) {
+                    Text(
+                        "${formatDuration(previewMs)}  -${formatDuration(remaining)}",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 formatDuration((position * duration).toLong()),
-                style = MaterialTheme.typography.bodyMedium,
+                style = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
                 color = if (dragging != null) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 formatDuration(duration),
-                style = MaterialTheme.typography.bodyMedium,
+                style = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -781,14 +873,8 @@ private fun SleepStatus(sleep: SleepUiState) {
 
 @Composable
 private fun compactLyricsHeight(fontSize: Float): Dp {
-    val currentSize = (fontSize + 6f).coerceIn(18f, 30f)
-    val afterSize = (fontSize + 1f).coerceIn(13f, 20f)
-    // Two active lines plus one upcoming line is the tallest normal state.
-    // Reserving that height keeps the cover and title from resizing when the
-    // current lyric wraps or unwraps.
-    return with(LocalDensity.current) {
-        (currentSize * 1.35f * 2f + afterSize * 1.4f).sp.toDp() + 24.dp
-    }
+    val line = (fontSize + 1f).coerceIn(14f, 20f) * 1.30f
+    return with(LocalDensity.current) { (line * 3f).sp.toDp() } + 8.dp
 }
 
 @Composable
@@ -805,16 +891,18 @@ private fun CompactLyrics(
     val document = remember(text) { parseLrc(text.orEmpty()) }
     val lines = floatingLyricLines(document, positionMs, offsetMs)
     val alpha = opacity.coerceIn(0.35f, 1f)
-    val currentSize = (fontSize + 6f).coerceIn(18f, 30f)
-    val afterSize = (fontSize + 1f).coerceIn(13f, 20f)
+    val activeSize = (fontSize + 3f).coerceIn(18f, 24f)
+    val sideSize = (fontSize - 1f).coerceIn(12f, 16f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha * 0.58f)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (document.isEmpty) Modifier else Modifier.height(reservedHeight))
-            .clip(RoundedCornerShape(18.dp))
+            .heightIn(min = reservedHeight)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onOpen)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Center,
     ) {
         if (document.isEmpty) {
             if (fetchState?.status == dev.lilt.player.data.LyricsFetchStatus.FETCHING) {
@@ -824,7 +912,7 @@ private fun CompactLyrics(
                     Text(
                         t("Looking up lyrics…", "正在获取歌词…"),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                        color = muted,
                     )
                 }
             } else {
@@ -843,35 +931,49 @@ private fun CompactLyrics(
                     )
                 }
             }
-        } else {
-            Text(
-                lines.active,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    fontSize = currentSize.sp,
-                    lineHeight = (currentSize * 1.35f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
-            )
-            if (lines.after.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+            return@Column
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                LyricStripLine(lines.before, sideSize, muted)
                 Text(
-                    lines.after,
-                    textAlign = TextAlign.Center,
+                    lines.active.ifBlank { "♪" },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
-                        fontSize = afterSize.sp,
-                        lineHeight = (afterSize * 1.4f).sp,
+                        fontSize = activeSize.sp,
+                        lineHeight = (activeSize * 1.30f).sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha * 0.85f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                 )
+                LyricStripLine(lines.after, sideSize, muted)
             }
+            Icon(
+                Icons.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = muted.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
+}
+
+@Composable
+private fun LyricStripLine(text: String, size: Float, color: Color) {
+    Text(
+        text.ifBlank { " " },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            fontSize = size.sp,
+            lineHeight = (size * 1.30f).sp,
+        ),
+        color = color,
+    )
 }
 
 @Composable
@@ -1057,6 +1159,27 @@ internal fun lyricsSourceLabel(source: String?): String = when (source) {
 }
 
 @Composable
+private fun PlayerBadge(text: String) {
+    Text(
+        text,
+        style = TextStyle(
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                shape = RoundedCornerShape(4.dp),
+            )
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
 private fun QuickAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1074,13 +1197,13 @@ private fun QuickAction(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 3.dp, vertical = 7.dp),
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(4.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Medium),
             color = tint,
             maxLines = 1,
             softWrap = false,

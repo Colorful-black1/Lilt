@@ -91,16 +91,20 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Lyrics** are stored per song in Room, support LRC timestamps with the current line
   highlighted in the player, plain text, and import from a local `.lrc`/`.txt` document.
   The app does not write `.lrc` files into the music folders.
-- **Lyrics-first player.** The now-playing page shows the current and next lyric line in
-  the middle, above the title, instead of a card at the bottom. Tapping the lyric block
-  opens an immersive full-screen sheet with centred, auto-scrolling lines, tap-to-seek,
-  source label, offset controls, seek bar and transport; the pencil opens the editor.
-  The now-playing and full-screen lyrics transports put the favourite heart on the left
-  and one playback-mode button on the right, so the heart is no longer in the top-right
-  app bar. The mode button cycles in-order, list loop, single loop and shuffle and shows
-  a short label under its icon. The seek bar, transport and quick-action row are pinned
-  to the bottom of the player; on short screens or large font scales the cover shrinks
-  instead of pushing them off-screen.
+- **Lyrics-first player.** The now-playing page uses the prototype order: cover, title and
+  artist with the favourite heart, real local/year/duration badges, a three-line lyric
+  strip, then the pinned seek bar and transport. The title and lyric strip are left aligned;
+  the active lyric uses the accent colour and the previous/next lines stay muted. Tapping
+  the strip opens the immersive full-screen lyrics sheet with centred, auto-scrolling lines,
+  tap-to-seek, source label, offset controls, seek bar and transport; the pencil opens the
+  editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
+  `current / remaining` bubble, and returns on release. The transport keeps play/pause at
+  70 dp, previous/next at 48 dp and one playback-mode button on the right; the mode button
+  cycles in-order, list loop, single loop and shuffle. The seek bar, transport and
+  quick-action row are pinned to the bottom; the cover stays large and the upper content
+  scrolls on short screens or large font scales instead of pushing the controls away.
+  The top-bar queue button now opens the live queue sheet (with its own **Manage queues**
+  entry) instead of leaving the player.
 - **Immersive player motion and real spectrum.** The player and full-screen lyrics take
   their background from the current cover, fade the palette across song changes and drift
   slowly. The cover breathes by 1.8 % only while playing, title/artist changes slide and
@@ -266,7 +270,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   this uses `DynamicsProcessing`; Android 8.0–8.1 falls back to the platform equalizer.
 - Full sleep timer (custom time, song count, after this track, fade, countdown, cancel)
   that runs in the playback service, play/pause fades up to four seconds, queue position
-  memory, playback speed 0.50–3.00×, search, light/dark/black/system themes, five accents,
+  memory, playback speed 0.50–3.00×, search, warm light/dark/black/system themes, five accents,
   and a switchable English/Chinese interface.
 
 ## Deliberately not in this build

@@ -349,7 +349,7 @@ data class BackupSearch(val query: String, val searchedAt: Long)
 
 data class BackupSettings(
     val language: String = "en",
-    val theme: String = "black",
+    val theme: String = "dark",
     val accent: String = "ember",
     val includeOnly: Boolean = false,
     val queueConflict: String = "replace",

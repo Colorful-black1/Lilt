@@ -21,7 +21,7 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("lilt_settings", Context.MODE_PRIVATE)
 
     val language: StateFlow<String> = MutableStateFlow(prefs.getString("language", "en") ?: "en")
-    val theme: StateFlow<String> = MutableStateFlow(prefs.getString("theme", "black") ?: "black")
+    val theme: StateFlow<String> = MutableStateFlow(prefs.getString("theme", "dark") ?: "dark")
     val accent: StateFlow<String> = MutableStateFlow(prefs.getString("accent", "ember") ?: "ember")
     val includeOnly: StateFlow<Boolean> = MutableStateFlow(prefs.getBoolean("include_only", false))
     val queueConflict: StateFlow<String> =
