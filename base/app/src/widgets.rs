@@ -43,6 +43,14 @@ pub fn nav_item(
         ui.painter()
             .rect_filled(rect, 7.0, mix(palette.sidebar, palette.text, 0.055));
     }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.shrink(1.0),
+            7.0,
+            Stroke::new(1.5, with_alpha(palette.accent, 220)),
+            StrokeKind::Inside,
+        );
+    }
     let icon_color = if selected {
         palette.accent
     } else if hovered {
@@ -132,6 +140,14 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
         );
     }
     ui.painter().galley(text_pos, galley, palette.on_accent);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            draw.expand(3.0),
+            10.0,
+            Stroke::new(1.5, with_alpha(palette.accent_hi, 220)),
+            StrokeKind::Inside,
+        );
+    }
     response
 }
 
@@ -183,6 +199,14 @@ pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pale
         );
     }
     ui.painter().galley(text_pos, galley, palette.text);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            draw.expand(3.0),
+            10.0,
+            Stroke::new(1.5, with_alpha(palette.accent, 220)),
+            StrokeKind::Inside,
+        );
+    }
     response
 }
 
@@ -227,6 +251,14 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, palette: &Palette) -> Respo
     );
     ui.painter()
         .galley(draw.center() - galley.size() / 2.0, galley, text_color);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            draw.expand(3.0),
+            16.0,
+            Stroke::new(1.5, with_alpha(palette.accent, 210)),
+            StrokeKind::Inside,
+        );
+    }
     response
 }
 
@@ -330,6 +362,13 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
             Icon::Pause,
             with_alpha(palette.on_accent, (morph * 255.0) as u8),
             2.0,
+        );
+    }
+    if response.has_focus() {
+        ui.painter().circle_stroke(
+            center,
+            radius + 5.0,
+            Stroke::new(1.5, with_alpha(palette.accent_hi, 220)),
         );
     }
     response
