@@ -279,6 +279,24 @@ pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Son
         }
     }
 
+    // Tags that only contain question marks or replacement characters are not
+    // usable. Clear them before the WAV and filename fallbacks run.
+    if tag_text_is_placeholder(&title) {
+        title.clear();
+    }
+    if tag_text_is_placeholder(&artist) {
+        artist.clear();
+    }
+    if tag_text_is_placeholder(&album) {
+        album.clear();
+    }
+    if tag_text_is_placeholder(&album_artist) {
+        album_artist.clear();
+    }
+    if tag_text_is_placeholder(&genre) {
+        genre.clear();
+    }
+
     if wav_info.title.is_some() && title.is_empty() {
         title = wav_info.title.clone().unwrap_or_default();
     }
@@ -416,6 +434,28 @@ struct FilenameGuess {
     track: u32,
     title: String,
     artist: Option<String>,
+}
+
+/// Some taggers write literal `?` characters or U+FFFD replacement characters
+/// instead of the intended text. Treat those fields as missing so the filename
+/// and folder fallbacks can supply something readable.
+fn tag_text_is_placeholder(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let mut total = 0usize;
+    let mut bad = 0usize;
+    for ch in trimmed.chars() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        total += 1;
+        if ch == '?' || ch == '\u{FFFD}' {
+            bad += 1;
+        }
+    }
+    total == 0 || bad == total || bad * 3 >= total * 2
 }
 
 /// Split a file stem into an optional track number, title and artist. Only used
@@ -710,7 +750,23 @@ fn format_label(file_type: FileType, extension: &str) -> String {
     }
 }
 
+pub fn lyrics_dir(song_path: &Path) -> PathBuf {
+    song_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("Lyrics")
+}
+
 pub fn sidecar_lyrics_path(song_path: &Path) -> PathBuf {
+    let stem = song_path
+        .file_stem()
+        .unwrap_or_else(|| std::ffi::OsStr::new("lyrics"));
+    lyrics_dir(song_path).join(stem).with_extension("lrc")
+}
+
+/// The pre-Lyrics-folder location, kept readable so existing sidecars keep
+/// working until the user moves them into the Lyrics folder.
+pub fn legacy_sidecar_lyrics_path(song_path: &Path) -> PathBuf {
     song_path.with_extension("lrc")
 }
 
@@ -724,9 +780,17 @@ pub fn load_lyrics(song: &Song) -> Option<String> {
         return Some(text);
     }
     let sidecar = sidecar_lyrics_path(&song.path);
-    if let Ok(text) = fs::read_to_string(sidecar) {
+    if let Ok(text) = fs::read_to_string(&sidecar) {
         if !text.trim().is_empty() {
             return Some(text);
+        }
+    }
+    let legacy = legacy_sidecar_lyrics_path(&song.path);
+    if legacy != sidecar {
+        if let Ok(text) = fs::read_to_string(legacy) {
+            if !text.trim().is_empty() {
+                return Some(text);
+            }
         }
     }
     None
@@ -734,16 +798,31 @@ pub fn load_lyrics(song: &Song) -> Option<String> {
 
 pub fn save_lyrics(song: &Song, text: &str) -> std::io::Result<()> {
     let path = sidecar_lyrics_path(&song.path);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     let mut file = File::create(path)?;
     file.write_all(text.as_bytes())?;
     Ok(())
 }
 
 pub fn remove_lyrics(song: &Song) -> std::io::Result<()> {
-    match fs::remove_file(sidecar_lyrics_path(&song.path)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
+    let sidecar = sidecar_lyrics_path(&song.path);
+    let legacy = legacy_sidecar_lyrics_path(&song.path);
+    let mut first_error = None;
+    for path in [&sidecar, &legacy] {
+        if path == &legacy && legacy == sidecar {
+            continue;
+        }
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => first_error = Some(error),
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
     }
 }
 
@@ -1099,7 +1178,9 @@ pub fn generate_starter_library(dir: &Path) {
                Glass horizon, open wide\nNothing here needs to hide\n\
                A steady pulse beneath the floor\nA little less, a little more\n\n\
                Morning gathers at the edge\nA promise kept, a quiet pledge\n";
-    let _ = fs::write(dir.join("Aurora Drift").join("01 - Glass Horizon.lrc"), lrc);
+    let lyrics_dir = dir.join("Aurora Drift").join("Lyrics");
+    let _ = fs::create_dir_all(&lyrics_dir);
+    let _ = fs::write(lyrics_dir.join("01 - Glass Horizon.lrc"), lrc);
     let readme = "Lilt starter library\n\nThese ten short instrumental pieces are generated locally so the player has something to scan and play on first launch. Replace this folder with your own music in Settings.\n";
     let _ = fs::write(dir.join("ABOUT.txt"), readme);
 }
@@ -1300,6 +1381,89 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["a.mp3", "b.flac", "c.ogg"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lyrics_sidecar_lives_in_lyrics_subfolder() {
+        let song = PathBuf::from("Music").join("Album").join("Song.mp3");
+        assert_eq!(
+            sidecar_lyrics_path(&song),
+            PathBuf::from("Music")
+                .join("Album")
+                .join("Lyrics")
+                .join("Song.lrc")
+        );
+        assert_eq!(
+            legacy_sidecar_lyrics_path(&song),
+            PathBuf::from("Music").join("Album").join("Song.lrc")
+        );
+    }
+
+    #[test]
+    fn lyrics_save_load_and_remove_use_the_lyrics_folder() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("lilt-lyrics-folder-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Song.mp3");
+        std::fs::write(&path, b"x").unwrap();
+        let mut song = read_song(&path, &HashMap::new()).expect("fallback song");
+        song.lyrics_override = None;
+
+        let new_path = dir.join("Lyrics").join("Song.lrc");
+        let legacy_path = dir.join("Song.lrc");
+
+        // The old same-folder sidecar is still readable, and loading it does
+        // not create or move anything.
+        std::fs::write(&legacy_path, "[00:01.00]old").unwrap();
+        assert_eq!(load_lyrics(&song).as_deref(), Some("[00:01.00]old"));
+        assert!(!new_path.exists());
+
+        // New saves go into Lyrics/ and do not touch the old file.
+        save_lyrics(&song, "[00:02.00]new").unwrap();
+        assert_eq!(std::fs::read_to_string(&new_path).unwrap(), "[00:02.00]new");
+        assert_eq!(
+            std::fs::read_to_string(&legacy_path).unwrap(),
+            "[00:01.00]old"
+        );
+        assert_eq!(load_lyrics(&song).as_deref(), Some("[00:02.00]new"));
+
+        // Deleting lyrics clears both locations, otherwise the legacy file
+        // would make the lyrics reappear on the next load.
+        remove_lyrics(&song).unwrap();
+        assert!(!new_path.exists());
+        assert!(!legacy_path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn placeholder_tag_text_is_detected() {
+        assert!(tag_text_is_placeholder(""));
+        assert!(tag_text_is_placeholder("   "));
+        assert!(tag_text_is_placeholder("???"));
+        assert!(tag_text_is_placeholder("??"));
+        assert!(tag_text_is_placeholder("??? ???"));
+        assert!(tag_text_is_placeholder("\u{FFFD}\u{FFFD}\u{FFFD}"));
+        assert!(tag_text_is_placeholder(
+            "\u{0421}\u{FFFD}\u{FFFD}\u{FFFD}\u{01BC}\u{FFFD}\u{FFFD}\u{FFFD}"
+        ));
+        assert!(!tag_text_is_placeholder("What??"));
+        assert!(!tag_text_is_placeholder("\u{4EC0}\u{4E48}??"));
+        assert!(!tag_text_is_placeholder(
+            "\u{B9D0}\u{D574} \u{BF50}\u{D574} (\u{8BF4}\u{8BF4}\u{770B}\u{5427})"
+        ));
+        assert!(!tag_text_is_placeholder("\u{68A6}\u{4E4B}\u{96E8}"));
+    }
+
+    #[test]
+    fn filename_guesses_split_cjk_artist_and_title() {
+        let guess = guess_from_file_stem("\u{8A00}\u{548C} - \u{68A6}\u{4E4B}\u{96E8}");
+        assert_eq!(guess.title, "\u{68A6}\u{4E4B}\u{96E8}");
+        assert_eq!(guess.artist.as_deref(), Some("\u{8A00}\u{548C}"));
     }
 
     #[test]

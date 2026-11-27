@@ -46,8 +46,8 @@ build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
 
 ## Flow
 
-1. A track starts without local lyrics (no sidecar/embedded text on desktop, no `lyrics`
-   row on Android).
+1. A track starts without local lyrics (no `Lyrics/*.lrc` sidecar or embedded text on
+   desktop, no `lyrics` row on Android).
 2. The app checks a local lookup cache. Not-found results are kept for 7 days,
    instrumentals for 30 days, ambiguous results for 1 day and network errors for 10
    minutes. A user who cleared a song's lyrics is remembered separately and is not
@@ -73,9 +73,10 @@ build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
    version replaces the lyrics and updates the source badge, without touching the
    per-song offset.
 
-Desktop uses a `.lrc` sidecar plus the state cache. Android stores text in Room and keeps
-lookup state in `lyrics_fetch_state` (Room v10). The Room migration clears only that
-lookup state so cached misses do not block the new providers.
+Desktop stores lyrics in a `Lyrics` subfolder beside the audio plus the state cache.
+Android stores text in Room and keeps lookup state in `lyrics_fetch_state` (Room v10).
+The Room migration clears only that lookup state so cached misses do not block the new
+providers.
 
 ## Simplified Chinese and translations
 

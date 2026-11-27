@@ -159,8 +159,9 @@ the desktop rebuild deliberately has no network, ad, analytics or crash-report c
   desktop build must not depend on every container's tag writer, edits are stored as
   per-path overrides that are re-applied on every scan; a rescan therefore keeps the new
   values and cover. Batch edits use the same override map.
-- **Lyrics** are read in this order: override/edited text, embedded tag lyrics, sidecar
-  `.lrc`. Editing writes a `.lrc` next to the audio and stores an override.
+- **Lyrics** are read in this order: override/edited text, embedded tag lyrics,
+  `Lyrics/<stem>.lrc` beside the audio, then the old same-folder `.lrc` for
+  compatibility. Editing writes into the `Lyrics` subfolder and stores an override.
 - **Bookmarks / notes** are stored per path with position + note; clicking jumps to the
   saved position.
 - **Most played / recent / history** are computed from stored play counts, last-played

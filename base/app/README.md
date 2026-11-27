@@ -68,10 +68,10 @@ add-to-playlist dialog at the same frame for screenshot checks, and
 ## First launch
 
 Lilt ships a small **starter library** of ten original instrumental WAV files with real
-RIFF-INFO tags and one `.lrc` file. They are scanned like any other folder. If the
-bundled folder is unavailable, the same pieces are generated locally in the data folder.
-Add your own folder from **Settings → Library → Add folder**; the program then scans it
-directly.
+RIFF-INFO tags and one `.lrc` file in a `Lyrics` subfolder. They are scanned like any
+other folder. If the bundled folder is unavailable, the same pieces are generated
+locally in the data folder. Add your own folder from **Settings → Library → Add
+folder**; the program then scans it directly.
 
 ## No sound?
 
@@ -162,11 +162,11 @@ Set `LILT_DATA_DIR` to use a different data folder.
   creation (Replace is the default).
 - Playlists with M3U import/export and move up/down, Most Played with CSV export, recent
   and history views, bookmarks/notes, tag editing (including batch), lyrics from
-  embedded tags / `.lrc` / editor, and live search across songs, albums, artists, folders
+  embedded tags / `Lyrics` folder / editor, and live search across songs, albums, artists, folders
   and playlists.
 - **Online lyrics (optional).** When a track starts without lyrics, Lilt queries
   NetEase Cloud Music first, then QQ Music and finally LRCLIB in the background.
-  Matches are written as a `.lrc` sidecar. The best-ranked recording is applied
+  Matches are written to a `Lyrics` subfolder beside the audio. The best-ranked recording is applied
   automatically; when several distinct recordings exist, the best match is still
   shown immediately, the source label reads `N versions`, and **Lyrics search**
   opens a provider-wide keyword search for switching. The search dialog skips

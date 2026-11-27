@@ -217,25 +217,29 @@ pub fn install_fonts(ctx: &egui::Context) {
     let mut body: Option<Vec<u8>> = None;
     let mut display: Option<Vec<u8>> = None;
     let mut cjk: Option<Vec<u8>> = None;
+    let mut hangul: Option<Vec<u8>> = None;
 
     let candidates = [
         (
             "C:/Windows/Fonts/segoeui.ttf",
             "C:/Windows/Fonts/seguisb.ttf",
             "C:/Windows/Fonts/Deng.ttf",
+            "C:/Windows/Fonts/malgun.ttf",
         ),
         (
             "/System/Library/Fonts/Supplemental/Avenir Next.ttc",
             "/System/Library/Fonts/Supplemental/Avenir Next.ttc",
             "/System/Library/Fonts/PingFang.ttc",
+            "/System/Library/Fonts/AppleSDGothicNeo.ttc",
         ),
         (
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         ),
     ];
-    for (body_path, display_path, cjk_path) in candidates {
+    for (body_path, display_path, cjk_path, hangul_path) in candidates {
         if let Ok(bytes) = std::fs::read(body_path) {
             body = Some(bytes);
         }
@@ -245,11 +249,32 @@ pub fn install_fonts(ctx: &egui::Context) {
         if let Ok(bytes) = std::fs::read(cjk_path) {
             cjk = Some(bytes);
         }
+        // Noto Sans CJK already covers Hangul, so skip re-reading the same
+        // collection on Linux. Windows and macOS use a separate Korean font.
+        if hangul_path != cjk_path {
+            if let Ok(bytes) = std::fs::read(hangul_path) {
+                hangul = Some(bytes);
+            }
+        }
         if body.is_some() {
             break;
         }
     }
-    if body.is_none() && cjk.is_none() {
+    if hangul.is_none() {
+        for path in [
+            "C:/Windows/Fonts/malgun.ttf",
+            "C:/Windows/Fonts/gulim.ttc",
+            "C:/Windows/Fonts/batang.ttc",
+            "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+            "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+        ] {
+            if let Ok(bytes) = std::fs::read(path) {
+                hangul = Some(bytes);
+                break;
+            }
+        }
+    }
+    if body.is_none() && cjk.is_none() && hangul.is_none() {
         return;
     }
 
@@ -268,6 +293,11 @@ pub fn install_fonts(ctx: &egui::Context) {
             .font_data
             .insert("cjk".to_owned(), Arc::new(FontData::from_owned(bytes)));
     }
+    if let Some(bytes) = hangul {
+        fonts
+            .font_data
+            .insert("hangul".to_owned(), Arc::new(FontData::from_owned(bytes)));
+    }
 
     let mut proportional = Vec::new();
     if fonts.font_data.contains_key("body") {
@@ -275,6 +305,9 @@ pub fn install_fonts(ctx: &egui::Context) {
     }
     if fonts.font_data.contains_key("cjk") {
         proportional.push("cjk".to_owned());
+    }
+    if fonts.font_data.contains_key("hangul") {
+        proportional.push("hangul".to_owned());
     }
     if proportional.is_empty() {
         proportional = fonts
@@ -296,6 +329,9 @@ pub fn install_fonts(ctx: &egui::Context) {
     if fonts.font_data.contains_key("cjk") {
         display_family.push("cjk".to_owned());
     }
+    if fonts.font_data.contains_key("hangul") {
+        display_family.push("hangul".to_owned());
+    }
     fonts
         .families
         .insert(FontFamily::Name("display".into()), display_family);
@@ -307,6 +343,9 @@ pub fn install_fonts(ctx: &egui::Context) {
         .unwrap_or_default();
     if fonts.font_data.contains_key("cjk") {
         mono.push("cjk".to_owned());
+    }
+    if fonts.font_data.contains_key("hangul") {
+        mono.push("hangul".to_owned());
     }
     fonts.families.insert(FontFamily::Monospace, mono);
 

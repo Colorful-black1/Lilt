@@ -89,6 +89,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   check and install flow.
 - **Lyrics** are stored per song in Room, support LRC timestamps with the current line
   highlighted in the player, plain text, and import from a local `.lrc`/`.txt` document.
+  The app does not write `.lrc` files into the music folders.
 - **Lyrics-first player.** The now-playing page shows the current and next lyric line in
   the middle, above the title, instead of a card at the bottom. Tapping the lyric block
   opens an immersive full-screen sheet with centred, auto-scrolling lines, tap-to-seek,

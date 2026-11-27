@@ -1148,8 +1148,8 @@ fn empty_lyrics(
         LyricsStatus::Idle => {
             ui.label(
                 RichText::new(app.t(
-                    "No lyrics found for this track. Add a .lrc file or write them here.",
-                    "这首歌没有歌词。可以添加 .lrc 文件或直接编辑。",
+                    "No lyrics found for this track. Add a .lrc file to the Lyrics subfolder or write them here.",
+                    "这首歌没有歌词。可以把 .lrc 文件放进 Lyrics 子目录，或直接编辑。",
                 ))
                 .size(12.0)
                 .color(ink_muted),

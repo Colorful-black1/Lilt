@@ -666,8 +666,8 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             ui.add_space(2.0);
                             ui.label(
                                 RichText::new(app.t(
-                                    "Plain text or LRC with [mm:ss.xx] timestamps. Saved as a .lrc beside the audio.",
-                                    "支持纯文本或带 [mm:ss.xx] 时间轴的 LRC，保存为音频旁的 .lrc 文件。",
+                                    "Plain text or LRC with [mm:ss.xx] timestamps. Saved in the Lyrics subfolder beside the audio.",
+                                    "支持纯文本或带 [mm:ss.xx] 时间轴的 LRC，保存到音频所在文件夹的 Lyrics 子目录。",
                                 ))
                                 .size(10.0)
                                 .color(palette.muted),
