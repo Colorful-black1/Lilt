@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lilt 播放页交互改版 · 产品计划书</title>
+<style>
+:root{
+  --paper:#F6F2EA;
+  --paper-2:#EFE9DE;
+  --ink:#1E1A16;
+  --ink-2:#4A433B;
+  --ink-3:#7A7166;
+  --line:#DCD3C4;
+  --line-soft:#E7DFD2;
+  --ember:#B7532E;
+  --ember-soft:#F3E2D6;
+  --sage:#3F6E58;
+  --sage-soft:#E2EDE5;
+  --amber:#8A6413;
+  --amber-soft:#F5EBD3;
+  --radius:14px;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono","Consolas",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;
+  font-size:15px;line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;
+  background:radial-gradient(900px 500px at 88% -8%, rgba(183,83,46,.09), transparent 62%),
+             radial-gradient(700px 400px at -6% 30%, rgba(63,110,88,.07), transparent 60%);
+}
+.shell{position:relative;z-index:1;display:flex;gap:48px;max-width:1220px;margin:0 auto;padding:56px 40px 96px}
+nav.toc{
+  position:sticky;top:40px;align-self:flex-start;width:196px;flex:0 0 auto;
+  font-size:12.5px;line-height:1.9;color:var(--ink-3);
+  border-left:1px solid var(--line);padding-left:18px;
+}
+nav.toc b{display:block;font-size:10px;letter-spacing:.18em;color:var(--ink-3);margin-bottom:10px;font-weight:600}
+nav.toc a{display:block;color:var(--ink-3);text-decoration:none;transition:color .15s}
+nav.toc a:hover{color:var(--ember)}
+nav.toc a.sub{padding-left:11px;font-size:12px;opacity:.85}
+main{min-width:0;flex:1;max-width:860px}
+
+/* 封面 */
+.cover-head{border-bottom:1px solid var(--line);padding-bottom:26px;margin-bottom:34px}
+.kicker{font-size:10.5px;letter-spacing:.2em;color:var(--ember);font-weight:600;margin-bottom:14px}
+h1{font-size:40px;line-height:1.24;letter-spacing:-.03em;margin:0 0 14px;font-weight:700}
+.lede{font-size:17px;line-height:1.7;color:var(--ink-2);margin:0 0 22px;max-width:640px}
+.meta{display:flex;flex-wrap:wrap;gap:26px;font-size:12px;color:var(--ink-3)}
+.meta div b{display:block;font-size:9.5px;letter-spacing:.16em;color:var(--ink-3);font-weight:600;margin-bottom:3px}
+.meta div span{color:var(--ink-2);font-size:12.5px}
+
+h2{font-size:24px;letter-spacing:-.01em;margin:56px 0 6px;font-weight:700;scroll-margin-top:24px}
+h2 .n{color:var(--ember);font-variant-numeric:tabular-nums;margin-right:10px;font-weight:600}
+h3{font-size:16.5px;margin:32px 0 8px;scroll-margin-top:24px;font-weight:600;letter-spacing:.01em}
+h4{font-size:13.5px;margin:22px 0 6px;font-weight:600;color:var(--ink-2)}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+strong{font-weight:600}
+code{font-family:var(--mono);font-size:.86em;background:var(--paper-2);border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;color:#6B3A24}
+a{color:var(--ember);text-decoration:none;border-bottom:1px solid rgba(183,83,46,.35)}
+.sec-sub{color:var(--ink-3);font-size:13px;margin:0 0 18px}
+
+/* 结构块 */
+.card{background:#FBF8F2;border:1px solid var(--line-soft);border-radius:var(--radius);padding:20px 22px;margin:18px 0;box-shadow:0 1px 0 rgba(255,255,255,.8) inset}
+.card h4{margin-top:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media (max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+
+.principle{border-left:3px solid var(--ember);padding:2px 0 2px 16px;margin:20px 0}
+.principle b{display:block;font-size:15px;margin-bottom:2px}
+.principle span{font-size:13.5px;color:var(--ink-2)}
+
+.callout{border-radius:12px;padding:14px 18px;margin:18px 0;font-size:13.5px;line-height:1.7;border:1px solid}
+.callout > b:first-child{display:block;font-size:10.5px;letter-spacing:.14em;margin-bottom:5px}
+.callout b{font-weight:600}
+.callout.decision{background:var(--ember-soft);border-color:#E6C6B3;color:#54301F}
+.callout.decision > b:first-child{color:var(--ember)}
+.callout.trap{background:var(--amber-soft);border-color:#E3D2A8;color:#4F3F12}
+.callout.trap > b:first-child{color:var(--amber)}
+.callout.ok{background:var(--sage-soft);border-color:#C9DCCF;color:#22402F}
+.callout.ok > b:first-child{color:var(--sage)}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:12.8px;line-height:1.55}
+caption{caption-side:top;text-align:left;font-size:11px;letter-spacing:.1em;color:var(--ink-3);padding-bottom:7px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.1em;color:var(--ink-3);font-weight:600;background:var(--paper-2);border-bottom:1px solid var(--line)}
+tbody tr:nth-child(even){background:rgba(255,255,255,.42)}
+td code{white-space:nowrap}
+.t-right{text-align:right}
+.tag{display:inline-block;font-size:10px;line-height:1.5;padding:1px 6px;border-radius:4px;border:1px solid;letter-spacing:.04em;white-space:nowrap}
+.tag.adopt{color:var(--sage);border-color:#BBD3C3;background:var(--sage-soft)}
+.tag.tune{color:var(--amber);border-color:#DECBA0;background:var(--amber-soft)}
+.tag.drop{color:#8A4A45;border-color:#E0C3BE;background:#F6E6E2}
+.tag.p0{color:#fff;background:var(--ember);border-color:var(--ember)}
+.tag.p1{color:var(--amber);border-color:#DECBA0;background:var(--amber-soft)}
+.tag.p2{color:var(--sage);border-color:#BBD3C3;background:var(--sage-soft)}
+.tag.p3{color:var(--ink-3);border-color:var(--line);background:var(--paper-2)}
+
+/* 时间线 */
+.timeline{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:14px 0 6px;border:1px solid var(--line-soft)}
+.timeline div{display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;letter-spacing:.04em;white-space:nowrap;overflow:hidden}
+.timeline .a{background:var(--ember)}
+.timeline .b{background:#C9774F}
+.timeline .c{background:#DDA47F;color:#4A2A18}
+.timeline .d{background:var(--paper-2);color:var(--ink-3);border-left:1px solid var(--line-soft)}
+.tl-legend{font-size:11.5px;color:var(--ink-3);display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+
+/* 规格块 */
+.spec-card{border:1px solid var(--line);border-radius:var(--radius);background:#FBF8F2;margin:18px 0;overflow:hidden}
+.spec-card header{display:flex;align-items:baseline;gap:10px;padding:13px 20px;background:var(--paper-2);border-bottom:1px solid var(--line-soft)}
+.spec-card header b{font-size:14px}
+.spec-card header span{font-size:11px;color:var(--ink-3);margin-left:auto;font-family:var(--mono)}
+.spec-card .body{padding:6px 20px 16px}
+.kv{display:grid;grid-template-columns:112px 1fr;gap:2px 14px;font-size:13px;margin:10px 0}
+.kv dt{color:var(--ink-3);font-size:12px;padding-top:2px}
+.kv dd{margin:0;color:var(--ink-2)}
+.kv dd em{font-style:normal;color:var(--ink-3)}
+
+.mono{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.small{font-size:12.3px;color:var(--ink-3)}
+hr{border:0;border-top:1px solid var(--line);margin:40px 0}
+.foot{border-top:1px solid var(--line);margin-top:60px;padding-top:18px;font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.linkbtn{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#F8F3EA;padding:10px 16px;border-radius:10px;font-size:12.5px;text-decoration:none;border:0;margin-top:6px}
+.linkbtn:hover{background:#2E2822}
+.linkbtn span{opacity:.6;font-size:11px}
+@media (max-width:1080px){nav.toc{display:none}.shell{padding:40px 22px 80px}h1{font-size:32px}}
+@media print{nav.toc{display:none}body{background:#fff}.shell{padding:0}main{max-width:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="toc">
+    <b>目录</b>
+    <a href="#s0">0 · 摘要与判断</a>
+    <a href="#s1">1 · 现状审计</a>
+    <a href="#s2">2 · 酷狗拆解与取舍</a>
+    <a href="#s3">3 · 体验原则</a>
+    <a href="#s4">4 · 动效系统</a>
+    <a href="#s5">5 · 逐控件交互规格</a>
+    <a class="sub" href="#s51">5.1 播放 / 暂停</a>
+    <a class="sub" href="#s52">5.2 上一首 / 下一首</a>
+    <a class="sub" href="#s53">5.3 进度条</a>
+    <a class="sub" href="#s54">5.4 收藏</a>
+    <a class="sub" href="#s55">5.5 播放模式</a>
+    <a class="sub" href="#s56">5.6 封面与手势</a>
+    <a class="sub" href="#s57">5.7 歌词</a>
+    <a class="sub" href="#s58">5.8 队列</a>
+    <a class="sub" href="#s59">5.9 次级按钮</a>
+    <a class="sub" href="#s510">5.10 迷你播放器</a>
+    <a class="sub" href="#s511">5.11 提示与面板</a>
+    <a class="sub" href="#s512">5.12 桌面端差异</a>
+    <a class="sub" href="#s513">5.13 桌面外壳</a>
+    <a href="#s6">6 · 手势系统</a>
+    <a href="#s7">7 · 状态矩阵</a>
+    <a href="#s8">8 · 双栈落地映射</a>
+    <a href="#s9">9 · 分期计划</a>
+    <a href="#s10">10 · 验收清单</a>
+    <a href="#s11">11 · 不做清单与风险</a>
+    <a href="#s12">12 · 附录</a>
+  </nav>
+
+  <main>
+    <header class="cover-head">
+      <div class="kicker">PRODUCT PLAN · PLAYER INTERACTION V2</div>
+      <h1>把「能用」做成「跟手」<br>Lilt 播放页交互改版计划书</h1>
+      <p class="lede">
+        这次不改播放器架构，也不重做视觉。目标只有一个：让播放页的每一个按钮、每一段拖动，
+        都在 100 毫秒内给出可预期的反馈。对标酷狗音乐的交互密度，保留 Lilt 的克制。
+      </p>
+      <div class="meta">
+        <div><b>版本</b><span>v2.0 / 可评审</span></div>
+        <div><b>日期</b><span>2026-11-27</span></div>
+        <div><b>适用</b><span>Windows（egui 0.31）· Android（Compose M3）</span></div>
+        <div><b>配套</b><span><a href="player-prototype.html">可交互原型（移动端 + 桌面端）→</a></span></div>
+      </div>
+    </header>
+
+    <!-- 0 -->
+    <h2 id="s0"><span class="n">0</span>摘要与判断</h2>
+    <p class="sec-sub">先给结论，再给依据。后面的章节都在解释这三句话。</p>
+
+    <div class="callout decision">
+      <b>结论</b>
+      播放页的问题不是「没有动画」，而是<b>缺少状态层级</b>：按下、悬停、拖动、播放中，这四个状态在视觉上几乎没有区别。
+      因此第一优先级不是加特效，而是把 <b>press / hover / focus / drag / playing</b> 五个状态做成可辨认的视觉语法，
+      再谈动效长度与曲线。
+    </div>
+
+    <div class="grid3">
+      <div class="card">
+        <h4>判断一 · 手感优先于视觉</h4>
+        <p class="small">用户每天按播放键 50 次以上。这个动作只需要 90ms 的缩放和 1 帧内的响应，不需要更长的动画。高频动作做「即时反馈」，低频动作才做「表演」。</p>
+      </div>
+      <div class="card">
+        <h4>判断二 · 进度条是最大的短板</h4>
+        <p class="small">当前拖动只有 4px 圆点变大，没有时间气泡、没有缓冲段、没有松手回弹。这是播放页最常被使用的控件，也是酷狗拉开差距最明显的地方。</p>
+      </div>
+      <div class="card">
+        <h4>判断三 · 向酷狗借「可预期」，不借「热闹」</h4>
+        <p class="small">酷狗的强项是手势分工清晰、每一步都有回执。它的「单击封面切歌」「长按听高潮」依赖曲库能力，本地播放器不应照搬。</p>
+      </div>
+    </div>
+
+    <h3>本次范围</h3>
+    <table>
+      <caption>范围与产出</caption>
+      <thead><tr><th style="width:22%">范围</th><th>包含</th><th style="width:24%">不包含</th></tr></thead>
+      <tbody>
+        <tr><td>播放页</td><td>顶栏、封面、歌曲信息、歌词条、进度条、传输控制、次级操作、底部动作</td><td>资料库列表、设置页信息架构</td></tr>
+        <tr><td>交互层</td><td>五个控件状态、切歌手势、长按加速、下拖收起、队列抽屉、轻提示</td><td>音频引擎、解码、扫描逻辑</td></tr>
+        <tr><td>视觉层</td><td>动效 token、缓动曲线、阴影与高光层级、暗色对比度</td><td>品牌色替换、字体更换</td></tr>
+        <tr><td>交付</td><td>本计划书 + 可交互 HTML 原型（含交互检视器）+ 双栈实现要点</td><td>直接改业务代码（按分期单独提交）</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout ok">
+      <b>怎么用这份文档</b>
+      第 5 节是施工图：每个控件给出结构、状态、时序、参数、降级和验收。开发照此实现，测试照此验收。
+      所有数字都在 <a href="player-prototype.html">HTML 原型</a> 里跑得通，可逐项对照；原型右下角的检视器会实时打印每个动作的时长与曲线。
+    </div>
+
+    <!-- 1 -->
+    <h2 id="s1"><span class="n">1</span>现状审计</h2>
+    <p class="sec-sub">以下结论全部来自当前仓库代码，不是主观感受。行号为撰写时的位置，改动后可能偏移。</p>
+
+    <table>
+      <caption>播放页交互现状（桌面 egui 实现）</caption>
+      <thead><tr><th style="width:17%">区域</th><th style="width:31%">现状（代码证据）</th><th>问题</th><th style="width:11%">严重度</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>播放按钮</b></td>
+          <td><code>widgets.rs:224</code> 54px 圆；按下 <code>0.10s</code> 缩到 <code>0.965</code>；播放/暂停用两个图标 <code>0.18s</code> 透明度交叉。</td>
+          <td>按压缩放只有 3.5%，几乎看不见；图标只是淡入淡出，没有形状关系；状态切换没有第二个反馈（无 ring、无微位移）。</td>
+          <td><span class="tag drop">高</span></td>
+        </tr>
+        <tr>
+          <td><b>进度条</b></td>
+          <td><code>widgets.rs:403</code> 轨道 3.2px，圆点常态 4px、悬停/拖动直接变 6px；无过渡、无气泡、无缓冲段；点击即跳。</td>
+          <td>尺寸变化是「瞬变」，看起来像跳帧；拖动时不知道目标时间；松手没有确认感；没有键盘与读屏语义。</td>
+          <td><span class="tag drop">高</span></td>
+        </tr>
+        <tr>
+          <td><b>播放页细线进度</b></td>
+          <td><code>now_playing.rs:1308</code> 2px 线，悬停才出现 4px 圆点，命中区高 16px。</td>
+          <td>可见性过低，用户找不到可拖动区域；命中区偏小，触屏难以命中。</td>
+          <td><span class="tag drop">高</span></td>
+        </tr>
+        <tr>
+          <td><b>上一首/下一首</b></td>
+          <td><code>now_playing.rs:1346</code> 38px 图标按钮，仅 hover tooltip。</td>
+          <td>没有按压反馈；没有长按连续快进；误触与正常点击无区分。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+        <tr>
+          <td><b>音量</b></td>
+          <td><code>widgets.rs:439</code> 3px 轨道、3.5px 圆点，无拖动放大。</td>
+          <td>与进度条风格不统一；拖动时无值提示，静音切换无过渡。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+        <tr>
+          <td><b>收藏</b></td>
+          <td><code>now_playing.rs:658</code> 30px 心形按钮，收藏后<b>只换颜色</b>；其底层 <code>icons.rs:572 icon_button</code> 只有 hover 底色，没有按下态。</td>
+          <td>收藏是「有情绪的动作」，现在只有一次颜色变化，没有弹跳、粒子和计数，缺少完成感。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+        <tr>
+          <td><b>歌词行</b></td>
+          <td><code>now_playing.rs:1002</code> 悬停时画 5% 白色底；激活行加下划线；点击直接 seek。</td>
+          <td>按下没有被按下的样子；跳转没有回执（不知道点没点中）；无长按复制/校准入口。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+        <tr>
+          <td><b>手势</b></td>
+          <td>无。播放页只能点按钮，不能下拖收起、不能长按快进、不能滑删队列。</td>
+          <td>与主流音乐 App 的操作模型脱节；窗口化桌面端尤其缺少「快速退出」的路径。</td>
+          <td><span class="tag drop">高</span></td>
+        </tr>
+        <tr>
+          <td><b>反馈层</b></td>
+          <td><code>app.rs:591 notify()</code> + <code>shell.rs:1203 draw_toast</code>：固定左下角 <span class="mono">[18, -108]</span>，停留 3s，出现与消失都无过渡，图标恒为对勾。</td>
+          <td>通道是通的，但不可用：位置偏、无进出动画、语义图标永远是「好消息」；播放页多数操作仍只静默生效。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+        <tr>
+          <td><b>无障碍</b></td>
+          <td>有 reduce-motion 检测（<code>motion.rs</code>），但进度条/按钮无可聚焦语义与 aria 等价物。</td>
+          <td>键盘用户无法用 Tab 到达进度条；读屏无法播报当前时间。</td>
+          <td><span class="tag tune">中</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout trap">
+      <b>一个容易被忽略的事实</b>
+      现有动效 token（130 / 170 / 230 / 320ms）本身是合理的，问题在于<b>使用密度</b>：
+      大量控件共用同一套时长，导致「重要」和「不重要」的动作看起来一样重。
+      本次要补的不是 token，而是<b>频次闸门</b>——按每天使用次数决定动画长度（见 3.2）。
+    </div>
+
+    <!-- 2 -->
+    <h2 id="s2"><span class="n">2</span>酷狗拆解与取舍</h2>
+    <p class="sec-sub">酷狗 12 的播放页把手势做成了「肌肉记忆」：单击、双击、长按、左右滑各有明确分工。逐条判断能不能借。</p>
+
+    <table>
+      <caption>酷狗播放页机制对照</caption>
+      <thead><tr><th style="width:23%">机制</th><th style="width:30%">酷狗怎么做</th><th>解决什么问题</th><th style="width:11%">取舍</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>单击封面 · 下一首插播</td>
+          <td>轻点封面立刻插播下一首，封面滑动切换。</td>
+          <td>快速跳过不想听的歌。</td>
+          <td><span class="tag drop">拒绝</span></td>
+        </tr>
+        <tr>
+          <td>双击封面 · 收藏</td>
+          <td>双击封面加入我喜欢，伴随心形动画。</td>
+          <td>不用找按钮就能收藏。</td>
+          <td><span class="tag tune">改造</span></td>
+        </tr>
+        <tr>
+          <td>长按封面 · 更多</td>
+          <td>长按唤起歌曲操作面板。</td>
+          <td>桌面右键的移动端等价物。</td>
+          <td><span class="tag adopt">采纳</span></td>
+        </tr>
+        <tr>
+          <td>长按切歌键 · 连续快进</td>
+          <td>长按下一首持续快进，松手停在当前位置。</td>
+          <td>长音频、播客、现场版定位。</td>
+          <td><span class="tag adopt">采纳</span></td>
+        </tr>
+        <tr>
+          <td>拖动进度条 · 即时预览</td>
+          <td>拖动时时间气泡跟随，歌词同步跳到对应句。</td>
+          <td>知道要跳到哪里。</td>
+          <td><span class="tag adopt">采纳</span></td>
+        </tr>
+        <tr>
+          <td>播放页左右滑 · 换背景</td>
+          <td>左右滑动切换播放器皮肤。</td>
+          <td>个性化。</td>
+          <td><span class="tag drop">拒绝</span></td>
+        </tr>
+        <tr>
+          <td>双指捏合 · 歌词字号</td>
+          <td>歌词页双指缩放字号。</td>
+          <td>不同距离下的可读性。</td>
+          <td><span class="tag tune">改造</span></td>
+        </tr>
+        <tr>
+          <td>长按歌词 · 分享 / 纠错</td>
+          <td>长按某句歌词弹出分享卡片与报错。</td>
+          <td>歌词的社交与质量闭环。</td>
+          <td><span class="tag tune">改造</span></td>
+        </tr>
+        <tr>
+          <td>上滑 · 播放队列</td>
+          <td>从底部拉起队列抽屉，可拖动排序。</td>
+          <td>随时调整接下来听什么。</td>
+          <td><span class="tag adopt">采纳</span></td>
+        </tr>
+        <tr>
+          <td>长按听高潮</td>
+          <td>长按进度条直接跳到副歌高潮段。</td>
+          <td>快速听到记忆点。</td>
+          <td><span class="tag drop">拒绝</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>为什么拒绝三条</h3>
+    <div class="grid2">
+      <div class="card">
+        <h4>单击封面切歌 — 误触成本不对称</h4>
+        <p class="small">本地曲库没有「插播」概念，误触一次就是一首歌被打断。而封面又是最容易误点的大面积区域。收益小、代价大，不做。</p>
+      </div>
+      <div class="card">
+        <h4>长按听高潮 — 依赖曲库能力</h4>
+        <p class="small">需要服务端标注的高潮时间点。Lilt 是本地优先播放器，没有这份数据；用音频能量峰值猜副歌，准确率不足以支撑一个显性手势。</p>
+      </div>
+      <div class="card">
+        <h4>左右滑换背景 — 没有内容支撑</h4>
+        <p class="small">背景来自封面取色，只有一套。硬做切换会变成「换滤镜」，与 Lilt「音乐在哪，界面就在哪」的取向冲突。</p>
+      </div>
+      <div class="card">
+        <h4>改造成什么</h4>
+        <p class="small">双击封面 → 收藏（复用播放键旁的收藏能力）；捏合字号 → 歌词页右上角 <b>A±</b> 按钮 + 设置项；长按歌词 → 复制该句 + 跳到该句。</p>
+      </div>
+    </div>
+
+    <div class="callout decision">
+      <b>取舍原则</b>
+      只采纳<b>「操作结果可逆、且能立刻看到结果」</b>的手势。不可逆或结果延迟的手势（切歌、改皮肤）一律不进播放页。
+    </div>
+
+    <!-- 3 -->
+    <h2 id="s3"><span class="n">3</span>体验原则</h2>
+
+    <div class="principle"><b>1. 先跟手，再好看</b><span>拖动必须 1:1 跟随指针，不加缓动。动画只用在「状态切换」，不用在「位置跟随」。</span></div>
+    <div class="principle"><b>2. 每个动作都要有回执</b><span>点一下要有按下、有结果、有确认。三件事缺一件，用户就会再点一次。</span></div>
+    <div class="principle"><b>3. 高频动作做减法</b><span>播放键一天按 50 次，所以只给 90ms 缩放；切歌一天 10 次，可以给 420ms 的封面过渡。</span></div>
+    <div class="principle"><b>4. 动效必须可关</b><span>系统「减少动态效果」开启时，所有位移与缩放降级为透明度变化，信息不丢失。</span></div>
+
+    <h3>3.1 频次闸门</h3>
+    <table>
+      <caption>按使用频次决定动画长度（沿用并收紧现有规范）</caption>
+      <thead><tr><th style="width:22%">频次</th><th style="width:26%">允许的动效</th><th>例子</th><th style="width:16%">上限</th></tr></thead>
+      <tbody>
+        <tr><td>100+ 次 / 天</td><td>仅颜色、透明度、≤2% 缩放</td><td>播放/暂停、上一首/下一首、列表行点击</td><td class="mono">90–160ms</td></tr>
+        <tr><td>10–100 次 / 天</td><td>缩放 + 单次弹跳</td><td>收藏、播放模式、次级操作</td><td class="mono">220–320ms</td></tr>
+        <tr><td>1–10 次 / 天</td><td>位移 + 交叉淡入</td><td>切歌、打开歌词、打开队列</td><td class="mono">320–420ms</td></tr>
+        <tr><td>每次会话</td><td>整页/整卡过渡、氛围动画</td><td>播放页进出、背景换色、封面呼吸</td><td class="mono">420–12000ms</td></tr>
+        <tr><td>滚动中</td><td>不做</td><td>列表、歌词、队列</td><td class="mono">0ms</td></tr>
+      </tbody>
+    </table>
+
+    <!-- 4 -->
+    <h2 id="s4"><span class="n">4</span>动效系统</h2>
+    <p class="sec-sub">只增补三类东西：时长 token、曲线语义、以及一个「距离-时长」换算规则。</p>
+
+    <table>
+      <caption>Token 表（毫秒）</caption>
+      <thead><tr><th style="width:16%">Token</th><th style="width:15%">值</th><th style="width:24%">曲线</th><th>用在</th></tr></thead>
+      <tbody>
+        <tr><td><code>press</code></td><td>90</td><td class="mono">ease-out</td><td>按下瞬间缩到 0.86–0.96</td></tr>
+        <tr><td><code>release</code></td><td>240</td><td class="mono">spring(.34,1.56,.64,1)</td><td>松手回弹，轻微过冲</td></tr>
+        <tr><td><code>fast</code></td><td>160</td><td class="mono">linear / ease-out</td><td>颜色、透明度、轨道高度</td></tr>
+        <tr><td><code>std</code></td><td>220</td><td class="mono">cubic(.22,1,.36,1)</td><td>图标换形、次级元素出现</td></tr>
+        <tr><td><code>emph</code></td><td>320</td><td class="mono">spring / cubic(.22,1,.36,1)</td><td>模式切换、按钮旋转</td></tr>
+        <tr><td><code>sheet</code></td><td>380</td><td class="mono">cubic(.22,1,.36,1)</td><td>队列/更多/歌词面板</td></tr>
+        <tr><td><code>cover</code></td><td>420</td><td class="mono">cubic(.22,1,.36,1)</td><td>播放页收起/展开、封面交叉</td></tr>
+        <tr><td><code>backdrop</code></td><td>700</td><td class="mono">cubic(.65,0,.35,1)</td><td>封面取色背景换色</td></tr>
+        <tr><td><code>breath</code></td><td>12000</td><td class="mono">sine in-out</td><td>封面 1.2% 呼吸</td></tr>
+        <tr><td><code>toast</code></td><td style="white-space:nowrap">160 / 1700 / 160</td><td class="mono">ease-out</td><td>入 / 停留 / 出</td></tr>
+      </tbody>
+    </table>
+
+    <h3>4.1 距离换算</h3>
+    <p>位移超过 <b>24px</b> 时，时长按 <span class="mono">180 + 距离 × 0.9</span> 计算，上限 420ms；低于 24px 一律用 <code>std</code>。避免「短距离慢动作」和「长距离瞬移」两种廉价感。</p>
+
+    <h3>4.2 曲线语义（不要混用）</h3>
+    <div class="grid3">
+      <div class="card"><h4>进入</h4><p class="small"><span class="mono">cubic(.22,1,.36,1)</span><br>快起、慢收。面板、封面、标题。</p></div>
+      <div class="card"><h4>状态间移动</h4><p class="small"><span class="mono">cubic(.65,0,.35,1)</span><br>两端都缓。颜色、背景。</p></div>
+      <div class="card"><h4>松手</h4><p class="small"><span class="mono">spring(.34,1.56,.64,1)</span><br>允许 4–8% 过冲，不允许多次弹跳。</p></div>
+    </div>
+
+    <div class="callout trap">
+      <b>过冲上限</b>
+      按钮回弹的最大缩放不超过 <b>1.06</b>，超过就会像「果冻」，在播放器这种工具类界面里显得不可信。
+    </div>
+
+    <!-- 5 -->
+    <h2 id="s5"><span class="n">5</span>逐控件交互规格</h2>
+    <p class="sec-sub">这是施工图。每个控件：结构 → 状态 → 时序 → 参数 → 降级 → 验收。所有数字均可在原型中原样体验。</p>
+
+    <!-- 5.1 -->
+    <h3 id="s51">5.1 播放 / 暂停</h3>
+    <div class="spec-card">
+      <header><b>主播放键</b><span>70px · ember 渐变</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>结构</dt><dd>圆形 70px；渐变 <span class="mono">158° #F7C9A1 → #EAA574 → #D08B57</span>；投影 <span class="mono">0 12px 30px -10px rgba(234,165,116,.55)</span>；内部两个图标绝对叠放。</dd>
+          <dt>状态</dt><dd>rest 亮度 1.0；hover 亮度 1.05 + 投影扩散 4px；press 缩放 <b>0.92</b>；playing 显示暂停两竖；paused 显示三角。</dd>
+          <dt>反馈</dt><dd>每次状态切换追加一次 <b>ring 脉冲</b>：620ms，scale 1→1.5，透明度 .55→0。仅一次，不循环。</dd>
+        </dl>
+
+        <div class="tl-legend"><span>按下 90ms</span><span>图标换形 240ms</span><span>ring 620ms</span></div>
+        <div class="timeline">
+          <div class="a" style="flex:9">press 0.92</div>
+          <div class="b" style="flex:16">icon morph</div>
+          <div class="c" style="flex:24">ring 扩散</div>
+          <div class="d" style="flex:12">余量</div>
+        </div>
+
+        <h4>图标换形关键帧</h4>
+        <table>
+          <thead><tr><th style="width:14%">时间</th><th style="width:30%">三角（play）</th><th style="width:30%">两竖（pause）</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">0ms</td><td>opacity 1 · rotate 0 · scale 1</td><td>opacity 0 · rotate -90° · scale .55</td><td>起始</td></tr>
+            <tr><td class="mono">160ms</td><td>opacity 0 · rotate 45° · scale .7</td><td>opacity 1 · rotate 45° · scale .85</td><td>交叉点，两图标同时存在</td></tr>
+            <tr><td class="mono">240ms</td><td>opacity 0 · rotate 90° · scale .55</td><td>opacity 1 · rotate 0 · scale 1</td><td>落位</td></tr>
+          </tbody>
+        </table>
+        <p class="small">实现要点：不要做路径插值（egui 无此能力，Compose 也需要 <code>PathMeasure</code> 才勉强）。用「旋转 + 缩放 + 交叉」，视觉上已经读作「变形」，成本却低一个数量级。</p>
+
+        <h4>降级</h4>
+        <p class="small">reduce-motion 时取消旋转与 ring，只保留 160ms 透明度交叉；缩放改为 0.98 且时长 60ms。</p>
+
+        <h4>验收</h4>
+        <ul class="small">
+          <li>按下到视觉变化 ≤ 1 帧（16.7ms）。</li>
+          <li>连续快速点击 10 次，图标不出现「卡在两个状态之间」；以最后一次点击为准。</li>
+          <li>切换时播放位置不跳动，ring 不遮挡时间文本。</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5.2 -->
+    <h3 id="s52">5.2 上一首 / 下一首</h3>
+    <div class="spec-card">
+      <header><b>切歌键 + 长按加速</b><span>48px 命中区 · 长按 380ms</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>常规点击</dt><dd>按下缩放 <b>0.86</b>（90ms）；松手 240ms 回弹；随后触发切歌（封面/标题/背景三件套，见 5.6）。</dd>
+          <dt>长按</dt><dd>按住 <b>380ms</b> 进入快进/快退：按钮底色变 <span class="mono">rgba(234,165,116,.14)</span>，图标以 700ms 周期左右位移 3px，顶部 toast「快进 · 加速中」。</dd>
+          <dt>速度曲线</dt><dd>起始 1×，每帧 +0.05，约 1.2s 到 <b>4×</b>；超过 2.2× 时图标位移幅度加倍，给出「更快了」的暗示。</dd>
+          <dt>松手</dt><dd>立即停止加速，不触发切歌，toast「快进结束」；播放位置保留。</dd>
+        </dl>
+        <div class="tl-legend"><span>0–380ms 判定</span><span>380ms 起加速</span><span>松手即停</span></div>
+        <div class="timeline">
+          <div class="d" style="flex:38">按住判定</div>
+          <div class="a" style="flex:24">1× → 2×</div>
+          <div class="b" style="flex:30">2× → 4×</div>
+          <div class="c" style="flex:20">停</div>
+        </div>
+        <div class="callout trap">
+          <b>坑</b>
+          长按结束后浏览器/系统仍会补发一次 click，必须用「本次按下已进入长按」标记吞掉这次点击，否则用户松手会直接跳到下一首。
+        </div>
+        <h4>验收</h4>
+        <ul class="small">
+          <li>按 300ms 松手 → 正常切歌；按 500ms 松手 → 只快进，不切歌。</li>
+          <li>长按期间播放不中断，进度条实时跟随。</li>
+          <li>指针移出按钮或系统取消触摸 → 立即停止，不残留加速状态。</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5.3 -->
+    <h3 id="s53">5.3 进度条</h3>
+    <p>播放页最重要的一块。当前实现只有「轨道 + 圆点」，需要补成四态。</p>
+    <div class="spec-card">
+      <header><b>Seek Bar</b><span>命中区 30px · 轨道 3 / 5 / 6px</span></header>
+      <div class="body">
+        <table>
+          <caption>四态参数</caption>
+          <thead><tr><th style="width:12%">状态</th><th style="width:16%">轨道</th><th style="width:18%">圆点</th><th style="width:24%">附加元素</th><th>过渡</th></tr></thead>
+          <tbody>
+            <tr><td>idle</td><td>3px · 白 13%</td><td>11px · ember</td><td>缓冲段（白 12%）、段落刻度隐藏</td><td>—</td></tr>
+            <tr><td>hover</td><td>5px · 白 17%</td><td>11px × 1.18 + 5px 光环</td><td>刻度淡入、可拖拽提示</td><td class="mono">160ms ease-out</td></tr>
+            <tr><td>drag</td><td>6px · 白 20%</td><td>13px × 1.28 + 7px 光环</td><td><b>时间气泡</b>：当前时间 + 剩余 -m:ss</td><td class="mono">140ms / spring</td></tr>
+            <tr><td>release</td><td>回 3px</td><td>回 1.0</td><td>气泡淡出 120ms</td><td class="mono">240ms spring</td></tr>
+          </tbody>
+        </table>
+
+        <h4>拖动行为</h4>
+        <ul class="small">
+          <li><b>跟手不加缓动</b>：位置 = 指针位置，1:1 映射，误差允许 ±1px（避免亚像素抖动）。</li>
+          <li><b>预览而非提交</b>：拖动中更新 UI 与歌词高亮，音频 seek 使用 60ms 节流；松手做一次精确 seek。</li>
+          <li><b>气泡</b>：位于圆点上方 26px，translateY 6px→0 + 淡入；超出左右边界时改为贴边对齐，箭头跟随。</li>
+          <li><b>磁吸</b>：距 0 或末尾 4px 内吸附到端点；拖到末尾不自动切歌，必须松手。</li>
+          <li><b>键盘</b>：←/→ ±5s，Shift + ←/→ ±30s，Home/End 到首尾。</li>
+        </ul>
+
+        <div class="tl-legend"><span>按下即放大</span><span>拖动跟手</span><span>松手回弹</span></div>
+        <div class="timeline">
+          <div class="a" style="flex:6">press</div>
+          <div class="b" style="flex:28">drag（无动画）</div>
+          <div class="c" style="flex:8">release</div>
+          <div class="d" style="flex:10">气泡淡出</div>
+        </div>
+
+        <div class="callout trap">
+          <b>坑：气泡被裁切</b>
+          气泡必须画在父容器之外（egui 用 <code>Area</code> + <code>Order::Foreground</code>，Compose 用 <code>Popup</code> 或负 padding 的父 <code>Box</code>），
+          否则会被进度条自身的 30px 命中区裁掉上半部分。
+        </div>
+
+        <h4>验收</h4>
+        <ul class="small">
+          <li>拖动的视觉延迟 ≤ 1 帧；松手后位置不跳变。</li>
+          <li>拖动时气泡时间与松手后的实际播放时间一致（±0.1s）。</li>
+          <li>120Hz 屏幕连续拖动 5 秒，无掉帧（桌面 eframe 允许 1 帧抖动）。</li>
+          <li>读屏可获取 <code>slider / 当前值 / 最大值</code> 三个语义。</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5.4 -->
+    <h3 id="s54">5.4 收藏</h3>
+    <div class="spec-card">
+      <header><b>Like Button</b><span>44px 命中区 · 520ms pop</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>未收藏</dt><dd>1.7px 描边心形，颜色 <span class="mono">rgba(248,243,234,.7)</span>。</dd>
+          <dt>按下</dt><dd>缩放 <b>0.84</b>（90ms）；hover 底色白 6%。</dd>
+          <dt>收藏</dt><dd>填充 <span class="mono">#E79595</span>；关键帧 <span class="mono">1 → 1.28 (28%) → 0.94 (52%) → 1.04 (74%) → 1</span>；同时 6 颗粒子沿半径 16–25px 向外飞散，560ms 内透明度归零。</dd>
+          <dt>取消</dt><dd>填充淡出 140ms + 缩到 0.8，无粒子，无音效。</dd>
+          <dt>触觉</dt><dd>Android 用 <code>HapticFeedbackType.TextHandleMove</code>（轻）；桌面不震动，只用粒子。</dd>
+        </dl>
+        <div class="callout decision">
+          <b>为什么不给「已收藏」加常驻呼吸</b>
+          收藏是状态，不是演出。常驻动画会持续抢走封面与歌词的注意力，而播放页只能有一个视觉焦点。
+        </div>
+        <h4>验收</h4>
+        <ul class="small"><li>快速连点 6 次，心形最终状态与最后一次点击一致，粒子不叠加成「烟花」。</li><li>reduce-motion 下只变色，不缩放、不粒子。</li></ul>
+      </div>
+    </div>
+
+    <!-- 5.5 -->
+    <h3 id="s55">5.5 播放模式</h3>
+    <div class="spec-card">
+      <header><b>循环模式</b><span>三态 · 320ms</span></header>
+      <div class="body">
+        <p>顺序：<b>列表循环 → 单曲循环 → 顺序播放</b>。点击时图标 <span class="mono">rotate 0 → -18° → 0</span>、<span class="mono">scale 1 → .86 → 1</span>，320ms spring；单曲模式右下角出现 <b>1</b> 角标，从 scale 0 → 1（200ms spring）。</p>
+        <p>非默认模式图标使用 ember 色；默认模式为 82% 白。每次切换出 toast，文案固定：「列表循环 / 单曲循环 / 顺序播放」。<span class="small">（不要用「已切换到…」这种长句，toast 越短越像系统反馈。）</span></p>
+        <h4>验收</h4>
+        <ul class="small"><li>三态循环一轮后图标与 aria-label 完全一致。</li><li>角标只在单曲模式出现，且不遮挡图标主体。</li></ul>
+      </div>
+    </div>
+
+    <!-- 5.6 -->
+    <h3 id="s56">5.6 封面与手势</h3>
+    <div class="spec-card">
+      <header><b>Cover</b><span>242px · 呼吸 12s · 下拖收起</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>呼吸</dt><dd>播放时 12s 完成一次 1 → 1.012 → 1；暂停时 <b>停在当前帧</b>并缓回 1.0（600ms），不要突然归位。</dd>
+          <dt>视差</dt><dd>指针在封面内移动时 <span class="mono">rotateX/rotateY ±2.5°</span>，高光中心跟随（radial-gradient 240px）；离开 400ms 回正。</dd>
+          <dt>按下</dt><dd>缩放 0.965（90ms），阴影收紧。</dd>
+          <dt>轻点</dt><dd>打开歌词面板（380ms）。</dd>
+          <dt>双击</dt><dd>280ms 内两次 → 收藏（复用 5.4 的动画），并阻止第一次点击的歌词跳转。</dd>
+          <dt>长按</dt><dd>520ms → 「更多」面板，伴随 0.98 缩放。</dd>
+          <dt>下拖</dt><dd>跟手位移 <span class="mono">dy × 0.92</span>，同时整体缩到 <span class="mono">1 - dy/3000</span>（最多 6%）；超过 110px 或速度 &gt; 0.55px/ms 判定收起，否则 260ms spring 回弹。</dd>
+        </dl>
+        <div class="callout trap">
+          <b>手势冲突</b>
+          封面同时承载 tap / double-tap / long-press / drag。判定顺序必须是：
+          <b>drag（位移 &gt; 8px）→ long-press（520ms）→ double-tap（280ms）→ tap</b>。
+          任何一步先命中就取消后续，避免「拖到一半弹出更多面板」。
+        </div>
+      </div>
+    </div>
+
+    <!-- 5.7 -->
+    <h3 id="s57">5.7 歌词</h3>
+    <div class="spec-card">
+      <header><b>歌词条 + 全屏</b><span>460ms 跟句 · 380ms 面板</span></header>
+      <div class="body">
+        <h4>播放页歌词条（3 行）</h4>
+        <ul class="small">
+          <li>高度 66px，每行 22px；激活行 ember、13.5px、500 字重；相邻行 55% 白，其余 30%。</li>
+          <li>整块 <span class="mono">translateY</span> 切换，460ms <span class="mono">cubic(.22,1,.36,1)</span>；不做逐行淡入，避免每次换句都「闪一下」。</li>
+          <li>上下 7%/12% 的遮罩渐隐，暗示还有内容；右侧一个 16px 的「›」提示可展开。</li>
+          <li>点击整块 → 全屏歌词；不拦截横向滑动。</li>
+        </ul>
+        <h4>全屏歌词</h4>
+        <ul class="small">
+          <li>面板 380ms 从底部推入；头部固定（收起 / 歌词 / 校准），内容区独立滚动。</li>
+          <li>激活行 17px、600 字重、<span class="mono">scale 1.02</span>；相邻行 55%；其余 30%。</li>
+          <li>点击任意行 → seek 到该句 + toast「跳转到 1:23」；长按 → 复制该句（P2）。</li>
+          <li>自动居中只滚动歌词容器本身，<b>不要用 scrollIntoView</b>（会连带滚动祖先容器，原型里踩过这个坑）。</li>
+        </ul>
+        <div class="callout trap">
+          <b>坑：把整页滚走</b>
+          面板打开时若用 <code>scrollIntoView</code> 居中当前行，浏览器会把外层可滚动容器一起滚动，
+          表现为「歌词面板往上偏了 100px、头部消失」。改为计算目标行的相对偏移，只设置内层 <code>scrollTop</code>。
+        </div>
+      </div>
+    </div>
+
+    <!-- 5.8 -->
+    <h3 id="s58">5.8 播放队列</h3>
+    <div class="spec-card">
+      <header><b>Queue Sheet</b><span>380ms · 40ms stagger</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>打开</dt><dd>380ms 底部抽屉；遮罩 220ms 淡入（黑 50% + 2px 模糊）；列表项 20–40ms 依次上浮 10px。</dd>
+          <dt>当前项</dt><dd>背景 ember 10%，标题 ember；封面中央叠加 3 根跳动条（900ms 循环，仅播放中跳动）。</dd>
+          <dt>点击项</dt><dd>立即切歌并保持抽屉打开（方便连续挑歌）；被点项的高亮在 220ms 内迁移过去。</dd>
+          <dt>左滑删除</dt><dd>跟手位移 <span class="mono">dx × 0.82</span>，上限 96px；超过 64px 松手 → 高度折叠到 0（260ms）+ 淡出，toast 提示；未超过则回弹。</dd>
+          <dt>下拉关闭</dt><dd>拖动手柄 &gt; 80px 关闭；拖动中面板跟手，无过渡。</dd>
+        </dl>
+        <p class="small">拖动排序（长按拖动）放到 P3：它与「左滑删除」在手势上冲突，需要更长的判定窗口，首版不做。</p>
+      </div>
+    </div>
+
+    <!-- 5.9 -->
+    <h3 id="s59">5.9 次级按钮</h3>
+    <div class="spec-card">
+      <header><b>评论 / 下载 / 定时 / 分享</b><span>44px · 统一规格</span></header>
+      <div class="body">
+        <p>四个按钮共用一套规格：44px 命中区、21px 图标、10px 标签、60% 白；按下 <b>0.88</b>（90ms），hover 提到 100% 白。评论数用 8px 角标贴在图标右上角，最多显示 3 位，超出显示 <span class="mono">999+</span>。</p>
+        <p>点击后的回执：</p>
+        <ul class="small">
+          <li>评论 → 打开评论面板（P2，当前为占位 toast）。</li>
+          <li>下载 → 立即变为「已下载 ✓」，图标在 220ms 内换成实心，不弹窗。</li>
+          <li>定时 → 打开 15/30/60 分钟选择；选中后按钮常亮 ember。</li>
+          <li>分享 → 弹出系统分享/复制链接。</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5.10 -->
+    <h3 id="s510">5.10 迷你播放器与页面进出</h3>
+    <div class="spec-card">
+      <header><b>Mini Player</b><span>420ms 收起 · 200ms 接力</span></header>
+      <div class="body">
+        <dl class="kv">
+          <dt>收起</dt><dd>播放页整体下落 <span class="mono">translateY(103%)</span>，420ms <span class="mono">cubic(.22,1,.36,1)</span>；页面圆角从 0 收到 44px（可选，增强「缩回」的空间感）。</dd>
+          <dt>接力</dt><dd>播放页下落 200ms 后迷你播放器才从底部上浮 320ms，避免两个元素同时运动造成「双焦点」。</dd>
+          <dt>展开</dt><dd>迷你播放器先淡出 160ms，播放页 420ms 从底部升起；封面与标题不做二次入场（它们已经在位）。</dd>
+          <dt>迷你内容</dt><dd>42px 封面、标题/歌手单行省略、36px 播放键、底部 2px 进度线（<span class="mono">scaleX</span>）。</dd>
+        </dl>
+        <p class="small">桌面端（Windows）另有原生窗口 tween：迷你窗口 → 完整窗口 260ms，沿用现有 <code>SetWindowPos</code> 路径，不重复实现。</p>
+      </div>
+    </div>
+
+    <!-- 5.11 -->
+    <h3 id="s511">5.11 提示与面板</h3>
+    <div class="grid2">
+      <div class="card">
+        <h4>Toast</h4>
+        <p class="small">现有实现固定在左下角、停留 3 秒、无进出过渡，且图标恒为对勾。改为：水平居中、位于传输控制上方 174px（避免遮挡播放键），160ms 上浮 10px + 淡入，停留 1700ms，160ms 淡出。同一时间只允许一条，新替旧。图标随语义切换（成功/取消/警告），文案 ≤ 12 字、动词开头。</p>
+      </div>
+      <div class="card">
+        <h4>面板共性</h4>
+        <p class="small">统一 26px 上圆角、46px 下圆角、手柄 34×4px；遮罩 220ms；关闭支持点遮罩、下拉手柄、Esc 三种路径。</p>
+      </div>
+    </div>
+
+    <h3 id="s512">5.12 桌面端差异</h3>
+    <p class="sec-sub">同一套控件，两种输入设备。桌面端多出「悬停」这一层，因此按压反馈可以更轻，而「发现性」要靠 hover 与 tooltip 补足。</p>
+    <table>
+      <caption>移动端 / 桌面端对照</caption>
+      <thead><tr><th style="width:18%">维度</th><th style="width:32%">移动端（触摸）</th><th>桌面端（鼠标 + 键盘）</th></tr></thead>
+      <tbody>
+        <tr><td>主操作</td><td>轻点</td><td>单击；悬停即预览（按钮高亮、tooltip）</td></tr>
+        <tr><td>次要操作</td><td>长按封面 520ms</td><td>右键封面 / 更多按钮，弹出同一套菜单</td></tr>
+        <tr><td>按压反馈</td><td>缩放 0.86–0.92 + 涟漪</td><td>缩放 0.90–0.95 + 底色；可略轻，因为悬停已先给出「可点」信号</td></tr>
+        <tr><td>焦点</td><td>无</td><td>Tab 焦点环 2px ember、外扩 3px；仅键盘导航时出现</td></tr>
+        <tr><td>队列</td><td>底部抽屉（380ms）</td><td>右侧停靠面板 306px（340ms），不遮挡传输条</td></tr>
+        <tr><td>音量</td><td>系统音量键</td><td>独立滑块（3→5px，拖动显示圆点）+ 静音键 M</td></tr>
+        <tr><td>提示</td><td>Toast + 轻触觉</td><td>Toast + 220ms 延迟 tooltip + 光标形状</td></tr>
+        <tr><td>退出播放页</td><td>下拖收起 → 迷你播放器</td><td>收起按钮回到资料库；窗口可缩为 420×92 迷你窗</td></tr>
+        <tr><td>歌词跳转</td><td>点击某句</td><td>点击某句 / 悬停整行高亮，跳转后 toast 回执</td></tr>
+      </tbody>
+    </table>
+    <div class="callout trap">
+      <b>桌面的两个坑</b>
+      一是悬停高亮不能用长动画（&lt; 160ms），否则鼠标快速划过时会出现「拖影」；
+      二是右键菜单必须限制在窗口内，靠近边缘时要翻转方向，否则会被窗口裁掉。
+    </div>
+
+    <h3 id="s513">5.13 桌面外壳（资料库）</h3>
+    <p class="sec-sub">播放页只是一个页面，用户 80% 的时间其实待在资料库里。外壳的规则只有一条：<b>安静</b>——颜色留给播放页，结构留给资料库。</p>
+    <table>
+      <caption>外壳分区</caption>
+      <thead><tr><th style="width:16%">分区</th><th style="width:12%">尺寸</th><th>规则</th></tr></thead>
+      <tbody>
+        <tr><td>顶栏</td><td class="mono">56px</td><td>品牌 + 搜索（396px）+ 状态胶囊与 4 个图标按钮；滚动时保持不动，背景 62% 不透明 + 18px 模糊。</td></tr>
+        <tr><td>侧栏</td><td class="mono">196px</td><td>两组导航（曲库 / 收藏），行高 30px；激活项 ember 12% 底 + 左侧 3px 竖条，不做整块高亮。</td></tr>
+        <tr><td>列表</td><td class="mono">行高 46</td><td>六列：勾选 22 / 封面 40 / 标题 1.6fr / 专辑 1.1fr / 时长 52 / 更多 26。当前行 ember 9% 底、标题 ember。</td></tr>
+        <tr><td>播放条</td><td class="mono">74px</td><td>三栏：当前曲目 / 传输 + 细进度 / 音量与入口。播放键 36px ember 渐变，与播放页同源。</td></tr>
+      </tbody>
+    </table>
+
+    <h4>页面清单（原型已全部实现）</h4>
+    <p class="small">曲库：文件夹 · 歌单 · 歌曲 · 专辑 · 艺术家；收藏：最多播放 · 最近添加 · 播放历史 · 书签 · 队列 · 均衡器；
+      系统：设置（通用 / 曲库 / 歌词 / 桌面 / 数据 / 关于）。另有专辑、艺术家、歌单三种详情页，以及新建歌单、加入歌单、睡眠定时、键盘快捷键、关于此版本五个对话框。</p>
+
+    <h4>五条硬规则</h4>
+    <ul>
+      <li><b>不做卡片堆叠。</b>列表就是列表，用行分隔和 hover 表达层级，不用圆角卡片把每首歌框起来。</li>
+      <li><b>颜色只用一处。</b>ember 只出现在：激活导航、当前行、主按钮、播放键、进度。其余全是中性面。</li>
+      <li><b>封面不外溢。</b>资料库不根据封面换背景色；取色背景是播放页的专属语言，混用会让「进入播放页」失去仪式感。</li>
+      <li><b>搜索即时。</b>输入即过滤（标题 / 歌手 / 专辑），不做「回车才搜索」，也不弹结果页。</li>
+      <li><b>双击才是播放页。</b>单击选中并播放，双击进入播放页——与桌面文件管理器的肌肉记忆一致。</li>
+    </ul>
+
+    <div class="callout decision">
+      <b>为什么外壳是深色而不是浅色</b>
+      浅色资料库 + 深色播放页会让「进入播放」像跳到了另一个应用。统一深色后，播放页只需要靠封面取色和更大的留白来制造沉浸，
+      层级关系由「安静 → 沉浸」完成，而不是靠明暗切换。
+    </div>
+
+    <!-- 6 -->
+    <h2 id="s6"><span class="n">6</span>手势系统</h2>
+    <table>
+      <caption>阈值与判定</caption>
+      <thead><tr><th style="width:24%">手势</th><th style="width:20%">触发</th><th>判定与取消</th><th style="width:18%">反馈</th></tr></thead>
+      <tbody>
+        <tr><td>播放页下拖收起</td><td>封面/内容区向下拖</td><td>位移 &gt; 110px 或速度 &gt; 0.55px/ms；向上拖不触发</td><td>跟手 + 回弹</td></tr>
+        <tr><td>长按切歌加速</td><td>切歌键按住</td><td>380ms；位移 &gt; 8px 取消</td><td>底色 + 图标位移 + toast</td></tr>
+        <tr><td>长按封面</td><td>封面按住</td><td>520ms；拖动即取消</td><td>0.98 缩放 + 面板</td></tr>
+        <tr><td>左滑删除队列项</td><td>队列行横向拖</td><td>横向 &gt; 纵向 1.5 倍才进入；&gt; 64px 删除</td><td>跟手 + 折叠</td></tr>
+        <tr><td>下拉关闭面板</td><td>面板手柄</td><td>&gt; 80px 或速度 &gt; 0.5px/ms</td><td>跟手 + 关闭</td></tr>
+      </tbody>
+    </table>
+    <p class="small">统一阻尼：拖动位移乘以 <b>0.86–0.92</b>，让「拖到头」有物理尽头感，而不是 1:1 死跟。</p>
+
+    <!-- 7 -->
+    <h2 id="s7"><span class="n">7</span>状态矩阵</h2>
+    <p class="sec-sub">同一个控件在桌面与手机上要给出等价但不同的反馈。下表是唯一事实来源，避免「桌面有 hover、手机没有」这类不一致。</p>
+    <table>
+      <caption>控件 × 状态</caption>
+      <thead><tr><th style="width:16%">控件</th><th>rest</th><th>hover / focus</th><th>press</th><th>active / playing</th><th>disabled</th></tr></thead>
+      <tbody>
+        <tr><td>播放键</td><td>ember 渐变</td><td>亮度 +5%</td><td>0.92</td><td>暂停图标 + ring</td><td>40% 透明</td></tr>
+        <tr><td>切歌键</td><td>90% 白</td><td>白 6% 底</td><td>0.86</td><td>长按：ember 14% 底</td><td>30% 透明</td></tr>
+        <tr><td>收藏</td><td>描边 70%</td><td>白 6% 底</td><td>0.84</td><td>填充红 + 粒子</td><td>不可点</td></tr>
+        <tr><td>进度条</td><td>3px</td><td>5px + 刻度</td><td>6px + 气泡</td><td>—</td><td>轨道 8%</td></tr>
+        <tr><td>次级按钮</td><td>60% 白</td><td>100% 白</td><td>0.88</td><td>ember（如定时开启）</td><td>35% 透明</td></tr>
+        <tr><td>队列项</td><td>透明</td><td>白 4% 底</td><td>白 8% 底</td><td>ember 10% + 跳动条</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p class="small">焦点环：桌面用 2px ember 实线 + 3px 外扩，仅键盘导航时出现（<code>:focus-visible</code> 等价物）；移动端不显示焦点环，用涟漪替代。</p>
+
+    <!-- 8 -->
+    <h2 id="s8"><span class="n">8</span>双栈落地映射</h2>
+    <p class="sec-sub">这份规格要在 Rust/egui 与 Compose 两套完全不同的动画模型里落地。同一套数字，两套写法。</p>
+
+    <table>
+      <caption>能力对照</caption>
+      <thead><tr><th style="width:20%">能力</th><th style="width:40%">egui（Windows）</th><th>Compose（Android）</th></tr></thead>
+      <tbody>
+        <tr><td>数值动画</td><td><code>ctx.animate_value_with_time(id, v, secs)</code>，缓动固定线性插值</td><td><code>animateFloatAsState(spring(dampingRatio = .86f))</code></td></tr>
+        <tr><td>布尔切换</td><td><code>animate_bool_with_time</code>，取 0–1 作为插值因子</td><td><code>AnimatedVisibility</code> / <code>animateFloatAsState</code></td></tr>
+        <tr><td>弹簧</td><td><b>没有原生弹簧</b>：用 <code>ease_out_cubic</code> 近似，或用自写的阻尼积分器（推荐后者，过冲可控）</td><td><code>spring(stiffness = MediumLow, dampingRatio = .86f)</code></td></tr>
+        <tr><td>图标变形</td><td>两个图标按因子交叉 + painter 旋转变换</td><td>两个 <code>Icon</code> 叠放 + <code>graphicsLayer</code></td></tr>
+        <tr><td>拖动手势</td><td><code>Sense::click_and_drag</code> + <code>interact_pointer_pos</code></td><td><code>pointerInput { detectDragGestures }</code></td></tr>
+        <tr><td>长按</td><td>自己计 <code>stable_dt</code> 累加到 380ms，或 <code>response.long_touched()</code></td><td><code>detectTapGestures(onLongPress = …)</code></td></tr>
+        <tr><td>浮层</td><td><code>Area</code> + <code>Order::Foreground</code>，注意不要被父容器裁切</td><td><code>Popup</code> / <code>ModalBottomSheet</code></td></tr>
+        <tr><td>模糊背景</td><td>egui 无实时模糊：用半透明纯色 + 噪点贴图近似</td><td><code>Modifier.blur(30.dp)</code></td></tr>
+        <tr><td>触觉</td><td>无</td><td><code>LocalHapticFeedback.performHapticFeedback</code></td></tr>
+        <tr><td>降级</td><td>已有 <code>motion::reduce_motion()</code>（读 SPI_GETCLIENTAREAANIMATION）</td><td>读 <code>Settings.Global.ANIMATOR_DURATION_SCALE</code> 或 <code>LocalViewConfiguration</code></td></tr>
+      </tbody>
+    </table>
+
+    <h3>8.1 性能预算</h3>
+    <ul>
+      <li>单帧 CPU 预算：桌面 <b>8ms</b>（留一半给音频解码），移动 <b>10ms</b>。</li>
+      <li>动画期间只 <code>request_repaint</code>，不要在动画里重建字体 galley 或布局。</li>
+      <li>粒子数量上限 6，全部用 <code>circle_filled</code> 画，不生成纹理。</li>
+      <li>进度条每帧只改 <code>scaleX</code> / 位置，不改布局属性。</li>
+    </ul>
+
+    <div class="callout trap">
+      <b>坑：egui 的 animate_* 没有曲线参数</b>
+      它只做线性插值。想要 4–8% 的过冲，必须自己积分：
+      <span class="mono">v += (target - x) * k * dt; v *= damping; x += v * dt</span>，
+      或者用 <span class="mono">ease_out_back</span> 采样后手动推进。不要为了「弹一下」引入第三方动画库。
+    </div>
+
+    <!-- 9 -->
+    <h2 id="s9"><span class="n">9</span>分期计划</h2>
+    <p class="sec-sub">按「先地基、再主屏、后手势、最后打磨」推进。每期都可独立合并、独立验收。</p>
+
+    <table>
+      <caption>四个迭代（1 人投入，人日为估算）</caption>
+      <thead><tr><th style="width:10%">期</th><th style="width:22%">主题</th><th>交付内容</th><th style="width:10%">人日</th><th style="width:16%">验收门槛</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="tag p0">P0</span></td>
+          <td>触感地基</td>
+          <td>动效 token 落地；按压/悬停/焦点三态统一到按钮组件；Toast 系统；弹簧工具函数；降级开关接入。</td>
+          <td class="mono">3</td>
+          <td>全部按钮有按下反馈</td>
+        </tr>
+        <tr>
+          <td><span class="tag p1">P1</span></td>
+          <td>播放页主屏</td>
+          <td>播放键 morph + ring；进度条四态 + 气泡 + 键盘；收藏粒子；模式三态；切歌三件套（封面/标题/背景）。</td>
+          <td class="mono">5</td>
+          <td>原型 5.1–5.6 全部可复现</td>
+        </tr>
+        <tr>
+          <td><span class="tag p2">P2</span></td>
+          <td>手势与面板</td>
+          <td>下拖收起/展开；长按切歌加速；长按封面更多；歌词全屏 + 点击 seek；队列抽屉 + 左滑删除。</td>
+          <td class="mono">4</td>
+          <td>手势冲突用例全通过</td>
+        </tr>
+        <tr>
+          <td><span class="tag p3">P3</span></td>
+          <td>打磨</td>
+          <td>无障碍语义与读屏；120Hz 实测；减弱动效全量覆盖；边界（空队列、超长标题、无封面）。</td>
+          <td class="mono">2</td>
+          <td>验收清单 12 项全绿</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p class="small">合计 <b>14 人日</b>。若并行 Android 侧，P0/P1 的双栈实现可同时进行，总周期约 2.5 周。</p>
+
+    <!-- 10 -->
+    <h2 id="s10"><span class="n">10</span>验收清单</h2>
+    <p class="sec-sub">每条都可观测，不写「体验流畅」这类无法判定的标准。</p>
+    <table>
+      <caption>逐项验收</caption>
+      <thead><tr><th style="width:6%">#</th><th style="width:34%">项目</th><th>通过标准</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>按压反馈覆盖率</td><td>播放页所有可点元素 100% 具备 press 态（缩放或底色），无「点了没反应」。</td></tr>
+        <tr><td>2</td><td>响应延迟</td><td>按下到首帧视觉变化 ≤ 16.7ms（桌面）、≤ 1 帧（移动）。</td></tr>
+        <tr><td>3</td><td>进度条跟手</td><td>拖动位置与指针偏差 ≤ 1px；松手后位置不跳变。</td></tr>
+        <tr><td>4</td><td>长按判定</td><td>300ms 松手切歌、500ms 松手只快进；两种路径互不串扰。</td></tr>
+        <tr><td>5</td><td>手势优先级</td><td>拖动中不会触发长按/点击；长按结束不会补发切歌。</td></tr>
+        <tr><td>6</td><td>切歌一致性</td><td>封面 420ms、标题 300ms、背景 700ms 同向启动，不出现「标题先到、封面后到」的错位。</td></tr>
+        <tr><td>7</td><td>歌词同步</td><td>换句不丢行、不闪白；点击歌词跳转误差 ≤ 0.2s。</td></tr>
+        <tr><td>8</td><td>面板可关闭</td><td>遮罩点击、下拉手柄、Esc 三条路径均生效。</td></tr>
+        <tr><td>9</td><td>降级完整性</td><td>开启减少动效后，所有状态变化仍可辨认（靠颜色/透明度），无信息丢失。</td></tr>
+        <tr><td>10</td><td>无障碍</td><td>进度条可聚焦、可键盘调节、读屏能播报时间；所有图标按钮有可读标签。</td></tr>
+        <tr><td>11</td><td>性能</td><td>连续拖动进度条 10s 不掉帧；播放页静止时 CPU 占用不高于当前基线 +5%。</td></tr>
+        <tr><td>12</td><td>边界</td><td>空队列、超长歌名（&gt; 40 字）、无封面、超短音频（&lt; 5s）四种情况布局不塌。</td></tr>
+      </tbody>
+    </table>
+
+    <!-- 11 -->
+    <h2 id="s11"><span class="n">11</span>不做清单与风险</h2>
+    <h3>11.1 明确不做</h3>
+    <ul>
+      <li><b>不给列表行加逐行动画</b>：滚动中做动画必然掉帧，收益为零。</li>
+      <li><b>不做无限脉冲的播放键</b>：抢焦点，且会让「暂停」状态难以辨认。</li>
+      <li><b>不做 3D 翻转切歌</b>：本地播放器的高频动作，翻一次是惊喜，翻十次是噪音。</li>
+      <li><b>不做单击封面切歌</b>：误触不可逆（见第 2 节）。</li>
+      <li><b>不做滚动视差</b>：歌词与队列都是阅读场景，位移会干扰阅读。</li>
+      <li><b>不引入动效库</b>：两套栈各自手写 200 行足够，依赖成本高于收益。</li>
+    </ul>
+
+    <h3>11.2 风险与对策</h3>
+    <table>
+      <thead><tr><th style="width:26%">风险</th><th style="width:10%">概率</th><th style="width:10%">影响</th><th>对策</th></tr></thead>
+      <tbody>
+        <tr><td>egui 无弹簧导致手感偏「硬」</td><td>高</td><td>中</td><td>自写阻尼积分器；把 <code>damping 0.86 / stiffness 180</code> 做成统一工具，先在小范围试点。</td></tr>
+        <tr><td>拖动时频繁 seek 造成卡顿</td><td>中</td><td>高</td><td>拖动期 60ms 节流 + 松手精确提交；必要时拖动期只更新 UI 不 seek。</td></tr>
+        <tr><td>手势互相抢占</td><td>中</td><td>高</td><td>统一判定顺序与阈值（第 6 节）；用「一次只允许一个手势」的状态机。</td></tr>
+        <tr><td>粒子在低端机掉帧</td><td>低</td><td>中</td><td>上限 6 个、纯 painter 绘制、低端设备直接禁用粒子只保留缩放。</td></tr>
+        <tr><td>增加动效后 CPU 常驻升高</td><td>中</td><td>中</td><td>呼吸与背景漂移只在播放页可见时运行；窗口失焦暂停。</td></tr>
+      </tbody>
+    </table>
+
+    <!-- 12 -->
+    <h2 id="s12"><span class="n">12</span>附录</h2>
+    <h3>12.1 尺寸</h3>
+    <table>
+      <thead><tr><th>元素</th><th>尺寸</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>播放键</td><td class="mono">70 × 70</td><td>移动端可降到 64</td></tr>
+        <tr><td>切歌键命中区</td><td class="mono">48 × 48</td><td>图标 26</td></tr>
+        <tr><td>次级按钮</td><td class="mono">44 × 44</td><td>图标 21 / 标签 10</td></tr>
+        <tr><td>进度条</td><td class="mono">30 高 · 轨道 3</td><td>命中区 30，视觉 3</td></tr>
+        <tr><td>封面</td><td class="mono">242</td><td>视口宽度的 63%，上限 258</td></tr>
+        <tr><td>队列行</td><td class="mono">62 高</td><td>封面 42</td></tr>
+      </tbody>
+    </table>
+
+    <h3>12.2 色彩</h3>
+    <table>
+      <thead><tr><th>用途</th><th>值</th><th>备注</th></tr></thead>
+      <tbody>
+        <tr><td>主色 ember</td><td class="mono">#EAA574</td><td>播放键、进度、激活态</td></tr>
+        <tr><td>主色亮部</td><td class="mono">#F7C9A1</td><td>渐变起点</td></tr>
+        <tr><td>主色暗部</td><td class="mono">#D08B57</td><td>渐变终点</td></tr>
+        <tr><td>墨色</td><td class="mono">#F8F3EA</td><td>正文</td></tr>
+        <tr><td>次级文字</td><td class="mono">rgba(248,243,234,.62)</td><td>歌手、时间</td></tr>
+        <tr><td>收藏红</td><td class="mono">#E79595</td><td>仅收藏使用</td></tr>
+        <tr><td>遮罩</td><td class="mono">rgba(0,0,0,.5)</td><td>面板打开时</td></tr>
+      </tbody>
+    </table>
+
+    <h3>12.3 文案</h3>
+    <ul class="small">
+      <li>Toast 不超过 12 字，动词开头：「已加入队列」「单曲循环」「跳转到 1:23」「快进结束」。</li>
+      <li>按钮标签用名词：「评论 / 下载 / 定时 / 分享」，不用「点击评论」。</li>
+      <li>空状态一句话说清能做什么：「队列是空的 · 从资料库挑一首开始」。</li>
+    </ul>
+
+    <h3>12.4 快捷键（桌面）</h3>
+    <table>
+      <thead><tr><th style="width:26%">按键</th><th>动作</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">Space</td><td>播放 / 暂停</td></tr>
+        <tr><td class="mono">← / →</td><td>快退 / 快进 5s（Shift 30s）</td></tr>
+        <tr><td class="mono">L</td><td>收藏当前歌曲</td></tr>
+        <tr><td class="mono">Q</td><td>打开 / 关闭播放队列</td></tr>
+        <tr><td class="mono">Esc</td><td>关闭最上层面板</td></tr>
+      </tbody>
+    </table>
+
+    <hr>
+    <div class="callout ok">
+      <b>下一步</b>
+      先把 <a href="player-prototype.html">可交互原型</a> 在真机上点一遍，重点验证三件事：
+      进度条拖动是否跟手、长按切歌是否符合直觉、下拖收起会不会误触。
+      确认后按 P0 → P1 顺序落地，每期结束用第 10 节清单复验。
+    </div>
+
+    <div class="foot">
+      <span>Lilt · 播放页交互改版计划书 v2.0 · 2026-11-27</span>
+      <span>配套原型：player-prototype.html（可交互 / 含检视器）</span>
+    </div>
+  </main>
+</div>
+</body>
+</html>
