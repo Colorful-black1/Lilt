@@ -249,9 +249,10 @@ Set `LILT_DATA_DIR` to use a different data folder.
   (44 px targets, 38 px in narrow windows)
   (favourite, previous, play/pause, next, open player, lock and close); the whole lyric area
   can be dragged and double-click opens Now Playing. Locking removes the card and toolbar,
-  makes the window fully transparent and click-through, and leaves only the outlined lyrics
-  plus an **Unlock** pill above them; click it, use the tray menu or use Settings to
-  unlock. Settings has A−/A+ buttons beside the desktop lyric size slider, and Now Playing
+  makes the window fully transparent and click-through, and leaves only the outlined lyrics;
+  an **Unlock** pill appears above them only while the pointer is over the lyrics. Click it,
+  use the tray menu or use Settings to unlock. Settings has A−/A+ buttons beside the desktop
+  lyric size slider, and Now Playing
   has a `词` quick button that only shows or hides the overlay. Unlocked, resize the window
   or scroll over it to zoom the lyrics proportionally: the size slider is the baseline at
   the 900×190 design size, and the lyric lines, toolbar buttons and icons scale together

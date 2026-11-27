@@ -4,7 +4,7 @@
 //! small snapshot; the companion windows only render that snapshot and enqueue
 //! actions, which keeps every playback change on the main UI thread.
 
-use crate::desktop::LYRICS_DESIGN_HEIGHT;
+use crate::desktop::{CompanionWindowKind, LYRICS_DESIGN_HEIGHT};
 use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, Language, RepeatMode};
@@ -113,6 +113,7 @@ pub struct CompanionWindows {
     main_window: Arc<AtomicIsize>,
     lyrics_visible_last: bool,
     mini_visible_last: bool,
+    unlock_visible_last: bool,
     lyrics_needs_position: bool,
     mini_needs_position: bool,
 }
@@ -132,6 +133,7 @@ impl CompanionWindows {
             main_window: Arc::new(AtomicIsize::new(0)),
             lyrics_visible_last: false,
             mini_visible_last: false,
+            unlock_visible_last: false,
             lyrics_needs_position: false,
             mini_needs_position: false,
         }
@@ -203,12 +205,32 @@ impl CompanionWindows {
             if let Ok(mut slot) = self.snapshot.lock() {
                 *slot = None;
             }
+            self.unlock_visible_last = false;
             return;
         };
         let locked = snapshot.lyrics_locked;
         if let Ok(mut slot) = self.snapshot.lock() {
             *slot = Some(snapshot.clone());
         }
+
+        // A locked lyric window is click-through, so egui never receives
+        // pointer movement over it. Poll the OS cursor while it is on screen
+        // and reveal the unlock pill only on hover; the tray menu and Settings
+        // stay available as alternate unlock paths.
+        let cursor_hover =
+            crate::desktop::cursor_inside_window(LYRICS_TITLE, CompanionWindowKind::Lyrics);
+        if lyrics_visible && locked && cursor_hover.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        let over_lyrics = cursor_hover.unwrap_or(true);
+        let over_puck = self.unlock_visible_last
+            && crate::desktop::cursor_inside_window(
+                LYRICS_UNLOCK_TITLE,
+                CompanionWindowKind::Unlock,
+            )
+            .unwrap_or(false);
+        let unlock_visible = unlock_puck_visible(lyrics_visible, locked, over_lyrics || over_puck);
+        self.unlock_visible_last = unlock_visible;
 
         if lyrics_visible {
             let (position, size) = {
@@ -252,7 +274,7 @@ impl CompanionWindows {
             });
             ctx.request_repaint_of(viewport_id);
 
-            if unlock_puck_visible(lyrics_visible, locked) {
+            if unlock_visible {
                 let puck_scale = lyrics_scale(size.y);
                 let puck_width = (UNLOCK_PUCK_WIDTH * puck_scale).max(1.0);
                 let puck_height = (UNLOCK_PUCK_HEIGHT * puck_scale).max(1.0);
@@ -350,8 +372,8 @@ fn lyrics_chrome_visible(locked: bool) -> bool {
     !locked
 }
 
-fn unlock_puck_visible(lyrics_visible: bool, locked: bool) -> bool {
-    lyrics_visible && locked
+fn unlock_puck_visible(lyrics_visible: bool, locked: bool, hovered: bool) -> bool {
+    lyrics_visible && locked && hovered
 }
 
 /// Proportional lyric zoom for the unlocked overlay. The configured size is
@@ -1553,11 +1575,12 @@ mod tests {
     }
 
     #[test]
-    fn unlock_puck_only_appears_for_visible_locked_lyrics() {
-        assert!(unlock_puck_visible(true, true));
-        assert!(!unlock_puck_visible(true, false));
-        assert!(!unlock_puck_visible(false, true));
-        assert!(!unlock_puck_visible(false, false));
+    fn unlock_puck_only_appears_for_visible_locked_and_hovered_lyrics() {
+        assert!(unlock_puck_visible(true, true, true));
+        assert!(!unlock_puck_visible(true, true, false));
+        assert!(!unlock_puck_visible(true, false, true));
+        assert!(!unlock_puck_visible(false, true, true));
+        assert!(!unlock_puck_visible(false, false, false));
     }
 
     #[test]

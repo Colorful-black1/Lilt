@@ -760,11 +760,17 @@ mod platform {
 
     struct WindowTitleFinder {
         target: Vec<u16>,
+        pid: u32,
         found: *mut c_void,
     }
 
     unsafe extern "system" fn find_window_title(hwnd: *mut c_void, lparam: isize) -> i32 {
         let finder = &mut *(lparam as *mut WindowTitleFinder);
+        let mut window_pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut window_pid);
+        if window_pid != finder.pid {
+            return 1;
+        }
         let mut buffer = [0u16; 256];
         let length = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
         if length > 0 && buffer[..length as usize] == finder.target[..] {
@@ -777,10 +783,15 @@ mod platform {
     fn find_window_by_title(title: &str, cached: &AtomicIsize) -> *mut c_void {
         let known = cached.load(Ordering::Relaxed);
         if known != 0 && unsafe { IsWindow(known as *mut c_void) } != 0 {
-            return known as *mut c_void;
+            let mut window_pid = 0u32;
+            unsafe { GetWindowThreadProcessId(known as *mut c_void, &mut window_pid) };
+            if window_pid == std::process::id() {
+                return known as *mut c_void;
+            }
         }
         let mut finder = WindowTitleFinder {
             target: title.encode_utf16().collect(),
+            pid: std::process::id(),
             found: std::ptr::null_mut(),
         };
         unsafe {
@@ -791,6 +802,40 @@ mod platform {
         }
         cached.store(finder.found as isize, Ordering::Relaxed);
         finder.found
+    }
+
+    /// Whether the system pointer currently sits inside a companion window.
+    /// The locked lyrics overlay is click-through, so egui gets no hover input
+    /// from it and the unlock pill has to poll the OS cursor instead. Returns
+    /// `None` on platforms without this check so callers keep the previous
+    /// always-visible behaviour.
+    pub fn cursor_inside_window(title: &str, kind: CompanionWindowKind) -> Option<bool> {
+        let cached = match kind {
+            CompanionWindowKind::Lyrics => &LYRICS_WINDOW,
+            CompanionWindowKind::Mini => &MINI_WINDOW,
+            CompanionWindowKind::Unlock => &UNLOCK_WINDOW,
+        };
+        let hwnd = find_window_by_title(title, cached);
+        if hwnd.is_null() {
+            return Some(false);
+        }
+        let mut rect = WinRect {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let mut cursor = WinPoint { x: 0, y: 0 };
+        unsafe {
+            if GetWindowRect(hwnd, &mut rect) == 0 || GetCursorPos(&mut cursor) == 0 {
+                return Some(false);
+            }
+        }
+        let inside = cursor.x >= rect.left
+            && cursor.x < rect.right
+            && cursor.y >= rect.top
+            && cursor.y < rect.bottom;
+        Some(inside)
     }
 
     fn push_action(queue: &ActionQueue, action: DesktopAction) {
@@ -1141,6 +1186,7 @@ mod platform {
             lparam: isize,
         ) -> i32;
         fn GetWindowTextW(hwnd: *mut c_void, text: *mut u16, max: i32) -> i32;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
         fn IsWindow(hwnd: *mut c_void) -> i32;
         fn GetWindowLongW(hwnd: *mut c_void, index: i32) -> i32;
         fn SetWindowLongW(hwnd: *mut c_void, index: i32, value: i32) -> i32;
@@ -1161,6 +1207,7 @@ mod platform {
         fn DefWindowProcW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
         fn GetClientRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
         fn GetWindowRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
+        fn GetCursorPos(point: *mut WinPoint) -> i32;
         fn CreateRoundRectRgn(
             left: i32,
             top: i32,
@@ -1363,6 +1410,10 @@ mod platform {
     }
 
     pub fn log_line(_text: &str) {}
+
+    pub fn cursor_inside_window(_title: &str, _kind: CompanionWindowKind) -> Option<bool> {
+        None
+    }
 
     pub fn wake_main_window(_hwnd: isize) {}
 
