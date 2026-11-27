@@ -7,8 +7,7 @@ use crate::theme::{display_font, Palette};
 use crate::update::{self, UpdateStatus};
 use crate::widgets;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui,
-    Vec2,
+    self, Align, Color32, FontId, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui, Vec2,
 };
 
 pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
@@ -62,35 +61,24 @@ enum ModalAction {
 
 pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
     let palette = app.palette;
-    let screen = ctx.screen_rect();
-    egui::Area::new(egui::Id::new("modal_dim"))
-        .fixed_pos(screen.min)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.set_min_size(screen.size());
-            let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter()
-                .rect_filled(rect, 0.0, Color32::from_black_alpha(150));
-        });
-
     let Some(mut modal) = app.modal.take() else {
         return;
     };
     let mut close = false;
     let mut action: Option<ModalAction> = None;
 
-    egui::Area::new(egui::Id::new("modal_window"))
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-        .order(egui::Order::Tooltip)
-        .show(ctx, |ui| {
+    let modal_response = egui::Modal::new(egui::Id::new("modal_window"))
+        .backdrop_color(Color32::from_black_alpha(150))
+        .frame(
             egui::Frame::NONE
                 .fill(palette.surface)
                 .stroke(Stroke::new(1.0, palette.border_strong))
                 .corner_radius(16.0)
-                .inner_margin(Margin::symmetric(22, 18))
-                .show(ui, |ui| {
-                    ui.set_width(460.0);
-                    match &mut modal {
+                .inner_margin(Margin::symmetric(22, 18)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(460.0);
+            match &mut modal {
                         Modal::NewPlaylist { name, songs } => {
                             modal_header(ui, &palette, app.t("New playlist", "新建歌单"), &mut close);
                             ui.add_space(4.0);
@@ -1895,7 +1883,9 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                         }
                     }
                 });
-        });
+    if modal_response.should_close() {
+        close = true;
+    }
 
     if !close {
         app.modal = Some(modal);
