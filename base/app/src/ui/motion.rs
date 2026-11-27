@@ -19,11 +19,24 @@ pub const PAGE_FADE_SECONDS: f32 = 0.20;
 pub const PLAYER_ENTER_SECONDS: f32 = 0.22;
 /// Native window tween when the mini player expands into the full window.
 pub const MINI_EXPAND_SECONDS: f32 = 0.26;
+/// Right-side drawers slide in and back out at this duration. Keeping it close
+/// to `STANDARD_SECONDS` makes the panel feel attached to the button.
+pub const DRAWER_SECONDS: f32 = 0.24;
 
 /// Cubic ease-out for one-shot entrances.
 pub fn ease_out_cubic(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     1.0 - (1.0 - t).powi(3)
+}
+
+/// Zero-to-one drawer progress. The value keeps moving after `open` turns
+/// false, which lets the caller paint the slide-out before removing the panel.
+/// Reduced motion snaps to the target so no transient layer is shown.
+pub fn drawer_progress(ctx: &Context, id: &str, open: bool) -> f32 {
+    if reduce_motion() {
+        return if open { 1.0 } else { 0.0 };
+    }
+    ctx.animate_bool_with_time(Id::new(id), open, DRAWER_SECONDS)
 }
 
 pub fn reduce_motion() -> bool {

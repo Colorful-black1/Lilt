@@ -292,6 +292,9 @@ pub struct LiltApp {
 
     pub now_playing: bool,
     pub queue_drawer: bool,
+    /// Set when the queue drawer opens so the current track can be brought
+    /// into view once, without fighting the user's own scrolling afterwards.
+    pub queue_scroll_to_current: bool,
     pub lyrics_open: bool,
     pub update_status: crate::update::UpdateStatus,
     pub update_rx: Option<Receiver<crate::update::UpdateStatus>>,
@@ -458,6 +461,7 @@ impl LiltApp {
             active_eq,
             now_playing: false,
             queue_drawer: false,
+            queue_scroll_to_current: false,
             lyrics_open: true,
             update_status: crate::update::UpdateStatus::Idle,
             update_rx: None,
@@ -4476,7 +4480,17 @@ impl LiltApp {
         self.search.clear();
         self.now_playing = false;
         self.queue_drawer = false;
+        self.queue_scroll_to_current = false;
         self.scroll_to_current = false;
+    }
+
+    /// Toggles the queue drawer. Opening always asks the list to reveal the
+    /// current track; closing leaves the scroll position alone.
+    pub fn toggle_queue_drawer(&mut self) {
+        self.queue_drawer = !self.queue_drawer;
+        if self.queue_drawer {
+            self.queue_scroll_to_current = true;
+        }
     }
 
     /// Opens the complete song list and asks the table to scroll the playing
@@ -5005,10 +5019,10 @@ impl LiltApp {
         if escape {
             if self.modal.is_some() {
                 self.modal = None;
-            } else if self.now_playing {
-                self.now_playing = false;
             } else if self.queue_drawer {
                 self.queue_drawer = false;
+            } else if self.now_playing {
+                self.now_playing = false;
             } else if !self.search.is_empty() {
                 self.search.clear();
             }
@@ -5091,6 +5105,10 @@ impl LiltApp {
                     if let Some(key) = self.current_key.clone() {
                         self.open_add_to_playlist(vec![key]);
                     }
+                }
+                if std::env::var_os("LILT_QUEUE_DRAWER").is_some() {
+                    self.queue_drawer = true;
+                    self.queue_scroll_to_current = true;
                 }
                 if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
                     if let Some(key) = self.current_key.clone() {

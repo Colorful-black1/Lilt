@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -645,7 +646,15 @@ fun QueueSheet(
     onOpenQueues: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
     var editing by remember { mutableStateOf(false) }
+    // Opening the queue should reveal the playing track, not always start at
+    // the top of a long list. This runs once per sheet presentation.
+    LaunchedEffect(Unit) {
+        if (state.index in state.queueIds.indices) {
+            listState.scrollToItem(state.index)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -671,6 +680,7 @@ fun QueueSheet(
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
                 ) {
                     itemsIndexed(state.queueIds, key = { index, id -> "$index-$id" }) { index, id ->

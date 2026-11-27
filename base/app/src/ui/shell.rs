@@ -5,7 +5,8 @@ use crate::theme::{display_font, with_alpha, Palette};
 use crate::ui::common::{detail_parent, nav_page};
 use crate::widgets;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, Vec2,
+    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Ui,
+    UiBuilder, Vec2,
 };
 
 pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
@@ -71,16 +72,8 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
             );
         });
 
-    if app.queue_drawer && !app.now_playing {
-        egui::SidePanel::right("queue_drawer")
-            .exact_width(310.0)
-            .resizable(false)
-            .frame(
-                egui::Frame::NONE
-                    .fill(palette.surface)
-                    .inner_margin(Margin::symmetric(14, 12)),
-            )
-            .show(ctx, |ui| queue_drawer(app, ui, &palette));
+    if !app.now_playing {
+        queue_overlay(app, ctx, &palette, palette.surface, 92);
     }
 
     egui::CentralPanel::default()
@@ -986,7 +979,7 @@ fn player_bar(
                         );
                     }
                     if queue_response.clicked() {
-                        app.queue_drawer = !app.queue_drawer;
+                        app.toggle_queue_drawer();
                     }
                     if let Some(remaining) = app.sleep_remaining() {
                         let minutes = (remaining + 59) / 60;
@@ -1044,6 +1037,81 @@ fn UIHeart(ui: &mut Ui, palette: &Palette, size: f32) {
     let _ = ui;
     let _ = palette;
     let _ = size;
+}
+
+/// Shared right-side queue drawer for the main window and the now-playing
+/// overlay. The panel slides in from the right edge, dims the page behind it
+/// and closes when the scrim is clicked outside the panel.
+pub(crate) fn queue_overlay(
+    app: &mut LiltApp,
+    ctx: &egui::Context,
+    palette: &Palette,
+    panel_fill: Color32,
+    dim_alpha: u8,
+) {
+    // Dialogs own the screen while they are open. Hiding the drawer avoids a
+    // tooltip-layer scrim sitting above the dialog backdrop; the drawer comes
+    // back unchanged once the dialog closes.
+    if app.modal.is_some() {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    let progress =
+        crate::ui::motion::drawer_progress(ctx, "queue_drawer_progress", app.queue_drawer);
+    if !app.queue_drawer && progress <= 0.001 {
+        return;
+    }
+    let eased = crate::ui::motion::ease_out_cubic(progress);
+    let margin = 16.0;
+    let panel_w = (screen.width() * 0.38)
+        .clamp(280.0, 360.0)
+        .min((screen.width() - margin * 2.0).max(1.0));
+    // At zero the panel sits just beyond the right edge; at one it leaves the
+    // usual margin. Easing is applied to the travel, not the width, so the
+    // list itself never stretches.
+    let left = screen.right() - (panel_w + margin) * eased;
+    let panel = Rect::from_min_max(
+        egui::pos2(left, screen.top() + margin),
+        egui::pos2(left + panel_w, screen.bottom() - margin),
+    );
+    egui::Area::new(egui::Id::new("queue_drawer_overlay"))
+        .fixed_pos(screen.min)
+        .order(egui::Order::Tooltip)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            ui.set_min_size(screen.size());
+            let (scrim_rect, scrim) = ui.allocate_exact_size(screen.size(), Sense::click());
+            let alpha = (dim_alpha as f32 * eased).round() as u8;
+            ui.painter()
+                .rect_filled(scrim_rect, 0.0, Color32::from_black_alpha(alpha));
+            let clicked_outside = scrim.clicked()
+                && scrim
+                    .interact_pointer_pos()
+                    .is_none_or(|pos| !panel.contains(pos));
+            if clicked_outside {
+                app.queue_drawer = false;
+            }
+            ui.painter().rect_filled(
+                panel.expand(3.0),
+                19.0,
+                Color32::from_black_alpha((90.0 * eased).round() as u8),
+            );
+            ui.painter().rect(
+                panel,
+                16.0,
+                panel_fill,
+                Stroke::new(1.0, with_alpha(palette.text, 30)),
+                egui::StrokeKind::Inside,
+            );
+            let inner = panel.shrink2(Vec2::new(14.0, 12.0));
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(inner)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            child.set_clip_rect(inner.intersect(ui.clip_rect()));
+            queue_drawer(app, &mut child, palette);
+        });
 }
 
 pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -1121,6 +1189,10 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 50.0), Sense::click());
                 let is_current = index == current_index;
+                if is_current && app.queue_scroll_to_current {
+                    ui.scroll_to_rect(rect, Some(Align::Center));
+                    app.queue_scroll_to_current = false;
+                }
                 if is_current {
                     ui.painter()
                         .rect_filled(rect, 8.0, with_alpha(palette.accent, 14));

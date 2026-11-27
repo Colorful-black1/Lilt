@@ -131,7 +131,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
   vertically balanced. The current line follows playback, is kept in the middle, and has a
   short accent underline. Clicking any timed line seeks to it. The **Details** tab keeps Up
   next and the file card. The **Queue** button opens the play queue as a right-side drawer
-  over the player, with X/Escape to close; the list page uses the same drawer.
+  over the player. It slides in, scrolls to the current track, and closes from its X,
+  Escape or a click outside; the list page uses the same drawer.
 - **Immersive player motion and real spectrum.** The player background now takes its
   palette from the embedded cover (with a generated fallback), cross-fades when the song
   changes and drifts slowly behind the lyrics. The cover has a 1.8 % breathing scale only

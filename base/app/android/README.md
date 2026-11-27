@@ -80,8 +80,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   supports batch favourite, queue and playlist actions; per-playlist multi-select removal
   and a **locate current song** button remain in the app bar and song-list header.
 - **Playback queue sheet.** Song-list pages show a queue bar above the mini player. It opens
-  the live queue from the bottom, highlights the current row, and supports tap-to-play,
-  move up/down, remove, save as a named queue and opening queue management.
+  the live queue from the bottom scrolled to the playing track, highlights the current row,
+  and supports tap-to-play, move up/down, remove, save as a named queue and opening queue
+  management.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse.
 - **Grouped settings.** The settings root has General, Library, Playback, Lyrics, Data and
