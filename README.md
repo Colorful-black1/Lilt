@@ -147,10 +147,10 @@ Pop-Location
 adb install -r base/app/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-如需把调试包同步到 `base/app/Lilt-0.2.2-debug.apk`（该文件不入库）：
+如需把调试包同步到 `base/app/Lilt-0.2.3-debug.apk`（该文件不入库）：
 
 ```powershell
-Copy-Item base/app/android/app/build/outputs/apk/debug/app-debug.apk base/app/Lilt-0.2.2-debug.apk -Force
+Copy-Item base/app/android/app/build/outputs/apk/debug/app-debug.apk base/app/Lilt-0.2.3-debug.apk -Force
 ```
 
 构建 release 包（默认未签名，正式分发前需自行配置签名）：
