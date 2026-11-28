@@ -28,6 +28,10 @@ class SettingsStore(context: Context) {
     val language: StateFlow<String> = MutableStateFlow(prefs.getString("language", "en") ?: "en")
     val theme: StateFlow<String> = MutableStateFlow(prefs.getString("theme", "dark") ?: "dark")
     val accent: StateFlow<String> = MutableStateFlow(prefs.getString("accent", "ember") ?: "ember")
+    val themePack: StateFlow<String> =
+        MutableStateFlow(prefs.getString("theme_pack", "classic") ?: "classic")
+    val customThemeImage: StateFlow<String?> =
+        MutableStateFlow(prefs.getString("custom_theme_image", null))
     val includeOnly: StateFlow<Boolean> = MutableStateFlow(prefs.getBoolean("include_only", false))
     val queueConflict: StateFlow<String> =
         MutableStateFlow(prefs.getString("queue_conflict", "replace") ?: "replace")
@@ -159,6 +163,23 @@ class SettingsStore(context: Context) {
     fun setAccent(value: String) {
         prefs.edit { putString("accent", value) }
         (accent as MutableStateFlow).value = value
+    }
+
+    fun setThemePack(value: String) {
+        val cleaned = if (value in setOf("classic", "genshin", "zzz", "neon", "soft", "custom")) {
+            value
+        } else {
+            "classic"
+        }
+        prefs.edit { putString("theme_pack", cleaned) }
+        (themePack as MutableStateFlow).value = cleaned
+    }
+
+    fun setCustomThemeImage(value: String?) {
+        prefs.edit {
+            if (value == null) remove("custom_theme_image") else putString("custom_theme_image", value)
+        }
+        (customThemeImage as MutableStateFlow).value = value
     }
 
     fun setIncludeOnly(value: Boolean) {
@@ -362,6 +383,7 @@ class SettingsStore(context: Context) {
         language = language.value,
         theme = theme.value,
         accent = accent.value,
+        themePack = themePack.value,
         includeOnly = includeOnly.value,
         queueConflict = queueConflict.value,
         playbackSpeed = playbackSpeed.value,
@@ -398,6 +420,7 @@ class SettingsStore(context: Context) {
         setLanguage(backup.language)
         setTheme(backup.theme)
         setAccent(backup.accent)
+        setThemePack(backup.themePack)
         setIncludeOnly(backup.includeOnly)
         setQueueConflict(backup.queueConflict)
         setPlaybackSpeed(backup.playbackSpeed)

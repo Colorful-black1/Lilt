@@ -116,6 +116,8 @@ data class SearchHitsResult(
 )
 
 const val MAX_HITS_PER_PROVIDER = 8
+/** The manual search picker never shows more than this many combined rows. */
+const val MAX_SEARCH_HITS = 10
 
 fun hitRelevance(
     hit: LyricsSearchHit,
@@ -372,6 +374,7 @@ fun distinctVersions(ranked: List<LyricsCandidate>, minScore: Float): List<Lyric
         if (candidate.record.instrumental || candidate.score < minScore) continue
         if (out.any { sameRecording(it, candidate) }) continue
         out += candidate
+        if (out.size >= MAX_SEARCH_HITS) break
     }
     return out
 }

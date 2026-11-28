@@ -20,6 +20,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -67,6 +69,7 @@ import dev.lilt.player.ui.DuplicatesScreen
 import dev.lilt.player.ui.HomeScreen
 import dev.lilt.player.ui.LiltMotion
 import dev.lilt.player.ui.LiltTheme
+import dev.lilt.player.ui.LiltThemeBackground
 import dev.lilt.player.ui.LyricsScreen
 import dev.lilt.player.ui.LyricsPlayerScreen
 import dev.lilt.player.ui.MissingFilesScreen
@@ -79,6 +82,7 @@ import dev.lilt.player.ui.SearchScreen
 import dev.lilt.player.ui.SettingsScreen
 import dev.lilt.player.ui.TagEditorScreen
 import dev.lilt.player.ui.t
+import dev.lilt.player.ui.themePackById
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,9 +92,29 @@ class MainActivity : ComponentActivity() {
             val vm: LiltViewModel = viewModel()
             val theme by vm.theme.collectAsStateWithLifecycle()
             val accent by vm.accent.collectAsStateWithLifecycle()
+            val themePack by vm.themePack.collectAsStateWithLifecycle()
+            val customThemeImage by vm.customThemeImage.collectAsStateWithLifecycle()
             val language by vm.language.collectAsStateWithLifecycle()
-            LiltTheme(theme = theme, accentId = accent, language = language) {
-                LiltRoot(vm)
+            val pack = themePackById(themePack)
+            val darkPack = pack.fixedDark
+                ?: (theme == "dark" || theme == "black" ||
+                    (theme == "system" && isSystemInDarkTheme()))
+            LaunchedEffect(theme, themePack) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkPack
+                    isAppearanceLightNavigationBars = !darkPack
+                }
+            }
+            LiltTheme(
+                theme = theme,
+                accentId = accent,
+                language = language,
+                themePack = themePack,
+                customWallpaper = customThemeImage,
+            ) {
+                LiltThemeBackground {
+                    LiltRoot(vm)
+                }
             }
         }
     }

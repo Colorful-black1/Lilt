@@ -1,4 +1,4 @@
-use crate::model::{Accent, ThemeMode};
+use crate::model::{Accent, ThemeMode, ThemePack};
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle,
     Visuals,
@@ -52,8 +52,64 @@ pub fn local_minute_of_day() -> u32 {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct Density {
+    pub item_gap: f32,
+    pub button_pad: f32,
+    pub sidebar_w: f32,
+    pub content_pad: f32,
+}
+
+impl Density {
+    pub fn for_pack(pack: ThemePack) -> Self {
+        match pack {
+            ThemePack::Classic => Self {
+                item_gap: 8.0,
+                button_pad: 11.0,
+                sidebar_w: 208.0,
+                content_pad: 26.0,
+            },
+            ThemePack::Genshin => Self {
+                item_gap: 10.0,
+                button_pad: 12.0,
+                sidebar_w: 208.0,
+                content_pad: 28.0,
+            },
+            ThemePack::Zzz => Self {
+                item_gap: 6.0,
+                button_pad: 9.0,
+                sidebar_w: 208.0,
+                content_pad: 18.0,
+            },
+            ThemePack::Neon => Self {
+                item_gap: 9.0,
+                button_pad: 11.0,
+                sidebar_w: 208.0,
+                content_pad: 24.0,
+            },
+            ThemePack::Soft => Self {
+                item_gap: 12.0,
+                button_pad: 12.0,
+                sidebar_w: 208.0,
+                content_pad: 32.0,
+            },
+            ThemePack::Custom => Self {
+                item_gap: 10.0,
+                button_pad: 11.0,
+                sidebar_w: 208.0,
+                content_pad: 28.0,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Palette {
     pub dark: bool,
+    pub pack: ThemePack,
+    pub density: Density,
+    pub radius_s: u8,
+    pub radius_m: u8,
+    pub radius_l: u8,
     pub bg: Color32,
     pub bg_alt: Color32,
     pub sidebar: Color32,
@@ -143,6 +199,11 @@ impl Palette {
         match resolved {
             ThemeMode::Light => Palette {
                 dark: false,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
                 bg: Color32::from_rgb(0xF6, 0xF2, 0xEA),
                 bg_alt: Color32::from_rgb(0xEF, 0xE9, 0xDE),
                 sidebar: Color32::from_rgb(0xF1, 0xEC, 0xE3),
@@ -165,6 +226,11 @@ impl Palette {
             },
             ThemeMode::Black => Palette {
                 dark: true,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
                 bg: Color32::from_rgb(0x03, 0x03, 0x03),
                 bg_alt: Color32::from_rgb(0x00, 0x00, 0x00),
                 sidebar: Color32::from_rgb(0x00, 0x00, 0x00),
@@ -187,6 +253,11 @@ impl Palette {
             },
             _ => Palette {
                 dark: true,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
                 bg: Color32::from_rgb(0x0B, 0x0A, 0x09),
                 bg_alt: Color32::from_rgb(0x08, 0x07, 0x06),
                 sidebar: Color32::from_rgb(0x0B, 0x0A, 0x09),
@@ -214,6 +285,133 @@ impl Palette {
         CornerRadius::same(r)
     }
 
+    /// Resolve a named skin on top of the Classic light/dark rules. Classic
+    /// keeps the existing ThemeMode + Accent behaviour untouched; the five
+    /// named packs carry their own fixed palette, shape and density.
+    pub fn for_pack(
+        pack: ThemePack,
+        mode: ThemeMode,
+        accent: Accent,
+        system_dark: bool,
+        daylight: bool,
+    ) -> Self {
+        let mut palette = Self::new(mode, accent, system_dark, daylight);
+        palette.pack = pack;
+        palette.density = Density::for_pack(pack);
+        match pack {
+            ThemePack::Classic => {}
+            ThemePack::Genshin => {
+                palette.dark = false;
+                palette.radius_s = 8;
+                palette.radius_m = 14;
+                palette.radius_l = 22;
+                palette.bg = Color32::from_rgb(0xF2, 0xEC, 0xE0);
+                palette.bg_alt = Color32::from_rgb(0xED, 0xE5, 0xD6);
+                palette.sidebar = Color32::from_rgb(0xF1, 0xE9, 0xDA);
+                palette.surface = Color32::from_rgb(0xFA, 0xF6, 0xEE);
+                palette.surface_hi = Color32::from_rgb(0xF3, 0xEC, 0xDD);
+                palette.border = Color32::from_rgb(0xDE, 0xD3, 0xBD);
+                palette.border_strong = Color32::from_rgb(0xC9, 0xB9, 0x9A);
+                palette.text = Color32::from_rgb(0x4A, 0x3F, 0x33);
+                palette.muted = Color32::from_rgb(0x66, 0x5B, 0x4C);
+                palette.faint = Color32::from_rgb(0x8C, 0x7F, 0x6C);
+                palette.accent = Color32::from_rgb(0x28, 0x6E, 0x6A);
+                palette.accent_hi = Color32::from_rgb(0x3F, 0x9F, 0x9A);
+                palette.accent_lo = Color32::from_rgb(0x1F, 0x5A, 0x57);
+                palette.on_accent = Color32::from_rgb(0xFF, 0xFD, 0xF7);
+                palette.good = Color32::from_rgb(0x3F, 0x6E, 0x58);
+                palette.warn = Color32::from_rgb(0x8A, 0x64, 0x13);
+                palette.danger = Color32::from_rgb(0xA8, 0x4A, 0x44);
+                palette.accent_soft = with_alpha(palette.accent, 26);
+                palette.accent_dim = with_alpha(palette.accent, 12);
+            }
+            ThemePack::Zzz => {
+                palette.dark = true;
+                palette.radius_s = 0;
+                palette.radius_m = 0;
+                palette.radius_l = 0;
+                palette.bg = Color32::from_rgb(0x14, 0x14, 0x0F);
+                palette.bg_alt = Color32::from_rgb(0x0F, 0x0F, 0x0B);
+                palette.sidebar = Color32::from_rgb(0x17, 0x17, 0x0F);
+                palette.surface = Color32::from_rgb(0x1E, 0x1E, 0x18);
+                palette.surface_hi = Color32::from_rgb(0x26, 0x26, 0x1E);
+                palette.border = Color32::from_rgb(0x3A, 0x3A, 0x30);
+                palette.border_strong = Color32::from_rgb(0x55, 0x55, 0x4A);
+                palette.text = Color32::from_rgb(0xF4, 0xF2, 0xE6);
+                palette.muted = Color32::from_rgb(0xA9, 0xA5, 0x8F);
+                palette.faint = Color32::from_rgb(0x6E, 0x6B, 0x5B);
+                palette.accent = Color32::from_rgb(0xF5, 0xE0, 0x4A);
+                palette.accent_hi = Color32::from_rgb(0xFF, 0xF2, 0x7A);
+                palette.accent_lo = Color32::from_rgb(0xC9, 0xB7, 0x2E);
+                palette.on_accent = Color32::from_rgb(0x14, 0x14, 0x0F);
+                palette.good = Color32::from_rgb(0x8F, 0xD6, 0xA0);
+                palette.warn = Color32::from_rgb(0xF5, 0xA6, 0x23);
+                palette.danger = Color32::from_rgb(0xFF, 0x5A, 0x36);
+                palette.accent_soft = with_alpha(palette.accent, 36);
+                palette.accent_dim = with_alpha(palette.accent, 18);
+            }
+            ThemePack::Neon => {
+                palette.dark = true;
+                palette.radius_s = 12;
+                palette.radius_m = 20;
+                palette.radius_l = 28;
+                palette.bg = Color32::from_rgb(0x14, 0x10, 0x1F);
+                palette.bg_alt = Color32::from_rgb(0x0F, 0x0C, 0x18);
+                palette.sidebar = Color32::from_rgb(0x16, 0x11, 0x22);
+                palette.surface = Color32::from_rgb(0x1E, 0x19, 0x30);
+                palette.surface_hi = Color32::from_rgb(0x27, 0x20, 0x40);
+                palette.border = Color32::from_rgb(0x3B, 0x35, 0x50);
+                palette.border_strong = Color32::from_rgb(0x5A, 0x4F, 0x78);
+                palette.text = Color32::from_rgb(0xF0, 0xEE, 0xF8);
+                palette.muted = Color32::from_rgb(0x9A, 0x93, 0xB5);
+                palette.faint = Color32::from_rgb(0x6B, 0x64, 0x84);
+                palette.accent = Color32::from_rgb(0xF4, 0x5B, 0xB6);
+                palette.accent_hi = Color32::from_rgb(0xFF, 0x8E, 0xD0);
+                palette.accent_lo = Color32::from_rgb(0xC4, 0x3A, 0x8E);
+                palette.on_accent = Color32::from_rgb(0x1A, 0x0F, 0x18);
+                palette.good = Color32::from_rgb(0x6E, 0xE7, 0xB7);
+                palette.warn = Color32::from_rgb(0xFB, 0xBF, 0x24);
+                palette.danger = Color32::from_rgb(0xFB, 0x71, 0x85);
+                palette.accent_soft = with_alpha(palette.accent, 36);
+                palette.accent_dim = with_alpha(palette.accent, 18);
+            }
+            ThemePack::Soft => {
+                palette.dark = false;
+                palette.radius_s = 10;
+                palette.radius_m = 18;
+                palette.radius_l = 26;
+                palette.bg = Color32::from_rgb(0xF7, 0xF6, 0xF2);
+                palette.bg_alt = Color32::from_rgb(0xF1, 0xF0, 0xEA);
+                palette.sidebar = Color32::from_rgb(0xF3, 0xF2, 0xED);
+                palette.surface = Color32::from_rgb(0xFD, 0xFC, 0xFA);
+                palette.surface_hi = Color32::from_rgb(0xF2, 0xF0, 0xE9);
+                palette.border = Color32::from_rgb(0xE6, 0xE3, 0xDC);
+                palette.border_strong = Color32::from_rgb(0xD5, 0xD0, 0xC5);
+                palette.text = Color32::from_rgb(0x3C, 0x41, 0x49);
+                palette.muted = Color32::from_rgb(0x6B, 0x71, 0x7B);
+                palette.faint = Color32::from_rgb(0x9A, 0xA0, 0xA8);
+                palette.accent = Color32::from_rgb(0x4F, 0x7A, 0x63);
+                palette.accent_hi = Color32::from_rgb(0x7F, 0xA8, 0x8F);
+                palette.accent_lo = Color32::from_rgb(0x3F, 0x66, 0x50);
+                palette.on_accent = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+                palette.good = Color32::from_rgb(0x4E, 0x8B, 0x6A);
+                palette.warn = Color32::from_rgb(0xA6, 0x7C, 0x2E);
+                palette.danger = Color32::from_rgb(0xB2, 0x54, 0x54);
+                palette.accent_soft = with_alpha(palette.accent, 30);
+                palette.accent_dim = with_alpha(palette.accent, 14);
+            }
+            ThemePack::Custom => {
+                // Custom keeps the Soft shell until the wallpaper palette is
+                // wired; the image layer and extracted tint arrive in M3.
+                let mut soft = Self::for_pack(ThemePack::Soft, mode, accent, system_dark, daylight);
+                soft.pack = ThemePack::Custom;
+                soft.density = Density::for_pack(ThemePack::Custom);
+                return soft;
+            }
+        }
+        palette
+    }
+
     pub fn stroke(&self, width: f32) -> Stroke {
         Stroke::new(width, self.border)
     }
@@ -238,6 +436,13 @@ pub fn display_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("display".into()))
 }
 
+/// Serif display face used by the Teyvat player page, where the design calls
+/// for a score/scroll feel. Falls back to the normal display family when no
+/// serif font is installed.
+pub fn serif_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("serif".into()))
+}
+
 pub fn body_font(size: f32) -> FontId {
     FontId::proportional(size)
 }
@@ -248,6 +453,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     let mut display: Option<Vec<u8>> = None;
     let mut cjk: Option<Vec<u8>> = None;
     let mut hangul: Option<Vec<u8>> = None;
+    let mut serif: Option<Vec<u8>> = None;
 
     let candidates = [
         (
@@ -255,21 +461,24 @@ pub fn install_fonts(ctx: &egui::Context) {
             "C:/Windows/Fonts/seguisb.ttf",
             "C:/Windows/Fonts/Deng.ttf",
             "C:/Windows/Fonts/malgun.ttf",
+            "C:/Windows/Fonts/simsun.ttc",
         ),
         (
             "/System/Library/Fonts/Supplemental/Avenir Next.ttc",
             "/System/Library/Fonts/Supplemental/Avenir Next.ttc",
             "/System/Library/Fonts/PingFang.ttc",
             "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+            "/System/Library/Fonts/Supplemental/Songti.ttc",
         ),
         (
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
         ),
     ];
-    for (body_path, display_path, cjk_path, hangul_path) in candidates {
+    for (body_path, display_path, cjk_path, hangul_path, serif_path) in candidates {
         if let Ok(bytes) = std::fs::read(body_path) {
             body = Some(bytes);
         }
@@ -286,8 +495,24 @@ pub fn install_fonts(ctx: &egui::Context) {
                 hangul = Some(bytes);
             }
         }
+        if let Ok(bytes) = std::fs::read(serif_path) {
+            serif = Some(bytes);
+        }
         if body.is_some() {
             break;
+        }
+    }
+    if serif.is_none() {
+        for path in [
+            "C:/Windows/Fonts/simsun.ttc",
+            "C:/Windows/Fonts/Songti.ttc",
+            "/System/Library/Fonts/Supplemental/Songti.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        ] {
+            if let Ok(bytes) = std::fs::read(path) {
+                serif = Some(bytes);
+                break;
+            }
         }
     }
     if hangul.is_none() {
@@ -328,6 +553,11 @@ pub fn install_fonts(ctx: &egui::Context) {
             .font_data
             .insert("hangul".to_owned(), Arc::new(FontData::from_owned(bytes)));
     }
+    if let Some(bytes) = serif {
+        fonts
+            .font_data
+            .insert("serif".to_owned(), Arc::new(FontData::from_owned(bytes)));
+    }
 
     let mut proportional = Vec::new();
     if fonts.font_data.contains_key("body") {
@@ -366,6 +596,22 @@ pub fn install_fonts(ctx: &egui::Context) {
         .families
         .insert(FontFamily::Name("display".into()), display_family);
 
+    let mut serif_family = Vec::new();
+    if fonts.font_data.contains_key("serif") {
+        serif_family.push("serif".to_owned());
+    } else {
+        serif_family.extend(proportional.clone());
+    }
+    if fonts.font_data.contains_key("cjk") {
+        serif_family.push("cjk".to_owned());
+    }
+    if fonts.font_data.contains_key("hangul") {
+        serif_family.push("hangul".to_owned());
+    }
+    fonts
+        .families
+        .insert(FontFamily::Name("serif".into()), serif_family);
+
     let mut mono = fonts
         .families
         .get(&FontFamily::Monospace)
@@ -392,8 +638,8 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
         (TextStyle::Small, body_font(11.0)),
     ]
     .into();
-    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-    style.spacing.button_padding = egui::vec2(11.0, 6.0);
+    style.spacing.item_spacing = egui::vec2(palette.density.item_gap, palette.density.item_gap);
+    style.spacing.button_padding = egui::vec2(palette.density.button_pad, 6.0);
     style.spacing.interact_size = egui::vec2(30.0, 30.0);
     style.spacing.slider_width = 150.0;
     style.spacing.slider_rail_height = 3.0;
@@ -411,11 +657,11 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
     style.visuals.selection.stroke = Stroke::new(1.0, palette.accent);
     style.visuals.hyperlink_color = palette.accent;
     style.visuals.window_stroke = Stroke::new(1.0, palette.border);
-    style.visuals.window_corner_radius = CornerRadius::same(14);
+    style.visuals.window_corner_radius = CornerRadius::same(palette.radius_l);
     style.visuals.window_shadow = egui::epaint::Shadow::NONE;
     style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
 
-    let radius = CornerRadius::same(8);
+    let radius = CornerRadius::same(palette.radius_m);
     style.visuals.widgets.noninteractive.bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.noninteractive.weak_bg_fill = Color32::TRANSPARENT;
     style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);
@@ -556,6 +802,99 @@ pub fn cover_palette_from_image(pixels: &[u8], accent: Color32) -> Option<CoverP
         ),
         ink: Color32::from_rgb(0xF7, 0xF2, 0xE9),
         stripe: with_alpha(Color32::from_rgb(0xFF, 0xFF, 0xFF), 26),
+    })
+}
+
+/// Builds a complete Custom palette from a wallpaper's RGBA pixels. Dark
+/// wallpapers get a deep glass shell; light wallpapers keep dark ink on a
+/// tinted paper shell. Shape and density match the Custom pack.
+pub fn palette_from_wallpaper(pixels: &[u8]) -> Option<Palette> {
+    let count = pixels.len() / 4;
+    if count == 0 {
+        return None;
+    }
+    let step = (count / 4_000).max(1);
+    let mut luma = 0.0f32;
+    let mut seen = 0u32;
+    for index in (0..count).step_by(step) {
+        let offset = index * 4;
+        if pixels[offset + 3] < 160 {
+            continue;
+        }
+        let r = pixels[offset] as f32 / 255.0;
+        let g = pixels[offset + 1] as f32 / 255.0;
+        let b = pixels[offset + 2] as f32 / 255.0;
+        luma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        seen += 1;
+    }
+    if seen == 0 {
+        return None;
+    }
+    let average = luma / seen as f32;
+    let cover = cover_palette_from_image(pixels, Color32::WHITE)
+        .unwrap_or_else(|| cover_palette("wallpaper", Color32::WHITE, average < 0.5));
+    let light = average > 0.55;
+    let (bg, surface, sidebar, text, accent) = if light {
+        (
+            mix(Color32::from_rgb(0xF7, 0xF6, 0xF2), cover.tint, 0.08),
+            mix(Color32::WHITE, cover.tint, 0.03),
+            mix(Color32::from_rgb(0xF7, 0xF6, 0xF2), cover.tint, 0.05),
+            Color32::from_rgb(0x2B, 0x27, 0x23),
+            mix(cover.tint, Color32::BLACK, 0.28),
+        )
+    } else {
+        (
+            cover.deep,
+            cover.base,
+            mix(cover.deep, Color32::WHITE, 0.03),
+            cover.ink,
+            cover.tint,
+        )
+    };
+    Some(Palette {
+        dark: !light,
+        pack: ThemePack::Custom,
+        density: Density::for_pack(ThemePack::Custom),
+        radius_s: 10,
+        radius_m: 18,
+        radius_l: 26,
+        bg,
+        bg_alt: mix(bg, Color32::BLACK, 0.18),
+        sidebar,
+        surface,
+        surface_hi: mix(
+            surface,
+            if light {
+                Color32::BLACK
+            } else {
+                Color32::WHITE
+            },
+            0.06,
+        ),
+        border: mix(surface, text, 0.14),
+        border_strong: mix(surface, text, 0.26),
+        text,
+        muted: mix(text, bg, 0.42),
+        faint: mix(text, bg, 0.62),
+        accent,
+        accent_hi: mix(accent, Color32::WHITE, 0.28),
+        accent_lo: mix(accent, Color32::BLACK, 0.20),
+        accent_soft: with_alpha(accent, 34),
+        accent_dim: with_alpha(accent, 16),
+        on_accent: if {
+            let l = (0.2126 * accent.r() as f32
+                + 0.7152 * accent.g() as f32
+                + 0.0722 * accent.b() as f32)
+                / 255.0;
+            l > 0.55
+        } {
+            Color32::from_rgb(0x1A, 0x16, 0x12)
+        } else {
+            Color32::from_rgb(0xFF, 0xFD, 0xF8)
+        },
+        good: Color32::from_rgb(0x6F, 0xC2, 0x92),
+        warn: Color32::from_rgb(0xDD, 0xAE, 0x5A),
+        danger: Color32::from_rgb(0xE0, 0x7A, 0x6E),
     })
 }
 

@@ -88,11 +88,23 @@ fn main() -> eframe::Result {
         }
     }
 
+    // The command-line size is the full captured client area for screenshot
+    // runs. A normal launch treats it as content size and adds the custom
+    // caption bar on top, matching pre-custom-chrome window proportions.
+    let initial_height = size[1]
+        + if screenshot.is_none() {
+            ui::title_bar::HEIGHT
+        } else {
+            0.0
+        };
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size(size)
+        .with_inner_size([size[0], initial_height])
         .with_min_inner_size([720.0, 540.0])
         .with_title("Lilt")
         .with_icon(icon::app_icon())
+        // The main window paints its own theme-aware caption bar; native
+        // Windows decorations would sit above it as a white system strip.
+        .with_decorations(false)
         .with_resizable(true);
     if screenshot.is_some() {
         viewport = viewport.with_active(false);

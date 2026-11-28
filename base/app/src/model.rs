@@ -229,6 +229,64 @@ impl Accent {
     ];
 }
 
+/// A complete visual skin. `ThemeMode` still decides light/dark for Classic;
+/// the five named packs carry their own polarity and decorative layer.
+///
+/// `Genshin` (displayed as 提瓦特 / Teyvat) and `Zzz` (新艾利都 / New Eridu)
+/// are independent visual interpretations inspired by HoYoverse's *Genshin
+/// Impact* and *Zenless Zone Zero*. They contain no original game assets.
+/// See `NOTICE.md` for the full attribution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePack {
+    #[default]
+    Classic,
+    Genshin,
+    Zzz,
+    Neon,
+    Soft,
+    Custom,
+}
+
+impl ThemePack {
+    pub const ALL: [ThemePack; 6] = [
+        ThemePack::Classic,
+        ThemePack::Genshin,
+        ThemePack::Zzz,
+        ThemePack::Neon,
+        ThemePack::Soft,
+        ThemePack::Custom,
+    ];
+
+    pub fn label(self, language: Language) -> &'static str {
+        match (self, language) {
+            (ThemePack::Classic, Language::Zh) => "Lilt 原味",
+            (ThemePack::Classic, Language::En) => "Classic",
+            (ThemePack::Genshin, Language::Zh) => "提瓦特",
+            (ThemePack::Genshin, Language::En) => "Teyvat",
+            (ThemePack::Zzz, Language::Zh) => "新艾利都",
+            (ThemePack::Zzz, Language::En) => "New Eridu",
+            (ThemePack::Neon, Language::Zh) => "霓虹 · NEON",
+            (ThemePack::Neon, Language::En) => "Neon",
+            (ThemePack::Soft, Language::Zh) => "简约 · 轻松",
+            (ThemePack::Soft, Language::En) => "Soft",
+            (ThemePack::Custom, Language::Zh) => "自定义 · 我的壁纸",
+            (ThemePack::Custom, Language::En) => "My Wallpaper",
+        }
+    }
+
+    /// Fixed polarity for the five themed packs. Classic keeps the existing
+    /// Light/Dark/Black/Day-Night/System selector.
+    pub fn fixed_dark(self) -> Option<bool> {
+        match self {
+            ThemePack::Classic => None,
+            ThemePack::Genshin | ThemePack::Soft => Some(false),
+            ThemePack::Zzz | ThemePack::Neon => Some(true),
+            ThemePack::Custom => Some(true),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
@@ -651,6 +709,10 @@ pub const EQ_PRESETS: [&str; 22] = [
 pub struct Settings {
     pub theme: ThemeMode,
     pub accent: Accent,
+    /// Visual skin on top of the Classic light/dark mode.
+    pub theme_pack: ThemePack,
+    /// Local wallpaper copied into the app data folder for the Custom pack.
+    pub custom_theme_image: Option<String>,
     pub language: Language,
     pub folder_hierarchical: bool,
     pub scan_on_start: bool,
@@ -759,6 +821,8 @@ impl Default for Settings {
             // `in.krosbits.musicolet.b.a(Context)` 0x001e writes THMR_BT = "2".
             theme: ThemeMode::Dark,
             accent: Accent::Ember,
+            theme_pack: ThemePack::Classic,
+            custom_theme_image: None,
             language: Language::En,
             // `b.a` 0x0016 writes key_folder_structure = "1" (hierarchical).
             folder_hierarchical: true,
@@ -1278,6 +1342,14 @@ mod tests {
         assert_eq!(format_duration(0.0), "0:00");
         assert_eq!(format_duration(65.4), "1:05");
         assert_eq!(format_duration(3661.0), "1:01:01");
+    }
+
+    #[test]
+    fn theme_pack_names_use_place_labels() {
+        assert_eq!(ThemePack::Genshin.label(Language::Zh), "提瓦特");
+        assert_eq!(ThemePack::Genshin.label(Language::En), "Teyvat");
+        assert_eq!(ThemePack::Zzz.label(Language::Zh), "新艾利都");
+        assert_eq!(ThemePack::Zzz.label(Language::En), "New Eridu");
     }
 
     #[test]

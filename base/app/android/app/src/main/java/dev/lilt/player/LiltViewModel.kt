@@ -193,6 +193,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val language = settings.language
     val theme = settings.theme
     val accent = settings.accent
+    val themePack = settings.themePack
+    val customThemeImage = settings.customThemeImage
     val includeOnly = settings.includeOnly
     val queueConflict = settings.queueConflict
     val playbackSpeed = settings.playbackSpeed
@@ -1064,6 +1066,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setLanguage(value: String) = settings.setLanguage(value)
     fun setTheme(value: String) = settings.setTheme(value)
     fun setAccent(value: String) = settings.setAccent(value)
+    fun setThemePack(value: String) = settings.setThemePack(value)
+    fun setCustomThemeImage(value: String?) = settings.setCustomThemeImage(value)
     fun setIncludeOnly(value: Boolean) = settings.setIncludeOnly(value)
     fun setQueueConflict(value: String) = settings.setQueueConflict(value)
     fun setSongSort(value: String) = settings.setSongSort(value)

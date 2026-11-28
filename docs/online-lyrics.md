@@ -19,7 +19,8 @@ Settings.
 
 Automatic mode stops at the first service with a credible recording
 (normalized title + artist match, runtime within 5 s). A manual “versions”
-search queries every service so the user can pick another timing or edition.
+search queries every service so the user can pick another timing or edition;
+the picker is capped at the 10 highest-ranked results.
 
 NetEase and QQ Music are public web endpoints, not official open APIs. They need
 no key or account, but they can change or rate-limit without notice, which is why

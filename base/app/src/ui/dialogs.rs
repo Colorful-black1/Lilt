@@ -73,7 +73,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
             egui::Frame::NONE
                 .fill(palette.surface)
                 .stroke(Stroke::new(1.0, palette.border_strong))
-                .corner_radius(16.0)
+                .corner_radius(palette.radius_l as f32)
                 .inner_margin(Margin::symmetric(22, 18)),
         )
         .show(ctx, |ui| {

@@ -12,8 +12,8 @@ pub const FAST_SECONDS: f32 = 0.16;
 pub const STANDARD_SECONDS: f32 = 0.22;
 pub const EMPHASIZED_SECONDS: f32 = 0.32;
 pub const BACKDROP_SECONDS: f32 = 0.70;
-/// Fade-through when the central page changes: new content fades in from the
-/// window background instead of cutting.
+/// Page content eases in after navigation. No full-screen scrim is painted,
+/// so a light theme cannot flash white between pages.
 pub const PAGE_FADE_SECONDS: f32 = 0.20;
 /// The now-playing overlay fades in and lifts a few pixels.
 pub const PLAYER_ENTER_SECONDS: f32 = 0.32;

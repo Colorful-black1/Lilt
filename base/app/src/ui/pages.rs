@@ -99,8 +99,7 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 .clicked()
                 && !keys.is_empty()
             {
-                app.enable_shuffle();
-                app.play_context(keys.clone(), 0, &play_name);
+                app.play_shuffled_context(keys.clone(), &play_name);
             }
             if widgets::ghost_button(
                 ui,
@@ -393,13 +392,12 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                 .clicked()
                 && !keys.is_empty()
             {
-                app.enable_shuffle();
                 let name = if favorites {
                     app.t("Favorites", "我喜欢").to_owned()
                 } else {
                     app.t("All songs", "所有歌曲").to_owned()
                 };
-                app.play_context(keys.clone(), 0, &name);
+                app.play_shuffled_context(keys.clone(), &name);
             }
             if app.current_song().is_some()
                 && widgets::ghost_button(ui, app.t("Locate", "定位"), Some(Icon::Locate), palette)
@@ -2293,68 +2291,114 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Appearance", "外观"), "");
                 ui.add_space(8.0);
-                // `option_base_theme` order: Light, Dark, Black, Day/Night, Follow system.
-                let theme_labels = [
-                    (
-                        app.t("Light", "浅色"),
-                        app.state.settings.theme == ThemeMode::Light,
-                    ),
-                    (
-                        app.t("Dark", "深色"),
-                        app.state.settings.theme == ThemeMode::Dark,
-                    ),
-                    (
-                        app.t("Black", "纯黑"),
-                        app.state.settings.theme == ThemeMode::Black,
-                    ),
-                    (
-                        app.t("Day/Night", "昼夜"),
-                        app.state.settings.theme == ThemeMode::DayNight,
-                    ),
-                    (
-                        app.t("System", "跟随系统"),
-                        app.state.settings.theme == ThemeMode::System,
-                    ),
-                ];
-                if let Some(index) = common::segmented(ui, palette, &theme_labels) {
-                    app.state.settings.theme = [
-                        ThemeMode::Light,
-                        ThemeMode::Dark,
-                        ThemeMode::Black,
-                        ThemeMode::DayNight,
-                        ThemeMode::System,
-                    ][index];
+                if let Some(pack) = theme_pack_picker(ui, palette, app) {
+                    app.state.settings.theme_pack = pack;
                     app.mark_dirty();
                 }
-                ui.add_space(10.0);
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Accent", "强调色"),
-                    app.t(
-                        "Used for highlights, controls and cover art.",
-                        "用于高亮、控件和封面。",
-                    ),
-                    |ui| {
-                        for accent in Accent::ALL.into_iter().rev() {
-                            let color = crate::theme::accent_color(accent, palette.dark);
-                            let (rect, response) =
-                                ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                            if app.state.settings.accent == accent {
-                                ui.painter().circle_stroke(
-                                    rect.center(),
-                                    11.0,
-                                    Stroke::new(1.5, palette.text),
+                ui.add_space(12.0);
+                if app.state.settings.theme_pack == ThemePack::Classic {
+                    // `option_base_theme` order: Light, Dark, Black, Day/Night, Follow system.
+                    let theme_labels = [
+                        (
+                            app.t("Light", "浅色"),
+                            app.state.settings.theme == ThemeMode::Light,
+                        ),
+                        (
+                            app.t("Dark", "深色"),
+                            app.state.settings.theme == ThemeMode::Dark,
+                        ),
+                        (
+                            app.t("Black", "纯黑"),
+                            app.state.settings.theme == ThemeMode::Black,
+                        ),
+                        (
+                            app.t("Day/Night", "昼夜"),
+                            app.state.settings.theme == ThemeMode::DayNight,
+                        ),
+                        (
+                            app.t("System", "跟随系统"),
+                            app.state.settings.theme == ThemeMode::System,
+                        ),
+                    ];
+                    if let Some(index) = common::segmented(ui, palette, &theme_labels) {
+                        app.state.settings.theme = [
+                            ThemeMode::Light,
+                            ThemeMode::Dark,
+                            ThemeMode::Black,
+                            ThemeMode::DayNight,
+                            ThemeMode::System,
+                        ][index];
+                        app.mark_dirty();
+                    }
+                    ui.add_space(10.0);
+                    setting_row(
+                        ui,
+                        palette,
+                        app.t("Accent", "强调色"),
+                        app.t(
+                            "Used for highlights, controls and cover art.",
+                            "用于高亮、控件和封面。",
+                        ),
+                        |ui| {
+                            for accent in Accent::ALL.into_iter().rev() {
+                                let color = crate::theme::accent_color(accent, palette.dark);
+                                let (rect, response) =
+                                    ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                                if app.state.settings.accent == accent {
+                                    ui.painter().circle_stroke(
+                                        rect.center(),
+                                        11.0,
+                                        Stroke::new(1.5, palette.text),
+                                    );
+                                }
+                                ui.painter().circle_filled(rect.center(), 8.0, color);
+                                if response.clicked() {
+                                    app.state.settings.accent = accent;
+                                    app.mark_dirty();
+                                }
+                            }
+                        },
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(app.t(
+                            "This theme carries its own light/dark palette; the Classic mode and accent picker apply to Lilt Classic only.",
+                            "该主题自带固定明暗配色；明暗模式与强调色选择只对「Lilt 原味」生效。",
+                        ))
+                        .size(11.0)
+                        .color(palette.muted),
+                    );
+                    if app.state.settings.theme_pack == ThemePack::Custom {
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .button(app.t("Choose wallpaper", "选择壁纸"))
+                                .clicked()
+                            {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp"])
+                                    .pick_file()
+                                {
+                                    app.apply_custom_wallpaper(ui.ctx(), path);
+                                }
+                            }
+                            if app.state.settings.custom_theme_image.is_some()
+                                && ui.button(app.t("Clear", "清除")).clicked()
+                            {
+                                app.clear_custom_wallpaper(ui.ctx());
+                            }
+                            if let Some(path) = app.state.settings.custom_theme_image.as_deref() {
+                                let name = std::path::Path::new(path)
+                                    .file_name()
+                                    .and_then(|name| name.to_str())
+                                    .unwrap_or(path);
+                                ui.label(
+                                    RichText::new(name).size(11.0).color(palette.muted),
                                 );
                             }
-                            ui.painter().circle_filled(rect.center(), 8.0, color);
-                            if response.clicked() {
-                                app.state.settings.accent = accent;
-                                app.mark_dirty();
-                            }
-                        }
-                    },
-                );
+                        });
+                    }
+                }
                 setting_row(
                     ui,
                     palette,
@@ -3688,6 +3732,72 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
             }
         });
+}
+
+fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -> Option<ThemePack> {
+    let mut chosen = None;
+    let language = app.state.settings.language;
+    ui.horizontal_wrapped(|ui| {
+        for pack in ThemePack::ALL {
+            let preview = Palette::for_pack(
+                pack,
+                app.state.settings.theme,
+                app.state.settings.accent,
+                false,
+                true,
+            );
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(112.0, 64.0), Sense::click());
+            let selected = app.state.settings.theme_pack == pack;
+            let painter = ui.painter();
+            painter.rect_filled(rect, 9.0, preview.bg);
+            if response.hovered() {
+                painter.rect_filled(rect, 9.0, with_alpha(preview.accent, 12));
+            }
+            painter.rect_stroke(
+                rect,
+                9.0,
+                Stroke::new(
+                    if selected { 2.0 } else { 1.0 },
+                    if selected {
+                        palette.accent
+                    } else {
+                        palette.border
+                    },
+                ),
+                egui::StrokeKind::Inside,
+            );
+            // Four swatches: paper, surface, accent, text.
+            let swatch = Rect::from_min_size(
+                egui::pos2(rect.left() + 10.0, rect.top() + 10.0),
+                Vec2::new(92.0, 22.0),
+            );
+            let cell = swatch.width() / 4.0;
+            for (index, color) in [preview.bg, preview.surface, preview.accent, preview.text]
+                .into_iter()
+                .enumerate()
+            {
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        egui::pos2(swatch.left() + cell * index as f32, swatch.top()),
+                        Vec2::new(cell + 0.5, swatch.height()),
+                    ),
+                    0.0,
+                    color,
+                );
+            }
+            painter.text(
+                egui::pos2(rect.left() + 10.0, rect.bottom() - 9.0),
+                Align2::LEFT_BOTTOM,
+                pack.label(language),
+                FontId::proportional(11.5),
+                preview.text,
+            );
+            if response.clicked() {
+                chosen = Some(pack);
+            }
+        }
+    });
+    chosen
 }
 
 fn lyrics_color_preview(ui: &mut Ui, text: &str, played: Color32, unplayed: Color32, size: f32) {

@@ -14,6 +14,8 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
     let screen = ctx.screen_rect();
     let compact = screen.width() < 900.0;
 
+    crate::ui::title_bar::render(app, ctx, &palette);
+
     egui::TopBottomPanel::top("top_bar")
         .exact_height(56.0)
         .frame(
@@ -34,11 +36,11 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         });
 
     egui::TopBottomPanel::bottom("player_bar")
-        .exact_height(74.0)
+        .exact_height(64.0)
         .frame(
             egui::Frame::NONE
                 .fill(palette.surface)
-                .inner_margin(Margin::symmetric(16, 6)),
+                .inner_margin(Margin::symmetric(16, 4)),
         )
         .show(ctx, |ui| {
             let rect = ui.max_rect();
@@ -53,7 +55,10 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         });
 
     egui::SidePanel::left("sidebar")
-        .exact_width(if compact { 68.0 } else { 196.0 })
+        // Density changes spacing inside the page, but the navigation column
+        // stays put across theme packs so switching themes never shifts the
+        // content area sideways.
+        .exact_width(if compact { 68.0 } else { 208.0 })
         .resizable(false)
         .frame(
             egui::Frame::NONE
@@ -76,34 +81,44 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         queue_overlay(app, ctx, &palette, palette.surface, 62);
     }
 
-    egui::CentralPanel::default()
-        .frame(
-            egui::Frame::NONE
-                .fill(palette.bg)
-                .inner_margin(Margin::symmetric(if compact { 18 } else { 26 }, 16)),
-        )
-        .show(ctx, |ui| {
-            crate::ui::pages::render_page(app, ui, &palette, compact);
-        });
-
-    // Fade-through between pages. The new page is already laid out underneath;
-    // a short background scrim fades out so navigation reads as one motion
-    // instead of a hard cut. Reduced motion skips it entirely.
-    if let Some(started) = app.page_transition_at {
+    // Fade the new page contents in without covering them with a full-screen
+    // scrim. The old light-theme transition washed the whole page with
+    // `palette.bg` at high alpha, which read as a bright white flash.
+    let page_opacity = if let Some(started) = app.page_transition_at {
         let t = (started.elapsed().as_secs_f32() / crate::ui::motion::PAGE_FADE_SECONDS)
             .clamp(0.0, 1.0);
         if t >= 1.0 || crate::ui::motion::reduce_motion() {
             app.page_transition_at = None;
+            1.0
         } else {
-            let reveal = crate::ui::motion::ease_out_cubic(t);
-            let alpha = ((1.0 - reveal) * 232.0).round() as u8;
-            ctx.layer_painter(egui::LayerId::new(
-                egui::Order::Middle,
-                egui::Id::new("page_fade"),
-            ))
-            .rect_filled(ctx.available_rect(), 0.0, with_alpha(palette.bg, alpha));
+            0.80 + 0.20 * crate::ui::motion::ease_out_cubic(t)
         }
-    }
+    } else {
+        1.0
+    };
+
+    egui::CentralPanel::default()
+        .frame(
+            egui::Frame::NONE
+                .fill(palette.bg)
+                .inner_margin(Margin::symmetric(
+                    if compact {
+                        18
+                    } else {
+                        palette.density.content_pad.round() as i8
+                    },
+                    16,
+                )),
+        )
+        .show(ctx, |ui| {
+            ui.set_opacity(page_opacity);
+            crate::ui::skin::paint_content(
+                ui,
+                &palette,
+                app.custom_theme.as_ref().map(|theme| &theme.texture),
+            );
+            crate::ui::pages::render_page(app, ui, &palette, compact);
+        });
 
     if app.now_playing {
         crate::ui::dialogs::now_playing(app, ctx);
@@ -112,23 +127,7 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         crate::ui::dialogs::modals(app, ctx);
     }
     draw_toast(app, ctx, &palette);
-}
-
-fn draw_logo(painter: &egui::Painter, rect: Rect, palette: &Palette) {
-    painter.rect_filled(rect, 9.0, palette.accent_lo);
-    painter.rect_filled(
-        Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.center().y)),
-        9.0,
-        with_alpha(palette.accent_hi, 70),
-    );
-    painter.rect_filled(rect.shrink(1.0), 8.0, palette.accent);
-    icons::paint(
-        painter,
-        rect.shrink(8.0),
-        Icon::Music,
-        palette.on_accent,
-        1.8,
-    );
+    crate::ui::title_bar::handle_resize_edges(ctx);
 }
 
 fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
@@ -137,27 +136,6 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
         Vec2::new(ui.available_width(), height),
         Layout::left_to_right(Align::Center),
         |ui| {
-            let (logo_rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
-            draw_logo(ui.painter(), logo_rect, palette);
-            ui.add_space(9.0);
-            ui.vertical(|ui| {
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new("Lilt")
-                        .font(display_font(16.0))
-                        .color(palette.text),
-                );
-                if !compact {
-                    ui.label(
-                        RichText::new(app.t("LOCAL MUSIC", "本地音乐"))
-                            .font(FontId::proportional(8.0))
-                            .color(palette.faint)
-                            .strong(),
-                    );
-                }
-            });
-            ui.add_space(18.0);
-
             let right_reserve = if compact { 154.0 } else { 244.0 };
             let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
             let frame = egui::Frame::NONE
@@ -639,7 +617,7 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
         egui::Frame::NONE
             .fill(palette.surface)
             .stroke(Stroke::new(1.0, palette.border))
-            .corner_radius(12.0)
+            .corner_radius(palette.radius_l as f32)
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -745,17 +723,17 @@ fn player_bar(
     let center_w = 330.0;
     let side_w = ((width - center_w - gap * 2.0) / 2.0).max(120.0);
     ui.allocate_ui_with_layout(
-        Vec2::new(width, 62.0),
+        Vec2::new(width, 56.0),
         Layout::left_to_right(Align::Center),
         |ui| {
             // Left: artwork + title. A fixed-width column keeps the centre
             // transport independent of the title/artist length.
             ui.allocate_ui_with_layout(
-                Vec2::new(side_w, 62.0),
+                Vec2::new(side_w, 56.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.set_width(side_w);
-                    let cover_size = 44.0;
+                    let cover_size = 40.0;
                     let texture = current
                         .as_ref()
                         .and_then(|song| app.load_cover_texture(ctx, song));
@@ -818,127 +796,51 @@ fn player_bar(
                 },
             );
 
-            // Center: transport + seek
-            ui.allocate_ui_with_layout(
-                Vec2::new(center_w, 62.0),
-                Layout::top_down(Align::Center),
-                |ui| {
-                    ui.set_width(center_w);
-                    ui.add_space(1.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(ui.available_width(), 38.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            let group = 26.0 + 28.0 + 36.0 + 28.0 + 26.0 + gap * 4.0 + 4.0;
-                            let space = ((ui.available_width() - group) / 2.0).max(0.0);
-                            ui.add_space(space);
-                            let shuffle_color = if app.shuffle {
-                                palette.accent
-                            } else {
-                                palette.muted
-                            };
-                            if icons::icon_button(
-                                ui,
-                                Icon::Shuffle,
-                                26.0,
-                                shuffle_color,
-                                palette.surface_hi,
+            // Center: the same shared transport component as the full player.
+            let actions = ui
+                .allocate_ui_with_layout(
+                    Vec2::new(center_w, 56.0),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        ui.set_width(center_w);
+                        widgets::transport_controls(
+                            ui,
+                            app.playing,
+                            app.shuffle,
+                            app.repeat,
+                            palette,
+                            44.0,
+                            [
                                 app.t("Shuffle", "随机"),
-                            )
-                            .clicked()
-                            {
-                                app.toggle_shuffle();
-                            }
-                            if icons::icon_button(
-                                ui,
-                                Icon::Prev,
-                                28.0,
-                                palette.text,
-                                palette.surface_hi,
                                 app.t("Previous", "上一首"),
-                            )
-                            .clicked()
-                            {
-                                app.prev_track();
-                            }
-                            ui.add_space(2.0);
-                            if widgets::play_button(ui, 36.0, app.playing, palette).clicked() {
-                                app.toggle_play();
-                            }
-                            ui.add_space(2.0);
-                            if icons::icon_button(
-                                ui,
-                                Icon::Next,
-                                28.0,
-                                palette.text,
-                                palette.surface_hi,
+                                app.t("Play / pause", "播放 / 暂停"),
                                 app.t("Next", "下一首"),
-                            )
-                            .clicked()
-                            {
-                                app.next_track(false);
-                            }
-                            let repeat_icon = if app.repeat == RepeatMode::One {
-                                Icon::RepeatOne
-                            } else {
-                                Icon::Repeat
-                            };
-                            let repeat_color = if app.repeat != RepeatMode::Off {
-                                palette.accent
-                            } else {
-                                palette.muted
-                            };
-                            if icons::icon_button(
-                                ui,
-                                repeat_icon,
-                                26.0,
-                                repeat_color,
-                                palette.surface_hi,
                                 app.t("Repeat", "循环"),
-                            )
-                            .clicked()
-                            {
-                                app.cycle_repeat();
-                            }
-                        },
-                    );
-                    ui.add_space(1.0);
-                    let duration = app.duration();
-                    let position = app.position().min(duration);
-                    let fraction = if duration > 0.0 {
-                        position / duration
-                    } else {
-                        0.0
-                    };
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(format_duration(position))
-                                .font(FontId::monospace(9.0))
-                                .color(palette.faint),
-                        );
-                        let seek_width = (ui.available_width() - 72.0).max(80.0);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(seek_width, 14.0),
-                            Layout::left_to_right(Align::Center),
-                            |ui| {
-                                let seek = widgets::seek_bar(ui, fraction, palette, 14.0);
-                                if let Some(value) = seek.changed {
-                                    app.seek_fraction(value);
-                                }
-                            },
-                        );
-                        ui.label(
-                            RichText::new(format_duration(duration))
-                                .font(FontId::monospace(9.0))
-                                .color(palette.faint),
-                        );
-                    });
-                },
-            );
+                            ],
+                            0.0,
+                        )
+                    },
+                )
+                .inner;
+            if actions.shuffle {
+                app.toggle_shuffle();
+            }
+            if actions.previous {
+                app.prev_track();
+            }
+            if actions.play_pause {
+                app.toggle_play();
+            }
+            if actions.next {
+                app.next_track(false);
+            }
+            if actions.repeat {
+                app.cycle_repeat();
+            }
 
             // Right: volume, sleep, queue, expand
             ui.allocate_ui_with_layout(
-                Vec2::new(side_w, 62.0),
+                Vec2::new(side_w, 56.0),
                 Layout::right_to_left(Align::Center),
                 |ui| {
                     ui.set_width(side_w);
@@ -1075,7 +977,7 @@ pub(crate) fn queue_overlay(
     if app.modal.is_some() {
         return;
     }
-    let screen = ctx.screen_rect();
+    let screen = crate::ui::title_bar::content_rect(ctx);
     let progress =
         crate::ui::motion::drawer_progress(ctx, "queue_drawer_progress", app.queue_drawer);
     if !app.queue_drawer && progress <= 0.001 {

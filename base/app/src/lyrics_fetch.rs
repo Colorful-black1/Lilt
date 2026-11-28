@@ -477,6 +477,9 @@ pub fn distinct_versions(ranked: &[LyricsCandidate], min_score: f32) -> Vec<Lyri
             continue;
         }
         out.push(candidate.clone());
+        if out.len() >= MAX_SEARCH_HITS {
+            break;
+        }
     }
     out
 }
@@ -1537,6 +1540,9 @@ impl ProviderStatus {
 }
 
 pub const MAX_HITS_PER_PROVIDER: usize = 8;
+/// The manual search dialog is a picker, not a directory: cap the combined
+/// result list so providers cannot flood it (3 × 8 used to show 24 rows).
+pub const MAX_SEARCH_HITS: usize = 10;
 
 fn hit_relevance(hit: &LyricsSearchHit, title: &str, artist: &str, duration: f64) -> f32 {
     let mut score = 0.0;
@@ -1653,6 +1659,20 @@ fn lrclib_keyword_records(
     Ok(records)
 }
 
+/// Trims the merged result list to the picker limit and makes each provider's
+/// status count describe the rows that are actually visible.
+fn cap_search_hits(all: &mut Vec<LyricsSearchHit>, statuses: &mut [ProviderStatus]) {
+    all.truncate(MAX_SEARCH_HITS);
+    for status in statuses.iter_mut() {
+        if status.error.is_none() {
+            status.hits = all
+                .iter()
+                .filter(|hit| hit.provider == status.provider)
+                .count();
+        }
+    }
+}
+
 /// Searches every provider by a user-editable keyword and returns a ranked
 /// list. Unlike the automatic match, this never drops a hit for having a
 /// different title or runtime; it only caps and de-duplicates each provider.
@@ -1730,6 +1750,7 @@ fn search_hits(
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
     });
+    cap_search_hits(&mut all, &mut statuses);
     (all, statuses)
 }
 
@@ -2568,6 +2589,66 @@ mod tests {
             synced: Some(true),
             text: None,
         }
+    }
+
+    #[test]
+    fn keyword_search_is_capped_at_ten_results() {
+        let mut hits = Vec::new();
+        for index in 0..24 {
+            let provider = ["netease", "qq", "lrclib"][index % 3];
+            hits.push(search_hit(
+                provider,
+                &format!("track {index}"),
+                "artist",
+                200.0 + index as f64,
+            ));
+        }
+        let mut statuses = vec![
+            ProviderStatus {
+                provider: "netease".to_owned(),
+                hits: 8,
+                error: None,
+            },
+            ProviderStatus {
+                provider: "qq".to_owned(),
+                hits: 8,
+                error: None,
+            },
+            ProviderStatus {
+                provider: "lrclib".to_owned(),
+                hits: 8,
+                error: None,
+            },
+        ];
+        cap_search_hits(&mut hits, &mut statuses);
+        assert_eq!(hits.len(), MAX_SEARCH_HITS);
+        assert_eq!(
+            statuses.iter().map(|status| status.hits).sum::<usize>(),
+            MAX_SEARCH_HITS
+        );
+    }
+
+    #[test]
+    fn distinct_versions_is_capped_at_ten() {
+        let mut ranked = Vec::new();
+        for index in 0..15 {
+            let mut item = record(
+                "晴天",
+                "周杰伦",
+                270.0 + index as f64 * 4.0,
+                Some("[00:29.30] x"),
+                false,
+            );
+            item.provider = format!("provider-{index}");
+            ranked.push(LyricsCandidate {
+                record: item,
+                score: 1.0,
+                duration_diff: index as f64 * 4.0,
+                title_exact: true,
+                artist_exact: true,
+            });
+        }
+        assert_eq!(distinct_versions(&ranked, 0.0).len(), MAX_SEARCH_HITS);
     }
 
     #[test]

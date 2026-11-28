@@ -4,6 +4,7 @@ import android.content.Context
 import dev.lilt.player.library.AiConfig
 import dev.lilt.player.library.LrclibRecord
 import dev.lilt.player.library.LyricsSearchHit
+import dev.lilt.player.library.MAX_SEARCH_HITS
 import dev.lilt.player.library.OnlineLyricsText
 import dev.lilt.player.library.ProviderStatus
 import dev.lilt.player.library.SearchHitsResult
@@ -322,7 +323,17 @@ object OnlineLyricsClient {
                 .thenBy { order[it.provider] ?: Int.MAX_VALUE }
                 .thenBy { it.duration },
         )
-        return SearchHitsResult(sorted, statuses)
+        val capped = sorted.take(MAX_SEARCH_HITS)
+        val cappedStatuses = statuses.map { status ->
+            if (status.error != null) {
+                status
+            } else {
+                status.copy(
+                    hits = capped.count { it.provider == status.provider },
+                )
+            }
+        }
+        return SearchHitsResult(capped, cappedStatuses)
     }
 
     /** Loads the text for one search hit. LRCLIB hits already carry it. */

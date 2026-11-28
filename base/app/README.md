@@ -8,6 +8,33 @@ listening history. It is a desktop reconstruction of the Musicolet feature set r
 for this workspace; it does not use the target's code, name, icon, fonts, audio,
 screenshots or text.
 
+## Theme packs
+
+Settings -> General -> Appearance offers six skins:
+
+- **Lilt Classic** keeps the existing Light / Dark / Black / Day-Night / System modes and
+  the five accent colours.
+- **Teyvat / 提瓦特** (Genshin-inspired parchment), **New Eridu / 新艾利都** (ZZZ-inspired black/yellow hazard),
+  **Neon** (glass and magenta), and **Soft** (paper, sage, generous whitespace) carry their
+  own fixed palettes and density.
+- **My Wallpaper** copies a chosen image into `%APPDATA%\Lilt\themes\`, derives a palette
+  from it and paints it behind the content. `Clear` removes it.
+
+> The 提瓦特 (Teyvat) and 新艾利都 (New Eridu) packs are independent visual
+> interpretations inspired by HoYoverse's *Genshin Impact* and *Zenless Zone
+> Zero*. They contain no original game assets; all related names and trademarks
+> belong to HoYoverse. See `NOTICE.md` for the full attribution.
+
+All packs share the same layout and controls; only colour, shape, density and the skin
+decoration change. The shared tokens are documented in `docs/ui-themes/`.
+
+The main window is borderless and paints its own caption bar: a compact app mark and
+wordmark on the left, themed minimise / maximise / close buttons on the right, drag to
+move and double-click to maximise. The caption surface follows each pack (parchment and
+gold for Teyvat, hazard tape for New Eridu, a neon gradient for NEON, quiet paper for
+Soft, wallpaper tint for Custom), so no native white Windows title bar sits above the
+themed UI.
+
 ## Run
 
 ```
@@ -59,7 +86,7 @@ windows can be opened without touching saved settings with `LILT_DESKTOP_LYRICS=
 `LILT_DESKTOP_LYRICS_LOCKED=1` and `LILT_MINI_PLAYER=1`. Transition screenshots
 can switch page or open the player at a chosen frame with
 `LILT_NAVIGATE_PAGE=albums|songs|artists|settings|folders|now` and
-`LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page fade or
+`LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page-content fade or
 player entrance mid-flight. `LILT_ADD_TO_PLAYLIST=1` opens the multi-select
 add-to-playlist dialog at the same frame for screenshot checks, and
 `LILT_LYRICS_VERSIONS=1` opens the lyrics version picker (use
@@ -108,7 +135,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - Playback through a local Symphonia decoder with content-aware probing, so M4A/MP4
   files play even when they use a `.mp3` name and damaged files report an error instead
   of closing the player; pause/resume, seek, next/previous (10-second replay
-  rule), gapless preload, repeat off/all/one, shuffle, volume, 0.50–3.00× speed,
+  rule), gapless preload, repeat off/all/one, shuffle (a full random cycle: every
+  queue song plays once before anything repeats), volume, 0.50–3.00× speed,
   ReplayGain tag application, the target's 0–4000 ms play/pause volume fades (250 ms
   steps) with its own quadratic curves, and a sleep timer with custom hours/minutes, N
   songs, the five-entry histories, "wait until the song ends" and "fade out the last song".
@@ -119,17 +147,32 @@ Set `LILT_DATA_DIR` to use a different data folder.
   stop-after-this-song are intentionally one-shot and are not restored.
 - **Fixed transport bar.** The bottom bar uses a fixed three-column layout: the
   transport group stays at the window centre and previous/next align with play
-  regardless of the song title length.
+  regardless of the song title length. The mini bar and the full player transport share
+  `widgets::transport_controls`, including the same 44 px play/pause button, so the
+  two surfaces keep identical button weight, hit area and screen-bottom baseline. The full
+  player reserves extra vertical paint room around that row, and the timed seek row does
+  the same for its thumb, so hover and focus glows keep their round top and bottom edges
+  instead of being clipped by the row rectangles.
 - **Lyrics-first now-playing page.** The overlay uses two columns: cover and song facts on
   the left, a large lyric sheet on the right, and a full-width seek row with a three-column
-  transport bar along the bottom. The lyric sheet and controls have no card fill or border
-  and sit on the cover-tinted page background. Dragging the seek row shows a time bubble and
+  transport bar along the bottom. Cover, lyrics and transport float directly on the
+  full-window theme backdrop: there are no panel fills, card shadows, divider strokes or
+  top rules between them. The play/pause row is anchored to the same screen-bottom baseline
+  as the persistent mini player, so the button neither shifts nor clips when switching
+  surfaces. Dragging the seek row shows a time bubble and
   the filled part uses the theme accent. Quick actions sit at the two outer edges while
   shuffle, previous, play/pause, next and repeat stay exactly centred; medium windows use
   short labels and the narrowest windows use icons, so no control is clipped. Maximized
   windows expand the content instead of leaving side bars, and the left cover group is
   vertically balanced. The current line follows playback, is kept in the middle, and has a
-  short accent underline. Clicking any timed line seeks to it. The **Details** tab keeps Up
+  short accent underline. Clicking any timed line seeks to it. Lyric colours follow the
+  active pack: the current line uses its accent, while played and unplayed lines use quieter
+  and stronger tints of its ink. The desktop-lyric colour overrides apply only to the
+  floating desktop overlay, so a warm-white desktop colour cannot erase unplayed lines on
+  the light Genshin and Soft backdrops. Maximized windows expand the player content
+  instead of leaving side bars; the left cover column grows up to 700 px and its cover,
+  title, metadata and spectrum scale with it, so a 2560 px window does not leave a
+  small-window-sized cover floating in empty space. The **Details** tab keeps Up
   next and the file card. The **Queue** button opens the play queue as a right-side drawer
   docked above the player bar. It slides in, scrolls to the current track, and closes from
   its X, Escape or a click outside; the list page uses the same drawer.
@@ -138,13 +181,23 @@ Set `LILT_DATA_DIR` to use a different data folder.
   changes and drifts slowly behind the lyrics. The cover has a 1.8 % breathing scale only
   while playing and settles when paused; the play/pause icon morphs, lyric lines ease into
   their emphasis, and the current line keeps the same playback clock. Page changes use a
-  200 ms background fade-through and the player enters with a 320 ms fade plus a 12 px
-  rise. On Windows, expanding the mini player tweens the native window from the mini
+  200 ms page-content fade-in without a full-screen scrim, and the player enters with a
+  320 ms opacity/12 px rise from the page underneath. Both deliberately avoid a bright
+  overlay wash, which used to flash near-white when changing pages in a light theme. On Windows,
+  expanding the mini player tweens the native window from the mini
   player's position to the saved main-window bounds over 260 ms, with reduced motion
-  skipping the tween. **Settings → General → Audio → Audio visualizer** draws a 16-band
-  spectrum measured from the decoded left channel (40 Hz snapshot, frozen while paused);
-  the first three bands also drive a cover halo and background pulse. It is off the paint
-  thread and respects the Windows reduced-animation setting. See
+  skipping the tween. The full player also wears the selected theme pack:
+  parchment and gold rules for Teyvat, hazard strips and hard edges for New Eridu,
+  purple glass and aurora for Neon, a quiet white page for Soft, and the wallpaper
+  palette for Custom. An uploaded wallpaper is retained in settings but is rendered
+  only while the Custom pack is active; switching to another pack restores that
+  pack's own player surface. **Settings → General → Audio → Audio visualizer** draws a
+  theme-coloured spectrum measured from the decoded left channel (40 Hz snapshot,
+  frozen while paused), rendered as 24–56 interpolated bars with a three-stop vertical
+  gradient, per-bar glow, peak caps and a faint instrument baseline. The first three
+  bands also drive the cover halo and background pulse. It is off the paint thread and
+  respects the Windows reduced-animation setting. The compact persistent player bar
+  deliberately has no seek row; seeking lives on the full player page. See
   `../../docs/ui-motion-system.md` for the tokens.
 - **Add to playlist.** The player toolbar and every song row open a multi-select
   “Add to playlist” dialog with a favourites row, a create-and-add field, cover
@@ -176,8 +229,9 @@ Set `LILT_DATA_DIR` to use a different data folder.
   Matches are written to a `Lyrics` subfolder beside the audio. The best-ranked recording is applied
   automatically; when several distinct recordings exist, the best match is still
   shown immediately, the source label reads `N versions`, and **Lyrics search**
-  opens a provider-wide keyword search for switching. The search dialog skips
-  results without lyrics and previews the first playable one. Fetched text is
+  opens a provider-wide keyword search for switching. The search dialog shows at
+  most 10 ranked versions, skips results without lyrics and previews the first
+  playable one. Fetched text is
   converted from Traditional to Simplified Chinese by default, and NetEase/QQ
   translations are stored as `//` lines and shown under each line on the
   now-playing page and in desktop lyrics. Desktop lyrics follow the applied and

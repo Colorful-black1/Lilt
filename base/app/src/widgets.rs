@@ -1,9 +1,9 @@
 use crate::icons::{self, Icon};
-use crate::model::{initials, Song};
+use crate::model::{initials, RepeatMode, Song, ThemePack};
 use crate::theme::{cover_palette, mix, with_alpha, Palette};
 use eframe::egui::{
-    self, Align2, Color32, FontId, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui,
-    Vec2,
+    self, Align, Align2, Color32, FontId, Layout, Rect, Response, RichText, Sense, Shape, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2,
 };
 
 pub fn section_label(ui: &mut Ui, text: &str, palette: &Palette) {
@@ -374,6 +374,126 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
     response
 }
 
+#[derive(Default)]
+pub struct TransportAction {
+    pub shuffle: bool,
+    pub previous: bool,
+    pub play_pause: bool,
+    pub next: bool,
+    pub repeat: bool,
+}
+
+fn transport_metrics(play_size: f32) -> (f32, f32, f32, f32) {
+    let edge = (play_size * 0.60).round();
+    let skip = (play_size * 0.76).round();
+    let gap = (play_size * 0.10).max(2.0);
+    let width = edge * 2.0 + skip * 2.0 + play_size + gap * 4.0;
+    (edge, skip, gap, width)
+}
+
+/// Extra vertical paint room around the shared transport row. The play
+/// button's hover glow and focus ring extend past its 44 px hit area; without
+/// this room the parent clip flattens the top and bottom of the circle.
+pub const TRANSPORT_VERTICAL_PAD: f32 = 6.0;
+
+pub fn transport_width(play_size: f32) -> f32 {
+    transport_metrics(play_size).3
+}
+
+/// Shared shuffle / previous / play / next / repeat row used by both the
+/// full player dock and the persistent mini player. Keeping the same widget
+/// and `play_size` in both places keeps the pause button's visual weight and
+/// hit area identical when moving between the two surfaces.
+pub fn transport_controls(
+    ui: &mut Ui,
+    playing: bool,
+    shuffle_on: bool,
+    repeat_mode: RepeatMode,
+    palette: &Palette,
+    play_size: f32,
+    labels: [&str; 5],
+    vertical_pad: f32,
+) -> TransportAction {
+    let (edge, skip, gap, width) = transport_metrics(play_size);
+    let mut action = TransportAction::default();
+    let row_h = play_size + vertical_pad.max(0.0) * 2.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, row_h), Sense::hover());
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.spacing_mut().item_spacing.x = gap;
+    if icons::icon_button(
+        &mut child,
+        Icon::Shuffle,
+        edge,
+        if shuffle_on {
+            palette.accent
+        } else {
+            palette.muted
+        },
+        with_alpha(palette.text, 16),
+        labels[0],
+    )
+    .clicked()
+    {
+        action.shuffle = true;
+    }
+    if icons::icon_button(
+        &mut child,
+        Icon::Prev,
+        skip,
+        palette.text,
+        with_alpha(palette.text, 16),
+        labels[1],
+    )
+    .clicked()
+    {
+        action.previous = true;
+    }
+    if play_button(&mut child, play_size, playing, palette)
+        .on_hover_text(labels[2])
+        .clicked()
+    {
+        action.play_pause = true;
+    }
+    if icons::icon_button(
+        &mut child,
+        Icon::Next,
+        skip,
+        palette.text,
+        with_alpha(palette.text, 16),
+        labels[3],
+    )
+    .clicked()
+    {
+        action.next = true;
+    }
+    let repeat_icon = if repeat_mode == RepeatMode::One {
+        Icon::RepeatOne
+    } else {
+        Icon::Repeat
+    };
+    if icons::icon_button(
+        &mut child,
+        repeat_icon,
+        edge,
+        if repeat_mode != RepeatMode::Off {
+            palette.accent
+        } else {
+            palette.muted
+        },
+        with_alpha(palette.text, 16),
+        labels[4],
+    )
+    .clicked()
+    {
+        action.repeat = true;
+    }
+    action
+}
+
 /// A compact, low-cost spectrum strip. Values come from the audio source tap,
 /// so a paused player leaves the last snapshot visible instead of animating.
 pub fn spectrum_bars(
@@ -549,15 +669,33 @@ fn seek_bar_impl(
     } else {
         fraction.clamp(0.0, 1.0)
     };
+    let hard = palette.pack == ThemePack::Zzz;
+    let soft = palette.pack == ThemePack::Soft;
+    let neon = palette.pack == ThemePack::Neon;
+    let genshin = palette.pack == ThemePack::Genshin;
     let rail_h = if dragged {
-        6.0
+        if hard {
+            10.0
+        } else {
+            6.0
+        }
     } else if hovered {
-        5.0
+        if hard {
+            9.0
+        } else {
+            5.0
+        }
+    } else if hard {
+        8.0
+    } else if soft {
+        2.0
     } else {
         3.0
     };
     let rail_y = if times.is_some() {
-        rect.bottom() - 7.0
+        // Keep enough room below the rail for the thumb's hover glow; the old
+        // bottom - 7 placement clipped its lower arc against the row edge.
+        rect.bottom() - 12.0
     } else {
         rect.center().y
     };
@@ -565,6 +703,7 @@ fn seek_bar_impl(
         egui::pos2(rect.left(), rail_y - rail_h / 2.0),
         Vec2::new(rect.width(), rail_h),
     );
+    let rail_radius = if hard { 0.0 } else { rail_h / 2.0 };
     let rail_alpha = if dragged {
         54
     } else if hovered {
@@ -573,13 +712,54 @@ fn seek_bar_impl(
         32
     };
     ui.painter()
-        .rect_filled(rail, rail_h / 2.0, with_alpha(palette.text, rail_alpha));
+        .rect_filled(rail, rail_radius, with_alpha(palette.text, rail_alpha));
     let filled = Rect::from_min_size(
         rail.min,
         Vec2::new(rail.width() * shown_fraction as f32, rail.height()),
     );
-    ui.painter()
-        .rect_filled(filled, rail_h / 2.0, palette.accent);
+    if neon && filled.width() > 0.5 {
+        ui.painter().rect_filled(
+            filled.expand(2.0),
+            rail_radius,
+            with_alpha(palette.accent, 34),
+        );
+    }
+    if genshin && filled.width() > 0.5 {
+        // Wind-teal → gold gradient; 18 slices are enough for a 3 px rail.
+        let slices = 18;
+        for index in 0..slices {
+            let t0 = index as f32 / slices as f32;
+            let t1 = (index + 1) as f32 / slices as f32;
+            let color = if t0 < 0.55 {
+                crate::theme::mix(palette.accent_lo, palette.accent, t0 / 0.55)
+            } else {
+                crate::theme::mix(palette.accent, palette.accent_hi, (t0 - 0.55) / 0.45)
+            };
+            let slice = Rect::from_min_max(
+                egui::pos2(filled.left() + filled.width() * t0, filled.top()),
+                egui::pos2(filled.left() + filled.width() * t1 + 0.5, filled.bottom()),
+            );
+            ui.painter().rect_filled(slice, 0.0, color);
+        }
+    } else {
+        ui.painter()
+            .rect_filled(filled, rail_radius, palette.accent);
+    }
+    if hard && filled.width() > 0.5 {
+        let clip = ui.painter().with_clip_rect(filled);
+        let step = 10.0;
+        let mut x = filled.left() - filled.height();
+        while x < filled.right() + filled.height() {
+            clip.line_segment(
+                [
+                    egui::pos2(x, filled.bottom()),
+                    egui::pos2(x + filled.height(), filled.top()),
+                ],
+                Stroke::new(filled.height() * 0.38, palette.on_accent),
+            );
+            x += step;
+        }
+    }
     if hovered || dragged {
         for tick in [0.27_f32, 0.545, 0.79] {
             let x = rect.left() + rect.width() * tick;
@@ -596,7 +776,7 @@ fn seek_bar_impl(
         rect.left() + rect.width() * shown_fraction as f32,
         rail.center().y,
     );
-    let thumb_radius = if dragged {
+    let thumb_radius: f32 = if dragged {
         7.0
     } else if hovered {
         6.5
@@ -604,16 +784,33 @@ fn seek_bar_impl(
         5.5
     };
     if hovered || dragged {
+        let halo: f32 = (thumb_radius + if dragged { 7.0 } else { 5.0 })
+            .min((rect.bottom() - thumb.y).max(thumb_radius));
         ui.painter().circle_filled(
             thumb,
-            thumb_radius + if dragged { 7.0 } else { 5.0 },
+            halo,
             with_alpha(palette.accent, if dragged { 46 } else { 34 }),
         );
     }
-    ui.painter()
-        .circle_filled(thumb, thumb_radius, palette.accent);
-    ui.painter()
-        .circle_filled(thumb, (thumb_radius * 0.38).max(1.5), palette.on_accent);
+    if hard {
+        let square = Rect::from_center_size(thumb, Vec2::splat(thumb_radius * 1.5));
+        ui.painter().rect_filled(square, 0.0, palette.accent);
+        ui.painter().rect_stroke(
+            square,
+            0.0,
+            Stroke::new(1.0, palette.on_accent),
+            StrokeKind::Inside,
+        );
+    } else {
+        if neon {
+            ui.painter()
+                .circle_filled(thumb, thumb_radius * 2.2, with_alpha(palette.accent, 30));
+        }
+        ui.painter()
+            .circle_filled(thumb, thumb_radius, palette.accent);
+        ui.painter()
+            .circle_filled(thumb, (thumb_radius * 0.38).max(1.5), palette.on_accent);
+    }
 
     if let Some((position, duration)) = times {
         if dragged {

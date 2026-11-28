@@ -365,6 +365,7 @@ data class BackupSettings(
     val language: String = "en",
     val theme: String = "dark",
     val accent: String = "ember",
+    val themePack: String = "classic",
     val includeOnly: Boolean = false,
     val queueConflict: String = "replace",
     val playbackSpeed: Float = 1f,
@@ -399,6 +400,7 @@ data class BackupSettings(
         put("language", language)
         put("theme", theme)
         put("accent", accent)
+        put("themePack", themePack)
         put("includeOnly", includeOnly)
         put("queueConflict", queueConflict)
         put("playbackSpeed", playbackSpeed)
@@ -437,6 +439,9 @@ data class BackupSettings(
                 .takeIf { it in setOf("black", "dark", "light", "system") } ?: "black",
             accent = json.stringOr("accent", "ember")
                 .takeIf { it in setOf("ember", "sage", "sky", "rose", "violet") } ?: "ember",
+            themePack = json.stringOr("themePack", "classic")
+                .takeIf { it in setOf("classic", "genshin", "zzz", "neon", "soft", "custom") }
+                ?: "classic",
             includeOnly = json.booleanOr("includeOnly", false),
             queueConflict = json.stringOr("queueConflict", "replace")
                 .takeIf { it == "merge" } ?: "replace",

@@ -1,13 +1,16 @@
 package dev.lilt.player
 
 import dev.lilt.player.library.LrclibRecord
+import dev.lilt.player.library.LyricsCandidate
+import dev.lilt.player.library.LyricsSearchHit
+import dev.lilt.player.library.MAX_SEARCH_HITS
 import dev.lilt.player.library.MatchOutcome
 import dev.lilt.player.library.candidatesFromJson
 import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
 import dev.lilt.player.library.cleanAiText
+import dev.lilt.player.library.distinctVersions
 import dev.lilt.player.library.inspectLyrics
-import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.normalizeBaseUrl
 import dev.lilt.player.library.normalizeMatchText
 import dev.lilt.player.library.parseLrc
@@ -245,6 +248,25 @@ class OnlineLyricsTest {
             duration = 269.0,
         )
         assertEquals(2, ranked.size)
+    }
+
+    @Test
+    fun distinctVersionsCapsPickerAtTen() {
+        val ranked = (0 until 15).map { index ->
+            LyricsCandidate(
+                record = record(
+                    "晴天",
+                    "周杰伦",
+                    270.0 + index * 4.0,
+                    "[00:29.30] x",
+                ),
+                score = 1.0f,
+                durationDiff = index * 4.0,
+                titleExact = true,
+                artistExact = true,
+            )
+        }
+        assertEquals(MAX_SEARCH_HITS, distinctVersions(ranked, 0.0f).size)
     }
 
     @Test

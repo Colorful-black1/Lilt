@@ -720,9 +720,8 @@ pub fn album_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &st
                 if ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
                     .clicked()
                 {
-                    app.enable_shuffle();
                     let name = album.name.clone();
-                    app.play_context(keys.clone(), 0, &name);
+                    app.play_shuffled_context(keys.clone(), &name);
                 }
                 if ghost_button(ui, app.t("Queue", "队列"), Some(Icon::Queue), palette).clicked()
                 {
@@ -1257,7 +1256,7 @@ pub fn card_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::NONE
         .fill(palette.surface)
         .stroke(Stroke::new(1.0, palette.border))
-        .corner_radius(14.0)
+        .corner_radius(palette.radius_l as f32)
         .inner_margin(egui::Margin::symmetric(16, 14))
 }
 

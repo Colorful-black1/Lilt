@@ -105,6 +105,7 @@ import dev.lilt.player.widget.LiltWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,6 +162,8 @@ fun SettingsScreen(
 ) {
     val theme by vm.theme.collectAsStateWithLifecycle()
     val accent by vm.accent.collectAsStateWithLifecycle()
+    val themePack by vm.themePack.collectAsStateWithLifecycle()
+    val customThemeImage by vm.customThemeImage.collectAsStateWithLifecycle()
     val language by vm.language.collectAsStateWithLifecycle()
     val includeOnly by vm.includeOnly.collectAsStateWithLifecycle()
     val conflict by vm.queueConflict.collectAsStateWithLifecycle()
@@ -211,6 +214,15 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val saved = copyCustomWallpaper(context, uri)
+            if (saved != null) {
+                vm.setCustomThemeImage(saved)
+                vm.setThemePack("custom")
+            }
+        }
+    }
     val lifecycle = LocalLifecycleOwner.current
     val defaultFloatingUnplayed = 0xFFF8F3EA.toInt()
     val effectivePlayedColor = floatingPlayedColor ?: accentArgb(accent)
@@ -327,31 +339,87 @@ fun SettingsScreen(
 
             if (category == SettingsCategory.General) {
             SettingCard(t("Appearance", "外观")) {
-                SettingLabel(t("Theme", "主题"), t("Black keeps night listening calm.", "纯黑更适合夜晚聆听。"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                    listOf(
-                        "black" to t("Black", "纯黑"),
-                        "dark" to t("Dark", "深色"),
-                        "light" to t("Light", "浅色"),
-                        "system" to t("System", "跟随系统"),
-                    ).forEach { (id, label) ->
-                        ChoicePill(label, selected = theme == id) { vm.setTheme(id) }
+                SettingLabel(
+                    t("Theme pack", "主题皮肤"),
+                    t(
+                        "A complete skin: palette, shape, density and decoration.",
+                        "完整皮肤：配色、形状、密度与装饰一起切换。",
+                    ),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    ThemePack.values().toList().chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { pack ->
+                                ChoicePill(
+                                    if (language == "zh") pack.zh else pack.en,
+                                    selected = themePack == pack.id,
+                                ) { vm.setThemePack(pack.id) }
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                SettingLabel(t("Accent", "强调色"), "")
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-                    accents.forEach { choice ->
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(choice.color)
-                                .clickable { vm.setAccent(choice.id) },
-                            contentAlignment = Alignment.Center,
+                if (themePack == "classic") {
+                    Spacer(Modifier.height(4.dp))
+                    SettingLabel(t("Theme", "主题"), t("Black keeps night listening calm.", "纯黑更适合夜晚聆听。"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                        listOf(
+                            "black" to t("Black", "纯黑"),
+                            "dark" to t("Dark", "深色"),
+                            "light" to t("Light", "浅色"),
+                            "system" to t("System", "跟随系统"),
+                        ).forEach { (id, label) ->
+                            ChoicePill(label, selected = theme == id) { vm.setTheme(id) }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SettingLabel(t("Accent", "强调色"), "")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+                        accents.forEach { choice ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(choice.color)
+                                    .clickable { vm.setAccent(choice.id) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (accent == choice.id) {
+                                    Icon(Icons.Rounded.Check, null, tint = Color(0xFF201A12), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        t(
+                            "This theme carries its own light/dark palette. Classic mode and accent apply to Lilt Classic only.",
+                            "该主题自带固定明暗配色；明暗模式与强调色只对「Lilt 原味」生效。",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    if (themePack == "custom") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 4.dp),
                         ) {
-                            if (accent == choice.id) {
-                                Icon(Icons.Rounded.Check, null, tint = Color(0xFF201A12), modifier = Modifier.size(18.dp))
+                            Button(onClick = { wallpaperPicker.launch("image/*") }) {
+                                Text(t("Choose wallpaper", "选择壁纸"))
+                            }
+                            if (customThemeImage != null) {
+                                TextButton(onClick = { vm.setCustomThemeImage(null) }) {
+                                    Text(t("Clear", "清除"))
+                                }
+                                Text(
+                                    File(customThemeImage!!).name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -1301,6 +1369,26 @@ private fun SettingsCategoryRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+private fun copyCustomWallpaper(context: Context, uri: Uri): String? {
+    return try {
+        val mime = context.contentResolver.getType(uri) ?: "image/png"
+        val extension = when {
+            mime.contains("jpeg") -> "jpg"
+            mime.contains("webp") -> "webp"
+            mime.contains("bmp") -> "bmp"
+            else -> "png"
+        }
+        val dir = File(context.filesDir, "themes").apply { mkdirs() }
+        val destination = File(dir, "custom-wallpaper.$extension")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        destination.absolutePath
+    } catch (_: Throwable) {
+        null
     }
 }
 

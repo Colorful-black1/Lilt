@@ -140,7 +140,8 @@ fun HomeScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             AppBar(
                 title = when (section) {
@@ -495,6 +496,7 @@ private fun HomeHeading(title: String, onOpen: () -> Unit) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onOpen) {

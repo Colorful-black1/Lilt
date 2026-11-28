@@ -46,6 +46,7 @@ function Invoke-PcPackage {
 
         Copy-Item "target\release\lilt.exe" $stage -Force
         Copy-Item "README.md" $stage -Force
+        Copy-Item (Join-Path $repo "NOTICE.md") $stage -Force
         Copy-Item "RUN-zh.txt" $stage -Force
         Copy-Item "Starter Music" $stage -Recurse -Force
 

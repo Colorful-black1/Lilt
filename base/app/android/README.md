@@ -1,9 +1,25 @@
-﻿# Lilt for Android
+# Lilt for Android
 
 This is the installable Android version of Lilt, rebuilt from the requested feature
 set: a local-first music player with the same core route as the reference app
 (scan → folder → play → queue → notification), plus optional online lyrics. It uses its own
 name, icon, colours and copy.
+
+## Theme packs
+
+Settings -> General -> Appearance offers six skins: **Lilt Classic**, **Teyvat**
+(parchment), **New Eridu** (black/yellow hazard), **Neon** (glass), **Soft**
+(paper/sage) and **My Wallpaper**. The first five carry their own fixed palettes;
+Classic keeps the existing light/dark/black selector and accent colours.
+
+**My Wallpaper** copies a gallery image into `filesDir/themes/`, samples a dominant
+accent from a 56 x 56 bitmap and paints the image behind a dark glass shell. `Clear`
+removes it. Theme tokens are documented in `docs/ui-themes/`.
+
+The **提瓦特** (Teyvat) and **新艾利都** (New Eridu) packs are independent visual
+interpretations inspired by HoYoverse's *Genshin Impact* and *Zenless Zone
+Zero*. They contain no original game assets; all related names and trademarks
+belong to HoYoverse. See `NOTICE.md` at the repository root.
 
 ## Build
 
@@ -114,15 +130,18 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   scrolls on short screens or large font scales instead of pushing the controls away.
   The top-bar queue button now opens the live queue sheet (with its own **Manage queues**
   entry) instead of leaving the player.
-- **Immersive player motion and real spectrum.** The player and full-screen lyrics take
-  their background from the current cover, fade the palette across song changes and drift
-  slowly. The cover breathes by 1.8 % only while playing, title/artist changes slide and
-  fade, lyric lines ease between emphasis sizes, and play/pause uses a short icon morph.
-  The album page has a grid/list toggle with a 30 ms stagger for the first cards. When
+- **Immersive player motion and real spectrum.** The player and full-screen lyrics keep
+  the current cover's colours for Classic, while the named theme packs supply their own
+  light parchment / white paper / hazard / neon backdrop so the player reads as part of
+  the selected theme. The palette fades across song changes and drifts slowly. The cover
+  breathes by 1.8 % only while playing, title/artist changes slide and fade, lyric lines
+  ease between emphasis sizes, and play/pause uses a short icon morph. The album page has
+  a grid/list toggle with a 30 ms stagger for the first cards. When
   **Settings → Playback → Audio visualizer** is on, a 16-band spectrum comes from a
-  pass-through Media3 audio processor on the decoded left channel. It uses no microphone
-  permission, freezes when paused and stops analysing when the switch is off. The first
-  three bands also drive a cover halo and background pulse. The lyric and title blocks
+  pass-through Media3 audio processor on the decoded left channel and uses the pack's
+  three-colour gradient, glow, square/striped bars for New Eridu and peak caps. It uses no
+  microphone permission, freezes when paused and stops analysing when the switch is off.
+  The first three bands also drive a cover halo and background pulse. The lyric and title blocks
   reserve their tallest normal height, so a wrapping lyric does not move the seek bar or
   transport. System animator scale 0 disables the continuous motion.
 - **Add to playlist.** The player overflow, song menus, search results and batch

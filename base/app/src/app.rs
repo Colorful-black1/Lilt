@@ -25,6 +25,37 @@ pub struct Toast {
     pub born: Instant,
 }
 
+/// Loaded Custom-pack wallpaper: the texture is kept for the skin painter and
+/// the palette is derived from the same pixels so every surface matches.
+pub struct CustomTheme {
+    pub texture: egui::TextureHandle,
+    pub palette: Palette,
+}
+
+/// Load a wallpaper from disk, downscale it for the GPU and derive the Custom
+/// palette from the same pixels. The file is copied into the data folder by
+/// the settings action; this helper only reads.
+pub fn load_custom_theme(ctx: &egui::Context, path: &Path) -> Option<CustomTheme> {
+    let source = image::open(path).ok()?;
+    let (width, height) = (source.width(), source.height());
+    let scaled = if width.max(height) > 1600 {
+        source.resize(1600, 1600, image::imageops::FilterType::Triangle)
+    } else {
+        source
+    };
+    let rgba = scaled.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let palette = theme::palette_from_wallpaper(rgba.as_raw())?;
+    let color =
+        egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], rgba.as_raw());
+    let texture = ctx.load_texture(
+        format!("custom-theme-{}", path.display()),
+        color,
+        egui::TextureOptions::LINEAR,
+    );
+    Some(CustomTheme { texture, palette })
+}
+
 #[derive(Clone, Debug)]
 pub enum ConfirmAction {
     DeletePlaylist(u64),
@@ -305,7 +336,8 @@ pub struct LiltApp {
     pub toast: Option<Toast>,
 
     pub palette: Palette,
-    pub theme_key: (ThemeMode, Accent, bool, bool),
+    pub custom_theme: Option<CustomTheme>,
+    pub theme_key: (ThemeMode, Accent, ThemePack, bool, bool),
     pub cover_cache: HashMap<String, Option<egui::TextureHandle>>,
     pub cover_palette_cache: HashMap<String, CoverPalette>,
 
@@ -321,6 +353,12 @@ pub struct LiltApp {
     pub last_play_pos: f64,
     pub dirty: bool,
     pub rng_state: u64,
+    /// Queue indices left in the current shuffle cycle. Every song in the
+    /// queue is drawn once before the pool is refilled and reshuffled.
+    pub shuffle_pool: Vec<usize>,
+    /// Identifies the queue content the pool was built from. A new active
+    /// queue or an edited queue invalidates the pool.
+    pub shuffle_key: Option<u64>,
     pub frame_count: u64,
     pub screenshot_started: Instant,
     pub screenshot: Option<PathBuf>,
@@ -356,18 +394,55 @@ impl LiltApp {
         theme::install_fonts(&cc.egui_ctx);
         let system_dark = cc.egui_ctx.theme() == egui::Theme::Dark;
         let mut state = library::load_state();
+        if let Ok(pack) = std::env::var("LILT_THEME_PACK") {
+            state.settings.theme_pack = match pack.as_str() {
+                "genshin" => ThemePack::Genshin,
+                "zzz" => ThemePack::Zzz,
+                "neon" => ThemePack::Neon,
+                "soft" => ThemePack::Soft,
+                "custom" => ThemePack::Custom,
+                _ => ThemePack::Classic,
+            };
+        }
+        if let Ok(path) = std::env::var("LILT_CUSTOM_WALLPAPER") {
+            if !path.trim().is_empty() {
+                state.settings.custom_theme_image = Some(path);
+                state.settings.theme_pack = ThemePack::Custom;
+            }
+        }
         crate::console::set_enabled(state.settings.developer_mode);
         crate::console::log(format!("Lilt {} starting", APP_VERSION));
         crate::console::log(format!("Data directory: {}", library::data_dir().display()));
         let minute = theme::local_minute_of_day();
         let daylight =
             minute >= state.settings.day_start_minutes && minute < state.settings.day_end_minutes;
-        let palette = Palette::new(
-            state.settings.theme,
-            state.settings.accent,
-            system_dark,
-            daylight,
-        );
+        let custom_theme = state
+            .settings
+            .custom_theme_image
+            .as_deref()
+            .and_then(|path| load_custom_theme(&cc.egui_ctx, Path::new(path)));
+        let palette = if state.settings.theme_pack == ThemePack::Custom {
+            custom_theme
+                .as_ref()
+                .map(|theme| theme.palette)
+                .unwrap_or_else(|| {
+                    Palette::for_pack(
+                        state.settings.theme_pack,
+                        state.settings.theme,
+                        state.settings.accent,
+                        system_dark,
+                        daylight,
+                    )
+                })
+        } else {
+            Palette::for_pack(
+                state.settings.theme_pack,
+                state.settings.theme,
+                state.settings.accent,
+                system_dark,
+                daylight,
+            )
+        };
         theme::apply_style(&cc.egui_ctx, palette);
 
         let valid_roots = state
@@ -384,6 +459,7 @@ impl LiltApp {
         let theme_key = (
             state.settings.theme,
             state.settings.accent,
+            state.settings.theme_pack,
             system_dark,
             daylight,
         );
@@ -475,6 +551,7 @@ impl LiltApp {
             modal: None,
             toast: None,
             palette,
+            custom_theme,
             theme_key,
             cover_cache: HashMap::new(),
             cover_palette_cache: HashMap::new(),
@@ -489,7 +566,9 @@ impl LiltApp {
             last_pos_save: Instant::now(),
             last_play_pos: 0.0,
             dirty: false,
-            rng_state: 0x9e37_79b9_7f4a_7c15,
+            rng_state: seed_rng(),
+            shuffle_pool: Vec::new(),
+            shuffle_key: None,
             frame_count: 0,
             screenshot_started: Instant::now(),
             screenshot,
@@ -968,9 +1047,12 @@ impl LiltApp {
         let settings = &self.state.settings;
         if let Some(size) = settings.main_window_size {
             if size[0].is_finite() && size[1].is_finite() {
+                // `main_window_size` stores the content area. The custom
+                // caption bar lives inside the borderless window, so add its
+                // height when translating back to a winit inner size.
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
                     size[0].max(720.0),
-                    size[1].max(540.0),
+                    size[1].max(540.0) + crate::ui::title_bar::HEIGHT,
                 )));
             }
         }
@@ -1020,7 +1102,13 @@ impl LiltApp {
                 self.state.settings.main_window_position = Some(position);
                 changed = true;
             }
-            let size = [inner.width(), inner.height()];
+            // Persist the content area rather than the outer borderless
+            // window size, so applying it next launch adds the caption bar
+            // exactly once.
+            let size = [
+                inner.width(),
+                (inner.height() - crate::ui::title_bar::HEIGHT).max(1.0),
+            ];
             if size[0] > 1.0
                 && size[1] > 1.0
                 && size_changed(self.state.settings.main_window_size, size)
@@ -1339,14 +1427,35 @@ impl LiltApp {
     }
 
     fn next_random(&mut self, max: usize) -> usize {
-        if max == 0 {
+        next_random_value(&mut self.rng_state, max)
+    }
+
+    /// Draws the next song from the current shuffle cycle. Unlike independent
+    /// random picks, this never returns a song twice before every other song in
+    /// the queue has had a turn.
+    fn shuffle_pick(&mut self, current: usize, queue_len: usize) -> usize {
+        if queue_len <= 1 {
             return 0;
         }
-        self.rng_state = self
-            .rng_state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.rng_state >> 33) as usize % max
+        let key = self.active_queue().map(queue_shuffle_key);
+        if self.shuffle_key != key
+            || self.shuffle_pool.len() > queue_len
+            || self.shuffle_pool.iter().any(|&index| index >= queue_len)
+        {
+            self.shuffle_pool = (0..queue_len).collect();
+            self.shuffle_key = key;
+        }
+        draw_shuffle_index(
+            &mut self.shuffle_pool,
+            &mut self.rng_state,
+            current,
+            queue_len,
+        )
+    }
+
+    fn reset_shuffle_cycle(&mut self) {
+        self.shuffle_pool.clear();
+        self.shuffle_key = None;
     }
 
     fn upcoming_index(&mut self, current: usize, queue_len: usize, auto: bool) -> Option<usize> {
@@ -1360,11 +1469,7 @@ impl LiltApp {
             if queue_len == 1 {
                 return Some(0);
             }
-            let mut pick = self.next_random(queue_len);
-            if pick == current {
-                pick = (pick + 1) % queue_len;
-            }
-            return Some(pick);
+            return Some(self.shuffle_pick(current, queue_len));
         }
         if current + 1 < queue_len {
             Some(current + 1)
@@ -1436,6 +1541,23 @@ impl LiltApp {
         };
         self.state.active_queue = queue_id;
         self.start_index(index, 0.0);
+    }
+
+    /// Starts a list with shuffle already on. The first track is random too;
+    /// otherwise every shuffle session would begin on row one even though the
+    /// following order differs.
+    pub fn play_shuffled_context(&mut self, keys: Vec<String>, name: &str) {
+        let keys: Vec<String> = keys
+            .into_iter()
+            .filter(|key| self.song_by_key(key).is_some())
+            .collect();
+        let keys = dedupe_songs(keys);
+        if keys.is_empty() {
+            return;
+        }
+        self.enable_shuffle();
+        let start = self.next_random(keys.len());
+        self.play_context(keys, start, name);
     }
 
     pub fn play_active_queue_at(&mut self, index: usize) {
@@ -2017,11 +2139,9 @@ impl LiltApp {
     /// Turns shuffle on without toggling it off first. Used by the shuffle
     /// buttons that immediately start a shuffled queue.
     pub fn enable_shuffle(&mut self) {
-        if self.shuffle {
-            return;
-        }
         self.shuffle = true;
         self.state.settings.shuffle = true;
+        self.reset_shuffle_cycle();
         self.dirty = true;
         self.save_now();
     }
@@ -2029,6 +2149,13 @@ impl LiltApp {
     pub fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
         self.state.settings.shuffle = self.shuffle;
+        if self.shuffle {
+            // Start a fresh shuffled cycle whenever shuffle is re-enabled.
+            self.reset_shuffle_cycle();
+        } else {
+            self.shuffle_pool.clear();
+            self.shuffle_key = None;
+        }
         self.dirty = true;
         self.save_now();
         self.notify(if self.shuffle {
@@ -3008,7 +3135,9 @@ impl LiltApp {
         Some(match entry.status {
             lyrics_fetch::CachedStatus::NotFound => LyricsStatus::NotFound,
             lyrics_fetch::CachedStatus::Instrumental => LyricsStatus::Instrumental,
-            lyrics_fetch::CachedStatus::Ambiguous => LyricsStatus::Ambiguous(entry.candidates),
+            lyrics_fetch::CachedStatus::Ambiguous => {
+                LyricsStatus::Ambiguous(entry.candidates.min(lyrics_fetch::MAX_SEARCH_HITS))
+            }
             lyrics_fetch::CachedStatus::Error => LyricsStatus::Error(
                 entry
                     .error
@@ -4202,6 +4331,7 @@ impl LiltApp {
         let summary = backup::apply_backup(&mut self.state, backup, &current_roots);
         self.shuffle = self.state.settings.shuffle;
         self.repeat = self.state.settings.repeat;
+        self.reset_shuffle_cycle();
         let mut eq = self.state.eq_profile(self.state.settings.eq_device);
         eq.enabled = self.state.settings.eq_enabled;
         self.active_eq = eq.clone();
@@ -5044,19 +5174,92 @@ impl LiltApp {
         let key = (
             self.state.settings.theme,
             self.state.settings.accent,
+            self.state.settings.theme_pack,
             system_dark,
             daylight,
         );
         if key != self.theme_key {
-            self.palette = Palette::new(
-                self.state.settings.theme,
-                self.state.settings.accent,
-                system_dark,
-                daylight,
-            );
+            let palette = if self.state.settings.theme_pack == ThemePack::Custom {
+                self.custom_theme
+                    .as_ref()
+                    .map(|theme| theme.palette)
+                    .unwrap_or_else(|| {
+                        Palette::for_pack(
+                            self.state.settings.theme_pack,
+                            self.state.settings.theme,
+                            self.state.settings.accent,
+                            system_dark,
+                            daylight,
+                        )
+                    })
+            } else {
+                Palette::for_pack(
+                    self.state.settings.theme_pack,
+                    self.state.settings.theme,
+                    self.state.settings.accent,
+                    system_dark,
+                    daylight,
+                )
+            };
+            self.palette = palette;
             theme::apply_style(ctx, self.palette);
             self.theme_key = key;
         }
+    }
+
+    /// Copy a chosen wallpaper into the data folder and apply the derived
+    /// Custom palette immediately.
+    pub fn apply_custom_wallpaper(&mut self, ctx: &egui::Context, source: PathBuf) {
+        let extension = source
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("png")
+            .to_ascii_lowercase();
+        let dir = library::data_dir().join("themes");
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let destination = dir.join(format!("custom-wallpaper.{extension}"));
+        if std::fs::copy(&source, &destination).is_err() {
+            return;
+        }
+        if let Some(theme) = load_custom_theme(ctx, &destination) {
+            self.custom_theme = Some(theme);
+            self.state.settings.custom_theme_image =
+                Some(destination.to_string_lossy().to_string());
+            self.state.settings.theme_pack = ThemePack::Custom;
+            self.palette = self
+                .custom_theme
+                .as_ref()
+                .map(|theme| theme.palette)
+                .unwrap_or(self.palette);
+            theme::apply_style(ctx, self.palette);
+            self.mark_dirty();
+        }
+    }
+
+    pub fn clear_custom_wallpaper(&mut self, ctx: &egui::Context) {
+        self.custom_theme = None;
+        self.state.settings.custom_theme_image = None;
+        if self.state.settings.theme_pack == ThemePack::Custom {
+            self.state.settings.theme_pack = ThemePack::Soft;
+            self.palette = Palette::for_pack(
+                ThemePack::Soft,
+                self.state.settings.theme,
+                self.state.settings.accent,
+                ctx.theme() == egui::Theme::Dark,
+                self.is_daylight(),
+            );
+            theme::apply_style(ctx, self.palette);
+            self.theme_key = (
+                self.state.settings.theme,
+                self.state.settings.accent,
+                self.state.settings.theme_pack,
+                ctx.theme() == egui::Theme::Dark,
+                self.is_daylight(),
+            );
+        }
+        self.mark_dirty();
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
@@ -5259,6 +5462,75 @@ fn dedupe_songs(keys: Vec<String>) -> Vec<String> {
     keys.into_iter()
         .filter(|key| seen.insert(key.clone()))
         .collect()
+}
+
+/// Mixed startup entropy for shuffle. Without this every launch used the same
+/// seed and therefore produced exactly the same "random" order.
+fn seed_rng() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64)
+        .unwrap_or(0x9e37_79b9_7f4a_7c15);
+    let mut seed = nanos ^ (std::process::id() as u64).rotate_left(32) ^ 0xa076_1d64_78bd_642f;
+    seed = (seed ^ (seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    seed = (seed ^ (seed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    seed ^ (seed >> 31)
+}
+
+fn next_random_value(state: &mut u64, max: usize) -> usize {
+    if max == 0 {
+        return 0;
+    }
+    // SplitMix64. The previous LCG started from a fixed constant on every
+    // launch, which made each "random" run reproduce the same sequence.
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut value = *state;
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^= value >> 31;
+    (value as usize) % max
+}
+
+/// Draws one index without replacement. The pool holds every song not yet
+/// played in this shuffle cycle. When it runs dry it is refilled with all
+/// indices except the one that is playing now, so a new cycle cannot start
+/// with an immediate repeat.
+fn draw_shuffle_index(
+    pool: &mut Vec<usize>,
+    rng_state: &mut u64,
+    current: usize,
+    queue_len: usize,
+) -> usize {
+    if queue_len <= 1 {
+        return 0;
+    }
+    if let Some(pos) = pool.iter().position(|&index| index == current) {
+        pool.swap_remove(pos);
+    }
+    if pool.is_empty() {
+        pool.extend((0..queue_len).filter(|&index| index != current));
+        if pool.is_empty() {
+            return current;
+        }
+    }
+    let pos = next_random_value(rng_state, pool.len());
+    pool.swap_remove(pos)
+}
+
+/// Stable hash of the active queue id and its song order. The shuffle pool is
+/// reopened whenever the queue is switched, replaced, merged, reordered or
+/// trimmed.
+fn queue_shuffle_key(queue: &Queue) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64 ^ queue.id;
+    for key in &queue.songs {
+        for byte in key.as_bytes() {
+            hash ^= *byte as u64;
+            hash = hash.wrapping_mul(0x100_0000_01b3);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    hash
 }
 
 fn sanitize_file(name: &str) -> String {
@@ -5602,6 +5874,61 @@ mod tests {
             "b".to_owned(),
         ];
         assert_eq!(dedupe_songs(keys), vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn shuffle_cycle_plays_every_song_once() {
+        let len = 12;
+        let mut pool = Vec::new();
+        let mut rng = 0x1234_5678_9abc_def0;
+        let mut current = 0;
+        let mut played = vec![current];
+        for _ in 0..(len - 1) {
+            let next = draw_shuffle_index(&mut pool, &mut rng, current, len);
+            assert_ne!(next, current);
+            assert!(
+                !played.contains(&next),
+                "song {next} was repeated before the cycle ended"
+            );
+            played.push(next);
+            current = next;
+        }
+        played.sort_unstable();
+        assert_eq!(played, (0..len).collect::<Vec<_>>());
+        assert!(pool.is_empty());
+    }
+
+    #[test]
+    fn shuffle_refill_does_not_start_with_the_current_song() {
+        let len = 8;
+        let mut pool = Vec::new();
+        let mut rng = 0x0bad_c0de_dead_beef;
+        let mut current = 3;
+        for _ in 0..(len - 1) {
+            current = draw_shuffle_index(&mut pool, &mut rng, current, len);
+        }
+        assert!(pool.is_empty());
+        let next = draw_shuffle_index(&mut pool, &mut rng, current, len);
+        assert_ne!(next, current);
+        assert_eq!(pool.len(), len - 2);
+    }
+
+    #[test]
+    fn queue_shuffle_key_tracks_queue_and_song_order() {
+        let queue = |id, songs: &[&str]| Queue {
+            id,
+            name: "Queue".to_owned(),
+            songs: songs.iter().map(|song| (*song).to_owned()).collect(),
+            index: 0,
+            position: 0.0,
+            updated: 0,
+        };
+        let a = queue_shuffle_key(&queue(1, &["a", "b", "c"]));
+        let b = queue_shuffle_key(&queue(1, &["b", "a", "c"]));
+        let c = queue_shuffle_key(&queue(2, &["a", "b", "c"]));
+        assert_ne!(a, b);
+        assert_ne!(a, c);
+        assert_eq!(a, queue_shuffle_key(&queue(1, &["a", "b", "c"])));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 package dev.lilt.player.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -7,10 +8,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 
 val LocalLanguage = staticCompositionLocalOf { "en" }
@@ -84,23 +88,53 @@ private val typography = Typography(
 )
 
 @Composable
-fun LiltTheme(theme: String, accentId: String, language: String, content: @Composable () -> Unit) {
-    val dark = when (theme) {
-        "light" -> false
-        "dark", "black" -> true
-        else -> isSystemInDarkTheme()
+fun LiltTheme(
+    theme: String,
+    accentId: String,
+    language: String,
+    themePack: String = "classic",
+    customWallpaper: String? = null,
+    content: @Composable () -> Unit,
+) {
+    val pack = themePackById(themePack)
+    val dark = when (pack.fixedDark) {
+        true -> true
+        false -> false
+        null -> when (theme) {
+            "light" -> false
+            "dark", "black" -> true
+            else -> isSystemInDarkTheme()
+        }
     }
     val chosen = if (theme == "system") {
         if (dark) "dark" else "light"
     } else theme
+    val accent = accentColor(accentId)
+    val customBitmap = remember(customWallpaper) {
+        customWallpaper?.let { BitmapFactory.decodeFile(it) }
+    }
+    val colorScheme = if (pack == ThemePack.Custom) {
+        customColorScheme(customBitmap)
+    } else {
+        packColorScheme(pack, accent) ?: scheme(chosen, accent)
+    }
+    val baseDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = baseDensity.density * packDensityScale(pack),
+        fontScale = baseDensity.fontScale,
+    )
     CompositionLocalProvider(
         LocalLanguage provides language,
+        LocalThemePack provides pack,
+        LocalCustomWallpaper provides customWallpaper,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {
-        MaterialTheme(
-            colorScheme = scheme(chosen, accentColor(accentId)),
-            typography = typography,
-            content = content,
-        )
+        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = typography,
+                content = content,
+            )
+        }
     }
 }

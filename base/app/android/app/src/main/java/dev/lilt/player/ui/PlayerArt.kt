@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,23 +55,58 @@ fun ImmersiveBackdrop(
 ) {
     val reduceMotion = LocalReduceMotion.current
     val pulse = if (reduceMotion) 0f else energy.coerceIn(0f, 1f)
+    val pack = LocalThemePack.current
+    val lightPack = pack == ThemePack.Genshin || pack == ThemePack.Soft
+    // Classic remains album-art driven. Named packs own their backdrop so the
+    // light packs (Teyvat / Soft) can use dark-on-parchment text without a
+    // dark cover tint swallowing it.
+    val baseTarget = when (pack) {
+        ThemePack.Genshin -> Color(0xFFF7F1E6)
+        ThemePack.Soft -> Color(0xFFFBFAF7)
+        ThemePack.Zzz -> Color(0xFF171710)
+        ThemePack.Neon -> Color(0xFF1B1030)
+        ThemePack.Custom -> MaterialTheme.colorScheme.background
+        ThemePack.Classic -> colors.base
+    }
+    val deepTarget = when (pack) {
+        ThemePack.Genshin -> Color(0xFFECE2CF)
+        ThemePack.Soft -> Color(0xFFF0EFE8)
+        ThemePack.Zzz -> Color(0xFF0A0A07)
+        ThemePack.Neon -> Color(0xFF05030C)
+        ThemePack.Custom -> MaterialTheme.colorScheme.surface
+        ThemePack.Classic -> colors.deep
+    }
+    val tintTarget = when (pack) {
+        ThemePack.Genshin -> Color(0xFF3F9F9A)
+        ThemePack.Soft -> Color(0xFF7FA88F)
+        ThemePack.Zzz -> Color(0xFFF5E04A)
+        ThemePack.Neon -> Color(0xFFFF2F87)
+        ThemePack.Custom, ThemePack.Classic -> colors.tint
+    }
+    val glowTarget = when (pack) {
+        ThemePack.Genshin -> Color(0xFFC9A24A)
+        ThemePack.Soft -> Color(0xFFE8C4A0)
+        ThemePack.Zzz -> Color(0xFFFF5A36)
+        ThemePack.Neon -> Color(0xFF9B5CFF)
+        ThemePack.Custom, ThemePack.Classic -> colors.glow
+    }
     val base by animateColorAsState(
-        targetValue = colors.base,
+        targetValue = baseTarget,
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-base",
     )
     val deep by animateColorAsState(
-        targetValue = colors.deep,
+        targetValue = deepTarget,
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-deep",
     )
     val tint by animateColorAsState(
-        targetValue = colors.tint,
+        targetValue = tintTarget,
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-tint",
     )
     val glow by animateColorAsState(
-        targetValue = colors.glow,
+        targetValue = glowTarget,
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-glow",
     )
@@ -94,7 +130,7 @@ fun ImmersiveBackdrop(
                 colorStops = arrayOf(
                     0f to base,
                     0.44f to deep,
-                    1f to Color(0xFF040405),
+                    1f to if (lightPack) Color(0xFFE7DCC8) else Color(0xFF040405),
                 ),
             ),
         )
@@ -106,7 +142,7 @@ fun ImmersiveBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    tint.copy(alpha = (0.28f + pulse * 0.12f) * dim),
+                    tint.copy(alpha = ((if (lightPack) 0.13f else 0.28f) + pulse * 0.12f) * dim),
                     Color.Transparent,
                 ),
                 center = firstCenter,
@@ -123,7 +159,7 @@ fun ImmersiveBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    glow.copy(alpha = (0.22f + pulse * 0.10f) * dim),
+                    glow.copy(alpha = ((if (lightPack) 0.11f else 0.22f) + pulse * 0.10f) * dim),
                     Color.Transparent,
                 ),
                 center = secondCenter,
@@ -134,11 +170,19 @@ fun ImmersiveBackdrop(
         )
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.34f),
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.40f),
-                ),
+                colors = if (lightPack) {
+                    listOf(
+                        Color.White.copy(alpha = 0.10f),
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.16f),
+                    )
+                } else {
+                    listOf(
+                        Color.Black.copy(alpha = 0.34f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.40f),
+                    )
+                },
             ),
         )
     }
@@ -247,8 +291,25 @@ fun SpectrumVisualizer(
             delay(50)
         }
     }
-    val tint = colors.tint
-    val glow = colors.glow
+    val pack = LocalThemePack.current
+    val scheme = MaterialTheme.colorScheme
+    val spectrum = when (pack) {
+        ThemePack.Genshin -> listOf(Color(0xFF2C7C78), Color(0xFF63BDB7), Color(0xFFC9A24A))
+        ThemePack.Zzz -> listOf(Color(0xFFC9B72E), Color(0xFFF5E04A), Color(0xFFFFF27A))
+        ThemePack.Neon -> listOf(Color(0xFF3EE8FF), Color(0xFF9B5CFF), Color(0xFFFF2F87))
+        ThemePack.Soft -> listOf(Color(0xFFA9C6B2), Color(0xFF7FA88F), Color(0xFF4F7A63))
+        ThemePack.Custom -> listOf(
+            scheme.primary.copy(alpha = 0.72f),
+            scheme.secondary,
+            scheme.primary,
+        )
+        ThemePack.Classic -> listOf(
+            colors.tint.copy(alpha = 0.96f),
+            colors.glow.copy(alpha = 0.72f),
+            colors.tint.copy(alpha = 0.30f),
+        )
+    }
+    val hard = pack == ThemePack.Zzz
     Canvas(modifier.height(54.dp)) {
         val count = bars.size.coerceAtLeast(1)
         val gap = 4.dp.toPx()
@@ -257,7 +318,7 @@ fun SpectrumVisualizer(
         if (!anySignal) {
             val lineHeight = 1.5.dp.toPx()
             drawRoundRect(
-                color = tint.copy(alpha = 0.22f),
+                color = spectrum[2].copy(alpha = 0.22f),
                 topLeft = Offset(0f, size.height / 2f - lineHeight / 2f),
                 size = Size(size.width, lineHeight),
                 cornerRadius = CornerRadius(lineHeight, lineHeight),
@@ -267,11 +328,7 @@ fun SpectrumVisualizer(
         val minHeight = 2.dp.toPx()
         val maxHeight = size.height - 8.dp.toPx()
         val brush = Brush.verticalGradient(
-            colors = listOf(
-                tint.copy(alpha = 0.96f),
-                glow.copy(alpha = 0.72f),
-                tint.copy(alpha = 0.30f),
-            ),
+            colors = spectrum,
             startY = size.height,
             endY = 0f,
         )
@@ -279,18 +336,27 @@ fun SpectrumVisualizer(
             val level = bars[index].coerceIn(0f, 1f)
             val height = (minHeight + (maxHeight - minHeight) * level).coerceAtMost(maxHeight)
             val x = index * (barWidth + gap)
+            if (!hard) {
+                drawRoundRect(
+                    color = spectrum[2].copy(alpha = 0.14f),
+                    topLeft = Offset(x - 1.5.dp.toPx(), size.height - height - 1.dp.toPx()),
+                    size = Size(barWidth + 3.dp.toPx(), height + 2.dp.toPx()),
+                    cornerRadius = CornerRadius((barWidth + 3.dp.toPx()) / 2f),
+                )
+            }
+            val corner = if (hard) CornerRadius(0f, 0f) else CornerRadius(barWidth / 2f, barWidth / 2f)
             drawRoundRect(
                 brush = brush,
                 topLeft = Offset(x, size.height - height),
                 size = Size(barWidth, height),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                cornerRadius = corner,
             )
-            if (level > 0.04f) {
+            if (level > 0.06f) {
                 drawRoundRect(
-                    color = tint.copy(alpha = 0.10f * level),
-                    topLeft = Offset(x, size.height - height * 0.45f),
-                    size = Size(barWidth, height * 0.45f),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                    color = spectrum[2].copy(alpha = 0.85f),
+                    topLeft = Offset(x, size.height - height - 1.dp.toPx()),
+                    size = Size(barWidth, 1.5.dp.toPx()),
+                    cornerRadius = CornerRadius(0.75.dp.toPx()),
                 )
             }
         }

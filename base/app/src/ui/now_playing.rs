@@ -8,21 +8,24 @@
 use crate::app::{AbLoop, LiltApp, LyricsStatus, Modal};
 use crate::icons::{self, Icon};
 use crate::library;
-use crate::model::{format_duration, LyricsSource, Page, RepeatMode, Song};
+use crate::model::{format_duration, LyricsSource, Page, Song};
 use crate::spectrum::BANDS;
-use crate::theme::{cover_palette, display_font, mix, with_alpha, CoverPalette, Palette};
+use crate::theme::{cover_palette, mix, with_alpha, CoverPalette, Palette};
 use crate::ui::motion;
+use crate::ui::player_theme::{paint_gradient_text, player_spectrum, PlayerTheme};
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke,
-    Ui, UiBuilder, Vec2,
+    StrokeKind, Ui, UiBuilder, Vec2,
 };
 
 const MAX_CONTENT_WIDTH: f32 = 2200.0;
 const OUTER_MARGIN: f32 = 24.0;
 
 pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
-    let screen = ctx.screen_rect();
+    // The custom caption bar stays above the immersive player, so the player
+    // backdrop starts directly below it instead of covering the window chrome.
+    let screen = crate::ui::title_bar::content_rect(ctx);
     let palette = app.palette;
     let current = app.current_song().cloned();
     let seed = current
@@ -45,6 +48,23 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         glow: motion::animated_color(ctx, "np-glow", target_palette.glow, anim_seconds),
         ink: target_palette.ink,
         stripe: target_palette.stripe,
+    };
+    let mut theme = PlayerTheme::for_palette(&palette, &target_palette);
+    if theme.pack == crate::model::ThemePack::Classic {
+        // Classic keeps its cover-derived immersive backdrop; named packs use
+        // their own signature surfaces so switching theme is felt on this page.
+        theme.bg_top = mix(cp.base, Color32::BLACK, 0.58);
+        theme.bg_bottom = mix(cp.deep, Color32::BLACK, 0.82);
+        theme.halo_a = cp.tint;
+        theme.halo_b = cp.glow;
+        theme.cover_glow = cp.tint;
+    }
+    let custom_texture = if palette.pack == crate::model::ThemePack::Custom {
+        app.custom_theme
+            .as_ref()
+            .map(|custom| custom.texture.clone())
+    } else {
+        None
     };
     let now = ctx.input(|input| input.time) as f32;
     let reduce_motion = motion::reduce_motion();
@@ -91,8 +111,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     } else {
         0.0
     };
-    // One-shot entrance for the overlay: content rises a few pixels while the
-    // deep backdrop scrim clears. The cover itself starts slightly smaller.
+    // One-shot entrance for the overlay: the whole player cross-fades from the
+    // page underneath while its content rises a few pixels. There is no opaque
+    // backdrop scrim, so light packs cannot flash white on the first frame.
     let enter = if reduce_motion {
         1.0
     } else {
@@ -105,18 +126,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             .unwrap_or(0.0)
     };
     let lift = (1.0 - enter) * 12.0;
-    let ink = Color32::from_rgb(0xF8, 0xF3, 0xEA);
-    let ink_muted = with_alpha(ink, 155);
-    let mut op = palette;
-    op.dark = true;
-    op.text = ink;
-    op.muted = ink_muted;
-    op.faint = with_alpha(ink, 95);
-    op.surface = with_alpha(Color32::WHITE, 10);
-    op.surface_hi = with_alpha(Color32::WHITE, 18);
-    op.border = with_alpha(Color32::WHITE, 26);
-    op.border_strong = with_alpha(Color32::WHITE, 42);
-    op.on_accent = palette.on_accent;
+    let ink = theme.ink;
+    let ink_muted = theme.muted;
+    let op = theme.widget_palette();
 
     let texture = current
         .as_ref()
@@ -168,22 +180,10 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let lyrics_timed = lyrics.iter().any(|(time, _)| *time > 0.0);
     let lyrics_font_size = app.state.settings.lyrics_font_size.clamp(10.0, 24.0);
     let lyrics_opacity = app.state.settings.lyrics_opacity.clamp(30, 100) as f32 / 100.0;
-    let lyric_alpha = |value: u8| ((value as f32) * lyrics_opacity).round().clamp(0.0, 255.0) as u8;
-    let played_base = app
-        .state
-        .settings
-        .desktop_lyrics_played_color
-        .map(|[r, g, b]| Color32::from_rgb(r, g, b))
-        .unwrap_or(palette.accent);
-    let unplayed_base = app
-        .state
-        .settings
-        .desktop_lyrics_unplayed_color
-        .map(|[r, g, b]| Color32::from_rgb(r, g, b))
-        .unwrap_or(ink);
-    let active_color = with_alpha(played_base, lyric_alpha(255));
-    let played_color = with_alpha(played_base, lyric_alpha(115));
-    let unplayed_color = with_alpha(unplayed_base, lyric_alpha(185));
+    let lyric_colors = theme.lyric_colors(lyrics_opacity);
+    let active_color = lyric_colors.active;
+    let played_color = lyric_colors.played;
+    let unplayed_color = lyric_colors.unplayed;
     let lyric_size = (lyrics_font_size * 1.55).clamp(18.0, 34.0);
 
     let mut close = false;
@@ -212,61 +212,25 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         .order(egui::Order::Foreground)
         .fade_in(false)
         .show(ctx, |ui| {
+            // Fade the whole player surface in from the page underneath. The
+            // previous light-theme veil mixed the backdrop with white, which
+            // produced a one-frame near-white flash when opening from a list.
+            ui.set_opacity(enter);
             ui.set_min_size(screen.size());
             let rect = ui.max_rect();
-            widgets::vertical_gradient(
-                ui.painter(),
+            theme.paint_backdrop(
+                ui,
                 rect,
-                mix(cp.base, Color32::BLACK, 0.58),
-                mix(cp.deep, Color32::BLACK, 0.82),
-            );
-            let clip = ui.painter().with_clip_rect(rect);
-            let drift = if reduce_motion {
-                0.0
-            } else {
-                (now * 0.018).sin() * 0.045
-            };
-            let pulse = if app.playing && !reduce_motion {
-                0.5 + 0.5 * (now * 0.42).sin()
-            } else {
-                0.0
-            };
-            let short = rect.width().min(rect.height());
-            clip.circle_filled(
-                egui::pos2(
-                    rect.right() - rect.width() * (0.10 + drift),
-                    rect.top() + rect.height() * (0.08 + drift * 0.55),
-                ),
-                short * (0.34 + pulse * 0.02 + audio_pulse * 0.035),
-                with_alpha(
-                    cp.tint,
-                    (28.0 + pulse * 7.0 + audio_pulse * 30.0).round() as u8,
-                ),
-            );
-            clip.circle_filled(
-                egui::pos2(
-                    rect.left() + rect.width() * (0.04 + drift * 0.4),
-                    rect.bottom() - rect.height() * 0.04,
-                ),
-                short * (0.28 + audio_pulse * 0.03),
-                with_alpha(
-                    cp.glow,
-                    (24.0 + pulse * 5.0 + audio_pulse * 26.0).round() as u8,
-                ),
-            );
-            clip.circle_filled(
-                egui::pos2(
-                    rect.left() + rect.width() * 0.72,
-                    rect.bottom() + rect.height() * 0.16,
-                ),
-                short * 0.40,
-                with_alpha(cp.base, 26),
+                now,
+                app.playing,
+                audio_pulse,
+                custom_texture.as_ref(),
             );
 
             let content_width = (screen.width() - OUTER_MARGIN * 2.0)
                 .min(MAX_CONTENT_WIDTH)
                 .max(560.0);
-            let bottom_h = 94.0;
+            let bottom_h = 112.0;
 
             ui.allocate_ui_with_layout(
                 Vec2::new(screen.width(), screen.height()),
@@ -287,7 +251,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 Icon::ChevronDown,
                                 34.0,
                                 with_alpha(ink, 210),
-                                mix(cp.deep, ink, 0.08),
+                                with_alpha(theme.ink, 14),
                                 app.t("Collapse player", "收起播放页"),
                             )
                             .clicked()
@@ -299,7 +263,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 ui.add_space(1.0);
                                 ui.label(
                                     RichText::new(app.t("NOW PLAYING", "正在播放"))
-                                        .font(display_font(13.0))
+                                        .font(theme.display_font(13.0))
                                         .color(ink),
                                 );
                                 let sub = current
@@ -332,7 +296,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                     } else {
                                         with_alpha(ink, 200)
                                     },
-                                    mix(cp.deep, ink, 0.08),
+                                    with_alpha(theme.ink, 14),
                                     app.t("Queue", "队列"),
                                 );
                                 if queue_count > 0 {
@@ -356,37 +320,38 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 if queue.clicked() {
                                     open_queue = true;
                                 }
+                                if screen.width() > 980.0 {
+                                    ui.add_space(8.0);
+                                    quality_chip(ui, &theme, current.as_ref(), app.playing, now);
+                                }
                             });
                         },
                     );
                     ui.add_space(4.0);
 
-                    let body_h = (screen.bottom() - 10.0 - bottom_h - ui.cursor().top()).max(250.0);
-                    let left_w = 300.0_f32
-                        .min((content_width - 280.0).max(200.0))
-                        .min(content_width - 260.0);
-                    let right_w = content_width - left_w - 28.0;
+                    let body_h =
+                        (screen.bottom() - 12.0 - bottom_h - ui.cursor().top() - 6.0).max(250.0);
+                    let left_w = (content_width * 0.31).clamp(286.0, 700.0);
+                    let right_w = content_width - left_w - 16.0;
 
                     let (body_rect, _) =
                         ui.allocate_exact_size(Vec2::new(content_width, body_h), Sense::hover());
                     child_ui(ui, body_rect, Layout::left_to_right(Align::Min), |ui| {
                         let (left_rect, _) =
                             ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
-                        child_ui(ui, left_rect, Layout::top_down(Align::Min), |ui| {
+                        let left_inner = left_rect.shrink2(Vec2::new(18.0, 16.0));
+                        child_ui(ui, left_inner, Layout::top_down(Align::Min), |ui| {
                             left_column(
                                 ui,
                                 app,
                                 current.as_ref(),
                                 texture.as_ref(),
                                 &seed,
-                                &palette,
-                                cp.glow,
+                                &theme,
                                 audio_pulse,
                                 spectrum_values,
-                                ink,
-                                ink_muted,
-                                left_w,
-                                body_h,
+                                (left_w - 36.0).max(180.0),
+                                (body_h - 32.0).max(220.0),
                                 breath * (0.96 + 0.04 * enter),
                                 &mut toggle_fav,
                                 &mut open_queue,
@@ -396,11 +361,11 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                             );
                         });
 
-                        ui.add_space(28.0);
+                        ui.add_space(16.0);
 
                         let (pane_rect, _) =
                             ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
-                        let inner = pane_rect.shrink2(Vec2::new(4.0, 0.0));
+                        let inner = pane_rect.shrink2(Vec2::new(20.0, 14.0));
                         child_ui(ui, inner, Layout::top_down(Align::Min), |ui| {
                             right_pane(
                                 ui,
@@ -413,6 +378,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 lyrics_source,
                                 &queue_next,
                                 &op,
+                                &theme,
                                 ink,
                                 ink_muted,
                                 active_color,
@@ -429,17 +395,22 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                             );
                         });
                     });
+                    // Fill the rest of the window so the 44 px transport row
+                    // anchored to the screen bottom is never clipped. The
+                    // controls float directly on the page: no dock card.
+                    let bar_h = (screen.bottom() - ui.cursor().top()).max(bottom_h);
                     let (bar_rect, _) =
-                        ui.allocate_exact_size(Vec2::new(screen.width(), bottom_h), Sense::hover());
+                        ui.allocate_exact_size(Vec2::new(screen.width(), bar_h), Sense::hover());
                     child_ui(ui, bar_rect, Layout::top_down(Align::Min), |ui| {
                         transport_bar(
                             ui,
                             app,
                             &op,
+                            &theme,
                             ink,
                             ink_muted,
                             screen.width(),
-                            content_width - 32.0,
+                            content_width - 48.0,
                             fraction,
                             position,
                             duration,
@@ -460,18 +431,19 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                     });
                 },
             );
-            if enter < 1.0 {
-                // The overlay starts on the deep backdrop colour and clears in
-                // one short fade, which hides the hard cut from the page below.
-                ui.painter().rect_filled(
-                    rect,
-                    0.0,
-                    with_alpha(cp.deep, ((1.0 - enter) * 225.0).round() as u8),
-                );
-            }
         });
 
-    crate::ui::shell::queue_overlay(app, ctx, &op, mix(cp.deep, Color32::BLACK, 0.86), 62);
+    crate::ui::shell::queue_overlay(
+        app,
+        ctx,
+        &op,
+        if theme.dark {
+            mix(theme.bg_bottom, Color32::BLACK, 0.86)
+        } else {
+            theme.panel
+        },
+        62,
+    );
 
     if close {
         app.now_playing = false;
@@ -569,12 +541,9 @@ fn left_column(
     current: Option<&Song>,
     texture: Option<&egui::TextureHandle>,
     seed: &str,
-    palette: &Palette,
-    glow_color: Color32,
+    theme: &PlayerTheme,
     glow_energy: f32,
     spectrum: Option<[f32; BANDS]>,
-    ink: Color32,
-    ink_muted: Color32,
     left_w: f32,
     body_h: f32,
     breath: f32,
@@ -584,68 +553,109 @@ fn left_column(
     locate_current: &mut bool,
     toggle_desktop: &mut bool,
 ) {
-    let cover = (body_h - 220.0).clamp(180.0, 300.0).min(left_w);
-    let offset = ((body_h - (cover + 195.0)) * 0.42).clamp(0.0, 48.0);
+    let ink = theme.ink;
+    let ink_muted = theme.muted;
+    let compact = body_h < 460.0;
+    // The 1180 px window is the design baseline. On maximized 1920–2560 px
+    // screens the cover and typography grow with the now-wider left column
+    // instead of staying pinned to their small-window size.
+    let left_scale = (left_w / 352.0).clamp(1.0, 1.70);
+    let text_scale = left_scale.min(1.35);
+    let cover = if compact {
+        (body_h * 0.36).clamp(112.0, 180.0 * text_scale).min(left_w)
+    } else {
+        (body_h - 292.0 * text_scale)
+            .clamp(180.0 * text_scale, 292.0 * left_scale)
+            .min(left_w)
+    };
+    let offset = if compact {
+        0.0
+    } else {
+        ((body_h - (cover + 300.0 * text_scale)) * 0.35).clamp(0.0, 30.0 * text_scale)
+    };
     ui.add_space(offset);
     let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(cover), Sense::hover());
-    let display_rect = Rect::from_center_size(cover_rect.center(), Vec2::splat(cover * breath));
-    // The halo is driven by the real low bands, so bass notes visibly bloom
-    // around the cover while quiet passages settle back to a thin edge.
-    let halo = display_rect.expand(10.0 + 18.0 * glow_energy);
-    ui.painter().rect_filled(
-        halo,
-        24.0,
-        with_alpha(glow_color, (14.0 + 52.0 * glow_energy).round() as u8),
+    let display_rect = theme.paint_cover_aura(
+        ui.painter(),
+        cover_rect,
+        glow_energy,
+        breath,
+        ui.ctx().input(|input| input.time) as f32,
     );
-    ui.painter().rect_filled(
-        display_rect.expand(8.0),
-        20.0,
-        with_alpha(Color32::BLACK, 110),
-    );
-    ui.painter().rect_filled(
-        display_rect.expand(3.0),
-        17.0,
-        with_alpha(palette.accent, 18),
-    );
+    let cover_radius = if theme.hard { 0.0 } else { theme.radius_l };
     if let Some(texture) = texture {
         ui.put(
             display_rect,
             egui::Image::new(texture)
                 .fit_to_exact_size(display_rect.size())
-                .corner_radius(16.0),
+                .corner_radius(cover_radius as u8),
         );
     } else {
-        widgets::draw_cover(ui.painter(), display_rect, seed, palette);
+        widgets::draw_cover(ui.painter(), display_rect, seed, &theme.base);
     }
-    ui.add_space(14.0);
+    if theme.pack == crate::model::ThemePack::Genshin {
+        // The score-sheet cover sits behind a thin double gold rule.
+        ui.painter().rect_stroke(
+            display_rect.shrink(0.5),
+            egui::CornerRadius::same(cover_radius as u8),
+            Stroke::new(1.0, with_alpha(theme.spectrum_high, 150)),
+            StrokeKind::Inside,
+        );
+    }
+    ui.add_space(if compact { 8.0 } else { 13.0 });
     ui.set_width(left_w);
 
     let title = current
         .map(|s| s.display_title().to_owned())
         .unwrap_or_else(|| app.t("Nothing playing", "暂无播放").to_owned());
-    let title_size = (cover * 0.085).clamp(20.0, 25.0);
-    ui.add(
-        egui::Label::new(
-            RichText::new(title.clone())
-                .font(display_font(title_size))
-                .color(ink),
-        )
-        .truncate(),
-    )
-    .on_hover_text(title);
-    ui.add_space(1.0);
+    let title_size = if compact {
+        (cover * 0.12).clamp(17.0 * text_scale, 22.0 * text_scale)
+    } else {
+        (cover * 0.09).clamp(20.0 * text_scale, 27.0 * text_scale)
+    };
+    let title_font = theme.display_font(title_size);
+    let title_galley = ui
+        .painter()
+        .layout(title.clone(), title_font.clone(), ink, left_w);
+    let (title_rect, title_response) = ui.allocate_exact_size(
+        Vec2::new(left_w, title_galley.size().y.max(title_size)),
+        Sense::click(),
+    );
+    let title_pos = Pos2::new(title_rect.left(), title_rect.top());
+    if theme.hard {
+        ui.painter().galley(title_pos, title_galley, ink);
+    } else {
+        let colors = if theme.dark {
+            [
+                theme.ink,
+                mix(theme.accent_hi, Color32::WHITE, 0.28),
+                theme.accent_hi,
+            ]
+        } else {
+            [theme.ink, theme.accent, theme.accent_lo]
+        };
+        paint_gradient_text(ui.painter(), title_pos, &title, title_font, colors);
+    }
+    title_response.on_hover_text(title);
+    ui.add_space(2.0);
     let artist = current
         .map(|s| s.display_artist().to_owned())
         .unwrap_or_else(|| "—".to_owned());
-    ui.add(
-        egui::Label::new(
-            RichText::new(artist.clone())
-                .size(12.5)
-                .color(with_alpha(ink, 190)),
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::Label::new(
+                RichText::new(artist.clone())
+                    .size(13.0 * text_scale)
+                    .color(with_alpha(ink, 208)),
+            )
+            .truncate(),
         )
-        .truncate(),
-    )
-    .on_hover_text(artist);
+        .on_hover_text(artist);
+        if current.is_some() {
+            let dot = ui.allocate_exact_size(Vec2::splat(4.0), Sense::hover()).0;
+            ui.painter().circle_filled(dot.center(), 2.0, theme.accent);
+        }
+    });
     let meta = current
         .map(|s| {
             format!(
@@ -660,48 +670,115 @@ fn left_column(
             )
         })
         .unwrap_or_default();
-    ui.add(egui::Label::new(RichText::new(meta.clone()).size(10.0).color(ink_muted)).truncate())
-        .on_hover_text(meta);
-    if let Some(song) = current {
-        ui.add_space(5.0);
-        ui.horizontal(|ui| {
-            for text in [
-                song.format.clone(),
-                format!("{:.1} kHz", song.sample_rate as f32 / 1000.0),
-                format!("{} kb/s", song.bitrate),
-            ] {
-                egui::Frame::NONE
-                    .stroke(Stroke::new(1.0, with_alpha(ink, 32)))
-                    .corner_radius(4.0)
-                    .inner_margin(egui::Margin::symmetric(5, 1))
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new(text)
-                                .size(8.5)
-                                .color(with_alpha(ink, 145))
-                                .strong(),
-                        );
-                    });
-            }
-        });
-    }
-    if app.state.settings.audio_visualizer {
-        if let Some(values) = spectrum {
-            ui.add_space(8.0);
-            widgets::spectrum_bars(ui, &values, palette, left_w.min(280.0), 30.0);
+    ui.add(
+        egui::Label::new(
+            RichText::new(meta.clone())
+                .size(10.0 * text_scale)
+                .color(ink_muted),
+        )
+        .truncate(),
+    )
+    .on_hover_text(meta);
+    if !compact {
+        if let Some(song) = current {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                for text in [
+                    song.format.clone(),
+                    format!("{:.1} kHz", song.sample_rate as f32 / 1000.0),
+                    format!("{} kb/s", song.bitrate),
+                ] {
+                    egui::Frame::NONE
+                        .stroke(Stroke::new(1.0, with_alpha(theme.accent, 70)))
+                        .corner_radius(if theme.hard { 0.0 } else { 5.0 })
+                        .fill(if theme.dark {
+                            with_alpha(theme.accent, 14)
+                        } else {
+                            with_alpha(theme.accent, 10)
+                        })
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(text)
+                                    .size(8.5 * text_scale)
+                                    .color(with_alpha(ink, 170))
+                                    .strong(),
+                            );
+                        });
+                }
+            });
         }
     }
-    ui.add_space(10.0);
+
+    if app.state.settings.audio_visualizer {
+        if let Some(values) = spectrum {
+            ui.add_space(if compact { 4.0 } else { 10.0 });
+            let (head_rect, _) =
+                ui.allocate_exact_size(Vec2::new(left_w, 15.0 * text_scale), Sense::hover());
+            ui.painter().text(
+                Pos2::new(head_rect.left(), head_rect.center().y),
+                Align2::LEFT_CENTER,
+                app.t("LIVE SPECTRUM", "实时频谱"),
+                FontId::proportional(8.5 * text_scale),
+                with_alpha(ink, 120),
+            );
+            let label = if app.playing {
+                app.t("LIVE", "实时")
+            } else {
+                app.t("PAUSED", "暂停")
+            };
+            let galley = ui.painter().layout_no_wrap(
+                label.to_owned(),
+                FontId::proportional(8.5 * text_scale),
+                theme.accent,
+            );
+            let dot_x = head_rect.right() - galley.size().x - 13.0;
+            if app.playing {
+                ui.painter().circle_filled(
+                    Pos2::new(dot_x, head_rect.center().y),
+                    2.4,
+                    theme.accent,
+                );
+                ui.painter().circle_filled(
+                    Pos2::new(dot_x, head_rect.center().y),
+                    5.2,
+                    with_alpha(theme.accent, 28),
+                );
+            } else {
+                ui.painter().circle_stroke(
+                    Pos2::new(dot_x, head_rect.center().y),
+                    2.2,
+                    Stroke::new(1.0, with_alpha(theme.accent, 120)),
+                );
+            }
+            ui.painter().galley(
+                Pos2::new(
+                    head_rect.right() - galley.size().x,
+                    head_rect.center().y - galley.size().y / 2.0,
+                ),
+                galley,
+                theme.accent,
+            );
+            ui.add_space(if compact { 2.0 } else { 5.0 });
+            let spectrum_h = if compact {
+                38.0
+            } else {
+                (body_h * 0.14).clamp(52.0 * text_scale, 72.0 * text_scale)
+            };
+            player_spectrum(ui, &values, theme, app.playing, spectrum_h);
+        }
+    }
+    ui.add_space(if compact { 4.0 } else { 9.0 });
     ui.horizontal(|ui| {
         if let Some(song) = current {
             if icons::icon_button(
                 ui,
                 Icon::Heart,
-                30.0,
+                30.0 * text_scale,
                 if song.favorite {
-                    palette.accent
+                    theme.accent
                 } else {
-                    with_alpha(ink, 140)
+                    with_alpha(ink, 150)
                 },
                 with_alpha(ink, 18),
                 app.t("Favorite", "收藏"),
@@ -713,8 +790,8 @@ fn left_column(
             if icons::icon_button(
                 ui,
                 Icon::PlaylistAdd,
-                30.0,
-                with_alpha(ink, 165),
+                30.0 * text_scale,
+                with_alpha(ink, 175),
                 with_alpha(ink, 18),
                 app.t("Add to playlist", "加入歌单"),
             )
@@ -737,9 +814,9 @@ fn left_column(
             Icon::Queue,
             30.0,
             if app.queue_drawer {
-                palette.accent
+                theme.accent
             } else {
-                with_alpha(ink, 165)
+                with_alpha(ink, 175)
             },
             with_alpha(ink, 18),
             &queue_tooltip,
@@ -752,7 +829,7 @@ fn left_column(
             ui,
             Icon::Locate,
             30.0,
-            with_alpha(ink, 165),
+            with_alpha(ink, 175),
             with_alpha(ink, 18),
             app.t("Locate", "定位"),
         )
@@ -765,9 +842,9 @@ fn left_column(
             Icon::DesktopLyrics,
             30.0,
             if app.state.settings.desktop_lyrics {
-                palette.accent
+                theme.accent
             } else {
-                with_alpha(ink, 165)
+                with_alpha(ink, 175)
             },
             with_alpha(ink, 18),
             app.t("Desktop lyrics", "桌面歌词"),
@@ -798,6 +875,7 @@ fn right_pane(
     lyrics_source: LyricsSource,
     queue_next: &[(String, String, String)],
     op: &Palette,
+    theme: &PlayerTheme,
     ink: Color32,
     ink_muted: Color32,
     active_color: Color32,
@@ -816,26 +894,10 @@ fn right_pane(
         .map(|song| app.lyrics_provider_for(&song.key))
         .unwrap_or_default();
     ui.horizontal(|ui| {
-        if pane_tab(
-            ui,
-            app.t("Lyrics", "歌词"),
-            *show_lyrics,
-            ink,
-            app.palette.accent,
-        )
-        .clicked()
-        {
+        if pane_tab(ui, app.t("Lyrics", "歌词"), *show_lyrics, theme).clicked() {
             *show_lyrics = true;
         }
-        if pane_tab(
-            ui,
-            app.t("Details", "详情"),
-            !*show_lyrics,
-            ink,
-            app.palette.accent,
-        )
-        .clicked()
-        {
+        if pane_tab(ui, app.t("Details", "详情"), !*show_lyrics, theme).clicked() {
             *show_lyrics = false;
         }
         if *show_lyrics && !lyrics.is_empty() {
@@ -911,8 +973,6 @@ fn right_pane(
             }
         });
     });
-    ui.add_space(2.0);
-    widgets::divider(ui, op);
     ui.add_space(4.0);
 
     if *show_lyrics && lyrics_timed {
@@ -949,7 +1009,7 @@ fn right_pane(
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                details_body(ui, app, current, queue_next, op, ink, ink_muted);
+                details_body(ui, app, current, queue_next, op, theme, ink, ink_muted);
             });
         return;
     }
@@ -1037,7 +1097,7 @@ fn right_pane(
             } else {
                 library::lyric_original(line)
             };
-            let response = lyric_line(ui, width, display_line, size, color, active);
+            let response = lyric_line(ui, width, display_line, size, color, active, theme);
             response.context_menu(|ui| {
                 if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
                     actions.candidates = true;
@@ -1059,35 +1119,82 @@ fn right_pane(
     });
 }
 
-fn pane_tab(
-    ui: &mut Ui,
-    label: &str,
-    active: bool,
-    ink: Color32,
-    accent: Color32,
-) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        FontId::proportional(11.5),
-        if active { ink } else { with_alpha(ink, 120) },
+fn quality_chip(ui: &mut Ui, theme: &PlayerTheme, current: Option<&Song>, playing: bool, now: f32) {
+    let label = current
+        .map(|song| {
+            format!(
+                "{:.1} kHz · {} kb/s",
+                song.sample_rate as f32 / 1000.0,
+                song.bitrate
+            )
+        })
+        .unwrap_or_else(|| "LOCAL · LOSSLESS".to_owned());
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label, FontId::proportional(9.5), with_alpha(theme.ink, 150));
+    let width = galley.size().x + 57.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
+    ui.painter().rect_filled(
+        rect,
+        15.0,
+        with_alpha(theme.ink, if theme.dark { 16 } else { 10 }),
     );
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(galley.size().x + 8.0, 30.0), Sense::click());
-    ui.painter().galley(
-        Pos2::new(rect.left() + 4.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        if active { ink } else { with_alpha(ink, 120) },
+    ui.painter().rect_stroke(
+        rect,
+        15.0,
+        Stroke::new(1.0, with_alpha(theme.ink, 22)),
+        StrokeKind::Inside,
     );
-    if active {
+    // Four live mini-bars echo the big spectrum without competing with it.
+    for index in 0..4 {
+        let phase = now * 2.6 + index as f32 * 1.35;
+        let level = if playing {
+            0.30 + 0.70 * (phase.sin() * 0.5 + 0.5)
+        } else {
+            0.22
+        };
+        let h = 3.0 + level * 9.0;
+        let x = rect.left() + 12.0 + index as f32 * 3.0;
         ui.painter().rect_filled(
-            Rect::from_min_size(
-                Pos2::new(rect.left() + 4.0, rect.bottom() - 3.0),
-                Vec2::new((rect.width() - 8.0).max(8.0), 2.0),
+            Rect::from_min_max(
+                Pos2::new(x, rect.center().y + 6.0 - h),
+                Pos2::new(x + 1.8, rect.center().y + 6.0),
             ),
             1.0,
-            accent,
+            with_alpha(theme.accent, 210),
         );
     }
+    ui.painter().galley(
+        Pos2::new(rect.left() + 33.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        with_alpha(theme.ink, 150),
+    );
+}
+
+fn pane_tab(ui: &mut Ui, label: &str, active: bool, theme: &PlayerTheme) -> egui::Response {
+    let font = FontId::proportional(11.5);
+    let color = if active { theme.ink } else { theme.muted };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(galley.size().x + 22.0, 28.0), Sense::click());
+    if active {
+        ui.painter().rect_filled(
+            rect,
+            14.0,
+            with_alpha(theme.accent, if theme.dark { 34 } else { 22 }),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            14.0,
+            Stroke::new(1.0, with_alpha(theme.accent, 110)),
+            StrokeKind::Inside,
+        );
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, 14.0, with_alpha(theme.ink, 10));
+    }
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, color);
     response
 }
 
@@ -1098,6 +1205,7 @@ fn lyric_line(
     size: f32,
     color: Color32,
     active: bool,
+    theme: &PlayerTheme,
 ) -> egui::Response {
     let wrap_width = (width - 28.0).max(80.0);
     let (original, translation) = match text.split_once('\n') {
@@ -1129,6 +1237,14 @@ fn lyric_line(
             .unwrap_or(0.0);
     let height = (text_height + size * 0.95).max(24.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    if active {
+        let highlight_w = (main.size().x + 58.0).min(width - 28.0).max(140.0);
+        ui.painter().rect_filled(
+            Rect::from_center_size(rect.center(), Vec2::new(highlight_w, height - 4.0)),
+            if theme.hard { 0.0 } else { 14.0 },
+            with_alpha(color, if theme.dark { 16 } else { 12 }),
+        );
+    }
     if !active && response.hovered() {
         ui.painter().rect_filled(
             rect.shrink2(Vec2::new(8.0, 2.0)),
@@ -1322,12 +1438,13 @@ fn details_body(
     current: Option<&Song>,
     queue_next: &[(String, String, String)],
     op: &Palette,
+    theme: &PlayerTheme,
     ink: Color32,
     ink_muted: Color32,
 ) {
     ui.label(
         RichText::new(app.t("Up next", "接下来"))
-            .font(display_font(16.0))
+            .font(theme.display_font(16.0))
             .color(ink),
     );
     if queue_next.is_empty() {
@@ -1343,7 +1460,7 @@ fn details_body(
         for (title, artist, album) in queue_next {
             ui.horizontal(|ui| {
                 let (cover, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                widgets::draw_cover(ui.painter(), cover, album, &app.palette);
+                widgets::draw_cover(ui.painter(), cover, album, &theme.base);
                 ui.add_space(6.0);
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(RichText::new(title).size(11.5).color(ink)).truncate());
@@ -1401,6 +1518,7 @@ fn transport_bar(
     ui: &mut Ui,
     app: &LiltApp,
     op: &Palette,
+    theme: &PlayerTheme,
     ink: Color32,
     ink_muted: Color32,
     screen_width: f32,
@@ -1426,15 +1544,36 @@ fn transport_bar(
 
     let outer_pad = ((screen_width - width) / 2.0).max(16.0);
     let content_rect = Rect::from_min_max(
-        Pos2::new(ui.cursor().left() + outer_pad, ui.cursor().top()),
+        Pos2::new(ui.cursor().left() + outer_pad, ui.cursor().top() + 8.0),
         Pos2::new(
             ui.cursor().left() + screen_width - outer_pad,
-            (ui.max_rect().bottom() - 8.0).max(ui.cursor().top()),
+            (ui.max_rect().bottom() - 9.0).max(ui.cursor().top()),
         ),
     );
+    if theme.hard {
+        let paint = ui.painter();
+        paint.line_segment(
+            [
+                Pos2::new(content_rect.left(), content_rect.top()),
+                Pos2::new(content_rect.left() + 14.0, content_rect.top()),
+            ],
+            Stroke::new(2.0, theme.accent),
+        );
+        paint.line_segment(
+            [
+                Pos2::new(content_rect.left(), content_rect.top()),
+                Pos2::new(content_rect.left(), content_rect.top() + 8.0),
+            ],
+            Stroke::new(2.0, theme.accent),
+        );
+    }
     child_ui(ui, content_rect, Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let (seek_row, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
+        // The timed seek bar's thumb and hover halo need more than the old
+        // 26 px row; give them real paint room instead of clipping the top and
+        // bottom of the thumb.
+        let seek_row_h = 34.0;
+        let (seek_row, _) = ui.allocate_exact_size(Vec2::new(width, seek_row_h), Sense::hover());
         ui.painter().text(
             Pos2::new(seek_row.left(), seek_row.center().y),
             Align2::LEFT_CENTER,
@@ -1455,19 +1594,16 @@ fn transport_bar(
         );
         child_ui(ui, seek_rect, Layout::top_down(Align::Min), |ui| {
             if let Some(value) =
-                widgets::seek_bar_timed(ui, fraction, position, duration, op, 30.0).changed
+                widgets::seek_bar_timed(ui, fraction, position, duration, op, seek_row_h).changed
             {
                 *seek = Some(value);
             }
         });
         ui.add_space(2.0);
 
-        let play_size = 54.0;
-        let skip_size = 38.0;
-        let edge_size = 34.0;
-        let row_h = play_size;
-        let spacing = ui.spacing().item_spacing.x;
-        let transport_w = edge_size * 2.0 + skip_size * 2.0 + play_size + spacing * 4.0;
+        let play_size = 44.0;
+        let row_h = play_size + widgets::TRANSPORT_VERTICAL_PAD * 2.0;
+        let transport_w = widgets::transport_width(play_size);
         let side_w = ((width - transport_w) / 2.0).max(0.0);
         let full = side_w >= 420.0;
         let compact = !full && side_w >= 340.0;
@@ -1516,8 +1652,13 @@ fn transport_bar(
         };
         let compact_speed = format!("{:.2}×", app.state.settings.playback_speed);
 
-        let row_top = ui.cursor().top()
-            + ((content_rect.bottom() - ui.cursor().top() - row_h) * 0.5).max(0.0);
+        // Anchor the visual 44 px play/pause button to the same screen-bottom
+        // baseline as the mini player: switching surfaces must not move it.
+        // The row itself is taller so its hover glow and focus ring can paint
+        // beyond the circular button instead of being clipped flat.
+        let screen_bottom = ui.ctx().screen_rect().bottom();
+        let row_top = (screen_bottom - 17.0 - play_size - widgets::TRANSPORT_VERTICAL_PAD)
+            .max(ui.cursor().top());
         let row_rect = Rect::from_min_size(
             Pos2::new(ui.cursor().left(), row_top),
             Vec2::new(width, row_h),
@@ -1633,78 +1774,46 @@ fn transport_bar(
                     },
                 );
 
-            ui.allocate_ui_with_layout(
-                Vec2::new(transport_w, row_h),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.set_min_size(Vec2::new(transport_w, row_h));
-                    ui.spacing_mut().item_spacing.x = spacing;
-                    if icons::icon_button(
-                        ui,
-                        Icon::Shuffle,
-                        edge_size,
-                        if app.shuffle {
-                            app.palette.accent
-                        } else {
-                            with_alpha(ink, 150)
-                        },
-                        with_alpha(ink, 18),
-                        app.t("Shuffle", "随机"),
-                    )
-                    .clicked()
-                    {
-                        *toggle_shuffle = true;
-                    }
-                    if icons::icon_button(
-                        ui,
-                        Icon::Prev,
-                        skip_size,
-                        ink,
-                        with_alpha(ink, 18),
-                        app.t("Previous", "上一首"),
-                    )
-                    .clicked()
-                    {
-                        *prev = true;
-                    }
-                    if widgets::play_button(ui, play_size, app.playing, &app.palette).clicked() {
-                        *toggle_play = true;
-                    }
-                    if icons::icon_button(
-                        ui,
-                        Icon::Next,
-                        skip_size,
-                        ink,
-                        with_alpha(ink, 18),
-                        app.t("Next", "下一首"),
-                    )
-                    .clicked()
-                    {
-                        *next = true;
-                    }
-                    let repeat_icon = if app.repeat == RepeatMode::One {
-                        Icon::RepeatOne
-                    } else {
-                        Icon::Repeat
-                    };
-                    if icons::icon_button(
-                        ui,
-                        repeat_icon,
-                        edge_size,
-                        if app.repeat != RepeatMode::Off {
-                            app.palette.accent
-                        } else {
-                            with_alpha(ink, 150)
-                        },
-                        with_alpha(ink, 18),
-                        app.t("Repeat", "循环"),
-                    )
-                    .clicked()
-                    {
-                        *cycle_repeat = true;
-                    }
-                },
-            );
+            let actions = ui
+                .allocate_ui_with_layout(
+                    Vec2::new(transport_w, row_h),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        ui.set_min_size(Vec2::new(transport_w, row_h));
+                        widgets::transport_controls(
+                            ui,
+                            app.playing,
+                            app.shuffle,
+                            app.repeat,
+                            op,
+                            play_size,
+                            [
+                                app.t("Shuffle", "随机"),
+                                app.t("Previous", "上一首"),
+                                app.t("Play / pause", "播放 / 暂停"),
+                                app.t("Next", "下一首"),
+                                app.t("Repeat", "循环"),
+                            ],
+                            widgets::TRANSPORT_VERTICAL_PAD,
+                        )
+                    },
+                )
+                .inner;
+            if actions.shuffle {
+                *toggle_shuffle = true;
+            }
+            if actions.previous {
+                *prev = true;
+            }
+            if actions.play_pause {
+                *toggle_play = true;
+            }
+            if actions.next {
+                *next = true;
+            }
+            if actions.repeat {
+                *cycle_repeat = true;
+            }
 
             ui.allocate_ui_with_layout(
                     Vec2::new(side_w, row_h),
