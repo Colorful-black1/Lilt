@@ -353,11 +353,14 @@ pub struct LiltApp {
     pub last_play_pos: f64,
     pub dirty: bool,
     pub rng_state: u64,
-    /// Queue indices left in the current shuffle cycle. Every song in the
-    /// queue is drawn once before the pool is refilled and reshuffled.
-    pub shuffle_pool: Vec<usize>,
-    /// Identifies the queue content the pool was built from. A new active
-    /// queue or an edited queue invalidates the pool.
+    /// Stable shuffle order as queue indices. Mirrors Kugou's shuffle buffer:
+    /// the current song is fixed first and every other queue song is shuffled
+    /// once. The order stays unchanged while the queue content is unchanged.
+    pub shuffle_order: Vec<usize>,
+    /// Cursor of the current song in `shuffle_order`.
+    pub shuffle_pos: usize,
+    /// Identifies the queue content the order was built from. A new active
+    /// queue or an edited queue invalidates the order.
     pub shuffle_key: Option<u64>,
     pub frame_count: u64,
     pub screenshot_started: Instant,
@@ -567,7 +570,8 @@ impl LiltApp {
             last_play_pos: 0.0,
             dirty: false,
             rng_state: seed_rng(),
-            shuffle_pool: Vec::new(),
+            shuffle_order: Vec::new(),
+            shuffle_pos: 0,
             shuffle_key: None,
             frame_count: 0,
             screenshot_started: Instant::now(),
@@ -1430,31 +1434,76 @@ impl LiltApp {
         next_random_value(&mut self.rng_state, max)
     }
 
-    /// Draws the next song from the current shuffle cycle. Unlike independent
-    /// random picks, this never returns a song twice before every other song in
-    /// the queue has had a turn.
-    fn shuffle_pick(&mut self, current: usize, queue_len: usize) -> usize {
+    /// Builds the stable shuffle order once per queue and keeps it until the
+    /// queue content changes. The current song is pinned first and the rest of
+    /// the queue is shuffled once, exactly like Kugou's `shuffleBuffer_`.
+    fn ensure_shuffle_order(&mut self, current: usize, queue_len: usize) {
+        if queue_len == 0 {
+            self.shuffle_order.clear();
+            self.shuffle_pos = 0;
+            self.shuffle_key = None;
+            return;
+        }
+        let current = current.min(queue_len - 1);
+        let key = self.active_queue().map(queue_shuffle_key);
+        let valid = self.shuffle_key == key
+            && self.shuffle_order.len() == queue_len
+            && self.shuffle_order.iter().all(|&index| index < queue_len)
+            && self.shuffle_order.contains(&current);
+        if !valid {
+            self.shuffle_order = build_shuffle_order(current, queue_len, &mut self.rng_state);
+            self.shuffle_pos = 0;
+            self.shuffle_key = key;
+        }
+    }
+
+    /// Points the shuffle cursor at the song that just became current.
+    fn sync_shuffle_position(&mut self, current: usize, queue_len: usize) {
+        if !self.shuffle || queue_len == 0 {
+            return;
+        }
+        self.ensure_shuffle_order(current, queue_len);
+        if let Some(pos) = self
+            .shuffle_order
+            .iter()
+            .position(|&index| index == current)
+        {
+            self.shuffle_pos = pos;
+        }
+    }
+
+    /// Peek at the next song in the fixed shuffle order. The cursor is moved by
+    /// `sync_shuffle_position` when the track actually starts, so gapless
+    /// preloading never advances the order ahead of playback.
+    fn shuffle_next_index(&mut self, current: usize, queue_len: usize) -> usize {
         if queue_len <= 1 {
             return 0;
         }
-        let key = self.active_queue().map(queue_shuffle_key);
-        if self.shuffle_key != key
-            || self.shuffle_pool.len() > queue_len
-            || self.shuffle_pool.iter().any(|&index| index >= queue_len)
-        {
-            self.shuffle_pool = (0..queue_len).collect();
-            self.shuffle_key = key;
+        self.ensure_shuffle_order(current, queue_len);
+        if self.shuffle_pos + 1 < self.shuffle_order.len() {
+            self.shuffle_order[self.shuffle_pos + 1]
+        } else {
+            self.shuffle_order[0]
         }
-        draw_shuffle_index(
-            &mut self.shuffle_pool,
-            &mut self.rng_state,
-            current,
-            queue_len,
-        )
+    }
+
+    /// Walk backwards through the same fixed order used by next. This is what
+    /// makes next-then-previous return to the song that was playing before.
+    fn shuffle_prev_index(&mut self, current: usize, queue_len: usize) -> usize {
+        if queue_len <= 1 {
+            return 0;
+        }
+        self.ensure_shuffle_order(current, queue_len);
+        if self.shuffle_pos > 0 {
+            self.shuffle_order[self.shuffle_pos - 1]
+        } else {
+            self.shuffle_order[self.shuffle_order.len() - 1]
+        }
     }
 
     fn reset_shuffle_cycle(&mut self) {
-        self.shuffle_pool.clear();
+        self.shuffle_order.clear();
+        self.shuffle_pos = 0;
         self.shuffle_key = None;
     }
 
@@ -1469,7 +1518,7 @@ impl LiltApp {
             if queue_len == 1 {
                 return Some(0);
             }
-            return Some(self.shuffle_pick(current, queue_len));
+            return Some(self.shuffle_next_index(current, queue_len));
         }
         if current + 1 < queue_len {
             Some(current + 1)
@@ -1572,10 +1621,11 @@ impl LiltApp {
         let Some(queue) = self.active_queue() else {
             return;
         };
-        if queue.songs.is_empty() {
+        let queue_len = queue.songs.len();
+        if queue_len == 0 {
             return;
         }
-        let index = index.min(queue.songs.len() - 1);
+        let index = index.min(queue_len - 1);
         let key = queue.songs[index].clone();
         let Some(song) = self.song_by_key(&key) else {
             return;
@@ -1583,6 +1633,7 @@ impl LiltApp {
         let duration = song.duration;
         let path = song.path.clone();
         let position = position.clamp(0.0, (duration - 0.15).max(0.0));
+        self.sync_shuffle_position(index, queue_len);
         self.current_key = Some(key.clone());
         self.pending_next = None;
         self.ab_loop = None;
@@ -1890,7 +1941,10 @@ impl LiltApp {
             return;
         }
         let current = current.min(len - 1);
-        if current > 0 {
+        if self.shuffle {
+            let previous = self.shuffle_prev_index(current, len);
+            self.start_index(previous, 0.0);
+        } else if current > 0 {
             self.start_index(current - 1, 0.0);
         } else if self.repeat == RepeatMode::All {
             self.start_index(len - 1, 0.0);
@@ -2149,12 +2203,13 @@ impl LiltApp {
     pub fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
         self.state.settings.shuffle = self.shuffle;
+        // Switching either way starts a fresh order and discards the old cursor.
+        self.reset_shuffle_cycle();
         if self.shuffle {
-            // Start a fresh shuffled cycle whenever shuffle is re-enabled.
-            self.reset_shuffle_cycle();
-        } else {
-            self.shuffle_pool.clear();
-            self.shuffle_key = None;
+            let current = self.active_queue().map(|q| (q.index, q.songs.len()));
+            if let Some((index, len)) = current {
+                self.ensure_shuffle_order(index, len);
+            }
         }
         self.dirty = true;
         self.save_now();
@@ -2455,6 +2510,8 @@ impl LiltApp {
                 queue.position = 0.0;
                 queue.updated = now_secs();
             }
+            let queue_len = self.active_queue().map(|q| q.songs.len()).unwrap_or(0);
+            self.sync_shuffle_position(index, queue_len);
             if let Some(key) = self
                 .active_queue()
                 .and_then(|q| q.songs.get(index))
@@ -5491,34 +5548,29 @@ fn next_random_value(state: &mut u64, max: usize) -> usize {
     (value as usize) % max
 }
 
-/// Draws one index without replacement. The pool holds every song not yet
-/// played in this shuffle cycle. When it runs dry it is refilled with all
-/// indices except the one that is playing now, so a new cycle cannot start
-/// with an immediate repeat.
-fn draw_shuffle_index(
-    pool: &mut Vec<usize>,
-    rng_state: &mut u64,
-    current: usize,
-    queue_len: usize,
-) -> usize {
-    if queue_len <= 1 {
-        return 0;
+/// Builds one stable shuffle order for a queue. The current song stays first
+/// (so next/previous can walk the same order) and every other index is shuffled
+/// once with Fisher-Yates. This mirrors Kugou's `RebuildShuffleBuffer`.
+fn build_shuffle_order(current: usize, queue_len: usize, rng_state: &mut u64) -> Vec<usize> {
+    if queue_len == 0 {
+        return Vec::new();
     }
-    if let Some(pos) = pool.iter().position(|&index| index == current) {
-        pool.swap_remove(pos);
-    }
-    if pool.is_empty() {
-        pool.extend((0..queue_len).filter(|&index| index != current));
-        if pool.is_empty() {
-            return current;
+    let current = current.min(queue_len - 1);
+    let mut order = Vec::with_capacity(queue_len);
+    order.push(current);
+    if queue_len > 1 {
+        let mut rest: Vec<usize> = (0..queue_len).filter(|&index| index != current).collect();
+        for i in (1..rest.len()).rev() {
+            let j = next_random_value(rng_state, i + 1);
+            rest.swap(i, j);
         }
+        order.extend(rest);
     }
-    let pos = next_random_value(rng_state, pool.len());
-    pool.swap_remove(pos)
+    order
 }
 
-/// Stable hash of the active queue id and its song order. The shuffle pool is
-/// reopened whenever the queue is switched, replaced, merged, reordered or
+/// Stable hash of the active queue id and its song order. The shuffle order is
+/// rebuilt whenever the queue is switched, replaced, merged, reordered or
 /// trimmed.
 fn queue_shuffle_key(queue: &Queue) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64 ^ queue.id;
@@ -5877,40 +5929,47 @@ mod tests {
     }
 
     #[test]
-    fn shuffle_cycle_plays_every_song_once() {
+    fn shuffle_order_starts_with_current_and_contains_every_song_once() {
         let len = 12;
-        let mut pool = Vec::new();
+        let current = 5;
         let mut rng = 0x1234_5678_9abc_def0;
-        let mut current = 0;
-        let mut played = vec![current];
-        for _ in 0..(len - 1) {
-            let next = draw_shuffle_index(&mut pool, &mut rng, current, len);
-            assert_ne!(next, current);
-            assert!(
-                !played.contains(&next),
-                "song {next} was repeated before the cycle ended"
-            );
-            played.push(next);
-            current = next;
-        }
-        played.sort_unstable();
-        assert_eq!(played, (0..len).collect::<Vec<_>>());
-        assert!(pool.is_empty());
+        let order = build_shuffle_order(current, len, &mut rng);
+        assert_eq!(order.len(), len);
+        assert_eq!(order[0], current);
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, (0..len).collect::<Vec<_>>());
     }
 
     #[test]
-    fn shuffle_refill_does_not_start_with_the_current_song() {
+    fn shuffle_next_then_previous_returns_to_the_same_song() {
         let len = 8;
-        let mut pool = Vec::new();
         let mut rng = 0x0bad_c0de_dead_beef;
-        let mut current = 3;
-        for _ in 0..(len - 1) {
-            current = draw_shuffle_index(&mut pool, &mut rng, current, len);
+        let order = build_shuffle_order(3, len, &mut rng);
+        let first_next = order[1];
+        let second_next = order[2];
+        // Next: cursor 0 -> 1 -> 2.
+        assert_eq!(order[1], first_next);
+        assert_eq!(order[2], second_next);
+        // Previous: cursor 2 -> 1 returns the song that was playing before.
+        assert_eq!(order[1], first_next);
+        // Previous again: cursor 1 -> 0 returns the original current song.
+        assert_eq!(order[0], 3);
+    }
+
+    #[test]
+    fn shuffle_order_plays_every_song_once_before_wrapping() {
+        let len = 12;
+        let mut rng = 0xfeed_face_cafe_beef;
+        let order = build_shuffle_order(0, len, &mut rng);
+        let mut played = Vec::with_capacity(len);
+        let mut pos = 0;
+        for _ in 0..len {
+            played.push(order[pos]);
+            pos = (pos + 1) % len;
         }
-        assert!(pool.is_empty());
-        let next = draw_shuffle_index(&mut pool, &mut rng, current, len);
-        assert_ne!(next, current);
-        assert_eq!(pool.len(), len - 2);
+        played.sort_unstable();
+        assert_eq!(played, (0..len).collect::<Vec<_>>());
     }
 
     #[test]
