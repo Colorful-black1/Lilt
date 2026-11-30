@@ -916,6 +916,38 @@ pub fn lyrics_seek_time(line_time: f64, offset_ms: i64) -> f64 {
     (line_time + offset_ms as f64 / 1000.0).max(0.0)
 }
 
+/// Fraction of one lyric line that has already been sung, from 0 to 1.
+///
+/// LRC only carries line timestamps, so this is a continuous wipe between this
+/// line and the next non-empty one. Very long instrumental gaps are capped at
+/// eight seconds so the line does not crawl for half a minute.
+pub fn lyric_line_progress(
+    lyrics: &[(f64, String)],
+    index: usize,
+    position: f64,
+    offset_ms: i64,
+) -> f32 {
+    let Some((start, line)) = lyrics.get(index) else {
+        return 0.0;
+    };
+    if line.trim().is_empty() {
+        return 0.0;
+    }
+    let timed = lyrics.iter().any(|(time, _)| *time > 0.0);
+    if !timed {
+        return 1.0;
+    }
+    let adjusted = lyrics_position(position, offset_ms);
+    let next = lyrics
+        .iter()
+        .skip(index + 1)
+        .find(|(_, line)| !line.trim().is_empty())
+        .map(|(time, _)| *time);
+    let span = next.unwrap_or(*start + 6.0);
+    let span = (span - start).clamp(0.5, 8.0);
+    ((adjusted - start) / span).clamp(0.0, 1.0) as f32
+}
+
 pub fn export_m3u(path: &Path, songs: &[Song]) -> std::io::Result<()> {
     let file = File::create(path)?;
     let mut out = BufWriter::new(file);

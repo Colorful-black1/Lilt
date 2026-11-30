@@ -135,8 +135,9 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - Playback through a local Symphonia decoder with content-aware probing, so M4A/MP4
   files play even when they use a `.mp3` name and damaged files report an error instead
   of closing the player; pause/resume, seek, next/previous (10-second replay
-  rule), gapless preload, repeat off/all/one, shuffle (a full random cycle: every
-  queue song plays once before anything repeats), volume, 0.50–3.00× speed,
+  rule; skipping while paused starts the new track playing), gapless preload, repeat
+  off/all/one, shuffle (a fixed precomputed order: current song first, every other queue
+  song shuffled once, with previous/next walking the same order), volume, 0.50–3.00× speed,
   ReplayGain tag application, the target's 0–4000 ms play/pause volume fades (250 ms
   steps) with its own quadratic curves, and a sleep timer with custom hours/minutes, N
   songs, the five-entry histories, "wait until the song ends" and "fade out the last song".
@@ -149,7 +150,13 @@ Set `LILT_DATA_DIR` to use a different data folder.
   transport group stays at the window centre and previous/next align with play
   regardless of the song title length. The mini bar and the full player transport share
   `widgets::transport_controls`, including the same 44 px play/pause button, so the
-  two surfaces keep identical button weight, hit area and screen-bottom baseline. The full
+  two surfaces keep identical button weight, hit area and screen-bottom baseline. One
+  playback-mode button cycles in-order → repeat-all → repeat-one → shuffle, so the four
+  modes are mutually exclusive and the icon always describes what happens at the end of
+  the queue (the same single control as the Android app). The independent shuffle and
+  repeat toggles are gone from every transport. The bar's trailing slot is a working
+  favourite heart; the full player already shows the heart beside the cover, so it keeps
+  a symmetric empty slot there and the play button stays centred. The full
   player reserves extra vertical paint room around that row, and the timed seek row does
   the same for its thumb, so hover and focus glows keep their round top and bottom edges
   instead of being clipped by the row rectangles.
@@ -161,13 +168,14 @@ Set `LILT_DATA_DIR` to use a different data folder.
   as the persistent mini player, so the button neither shifts nor clips when switching
   surfaces. Dragging the seek row shows a time bubble and
   the filled part uses the theme accent. Quick actions sit at the two outer edges while
-  shuffle, previous, play/pause, next and repeat stay exactly centred; medium windows use
-  short labels and the narrowest windows use icons, so no control is clipped. Maximized
+  the playback-mode, previous, play/pause and next buttons stay exactly centred; medium
+  windows use short labels and the narrowest windows use icons, so no control is clipped. Maximized
   windows expand the content instead of leaving side bars, and the left cover group is
   vertically balanced. The current line follows playback, is kept in the middle, and has a
-  short accent underline. Clicking any timed line seeks to it. Lyric colours follow the
-  active pack: the current line uses its accent, while played and unplayed lines use quieter
-  and stronger tints of its ink. The desktop-lyric colour overrides apply only to the
+  short accent underline. The active line also fills from left to right with the accent
+  colour as it is sung; clicking any timed line seeks to it. Lyric colours follow the
+  active pack: the active line fills toward its accent, while played and unplayed lines use
+  quieter and stronger tints of its ink. The desktop-lyric colour overrides apply only to the
   floating desktop overlay, so a warm-white desktop colour cannot erase unplayed lines on
   the light Genshin and Soft backdrops. Maximized windows expand the player content
   instead of leaving side bars; the left cover column grows up to 700 px and its cover,
@@ -183,10 +191,10 @@ Set `LILT_DATA_DIR` to use a different data folder.
   their emphasis, and the current line keeps the same playback clock. Page changes use a
   200 ms page-content fade-in without a full-screen scrim, and the player enters with a
   320 ms opacity/12 px rise from the page underneath. Both deliberately avoid a bright
-  overlay wash, which used to flash near-white when changing pages in a light theme. On Windows,
-  expanding the mini player tweens the native window from the mini
-  player's position to the saved main-window bounds over 260 ms, with reduced motion
-  skipping the tween. The full player also wears the selected theme pack:
+  overlay wash, which used to flash near-white when changing pages in a light theme.
+  Opening the full player from the mini player shows the main window at its saved bounds
+  immediately; the old 260 ms native `SetWindowPos` tween re-laid out the whole player on
+  every frame and made the transition stutter. The full player also wears the selected theme pack:
   parchment and gold rules for Teyvat, hazard strips and hard edges for New Eridu,
   purple glass and aurora for Neon, a quiet white page for Soft, and the wallpaper
   palette for Custom. An uploaded wallpaper is retained in settings but is rendered
@@ -277,7 +285,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - **Lyric timing and display.** Each song keeps its own offset (`-500`, `-100`, `+100`,
   `+500` ms and reset, limited to ±60 s); positive values delay the lyrics. Clicking a
   lyric line seeks to its adjusted time. The now-playing sheet follows playback and keeps
-  the active line in the middle. Settings has lyric font size (10–24 px) and opacity
+  the active line in the middle; the active line fills with accent colour according to
+  the current line's elapsed time. Settings has lyric font size (10–24 px) and opacity
   (30–100%) sliders with a live preview.
 - **Manual update check.** **Settings → About → Check for updates** shows the current version and the
   GitHub Releases URL. **Check for updates** queries the latest public release; when a newer
@@ -316,9 +325,12 @@ Set `LILT_DATA_DIR` to use a different data folder.
   diagonal cursors appear on hover. The default size is 900×190. `Ctrl+Alt+L` toggles the
   window.
 - **Mini player.** A compact always-on-top window with cover art, title/artist/album,
-  previous/play/next, shuffle/repeat, elapsed time and a seek bar. Its transport and seek
-  actions go through the same playback engine and stay in sync with the main window. The
-  header can be dragged; the expand button returns to the full player.
+  previous/play/next, the single playback-mode button, a favourite heart, elapsed time and
+  a seek bar. Its transport and seek actions go through the same playback engine and stay
+  in sync with the main window. The companion windows only repaint when something actually
+  changed — 60 fps while a track is playing, 4 fps when paused — instead of being woken on
+  every frame of the main window, so having the mini player open no longer slows the full
+  player down. The header can be dragged; the expand button returns to the full player.
 - **Windows SMTC.** The system media flyout gets the current title, artist, album, play
   state, position/duration, shuffle and repeat mode. Its play, pause, previous and next
   buttons drive the same playback state as the main window and the tray.

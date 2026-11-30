@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -222,9 +221,18 @@ fun ArtworkStage(
                     scaleX = scale.value * (0.94f + pulse * 0.06f)
                     scaleY = scale.value * (0.94f + pulse * 0.06f)
                 }
-                .blur(42.dp)
+                // A radial gradient gives the same soft halo as the old 42 dp
+                // RenderEffect blur without asking the GPU to allocate a
+                // full-size blur layer every time the cover breathes or the
+                // player page slides in.
                 .background(
-                    colors.tint.copy(alpha = 0.34f + pulse * 0.20f),
+                    Brush.radialGradient(
+                        colors = listOf(
+                            colors.tint.copy(alpha = 0.36f + pulse * 0.22f),
+                            colors.glow.copy(alpha = 0.14f + pulse * 0.08f),
+                            Color.Transparent,
+                        ),
+                    ),
                     RoundedCornerShape(42.dp),
                 ),
         )

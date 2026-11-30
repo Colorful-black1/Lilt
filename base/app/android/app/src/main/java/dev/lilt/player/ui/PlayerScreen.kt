@@ -125,6 +125,7 @@ import dev.lilt.player.PlayerUiState
 import dev.lilt.player.SleepUiState
 import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.inspectLyrics
+import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
 
@@ -890,6 +891,17 @@ private fun CompactLyrics(
 ) {
     val document = remember(text) { parseLrc(text.orEmpty()) }
     val lines = floatingLyricLines(document, positionMs, offsetMs)
+    val activeProgress = when {
+        document.isEmpty -> 0f
+        !document.timed -> 1f
+        lines.activeIndex >= 0 -> lyricLineProgress(
+            document,
+            lines.activeIndex,
+            positionMs,
+            offsetMs,
+        )
+        else -> 0f
+    }
     val alpha = opacity.coerceIn(0.35f, 1f)
     val activeSize = (fontSize + 3f).coerceIn(18f, 24f)
     val sideSize = (fontSize - 1f).coerceIn(12f, 16f)
@@ -939,8 +951,11 @@ private fun CompactLyrics(
         ) {
             Column(Modifier.weight(1f)) {
                 LyricStripLine(lines.before, sideSize, muted)
-                Text(
-                    lines.active.ifBlank { "♪" },
+                ProgressLyricText(
+                    text = lines.active.ifBlank { "♪" },
+                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    progressColor = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                    progress = activeProgress,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
@@ -948,7 +963,6 @@ private fun CompactLyrics(
                         lineHeight = (activeSize * 1.30f).sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                 )
                 LyricStripLine(lines.after, sideSize, muted)
             }

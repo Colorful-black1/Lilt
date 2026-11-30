@@ -722,6 +722,13 @@ fn player_bar(
     let gap = ui.spacing().item_spacing.x;
     let center_w = 330.0;
     let side_w = ((width - center_w - gap * 2.0) / 2.0).max(120.0);
+    let mode = PlaybackMode::from_settings(app.shuffle, app.repeat);
+    let favorite = current.as_ref().is_some_and(|song| song.favorite);
+    let favorite_label = if favorite {
+        app.t("Remove favorite", "取消收藏")
+    } else {
+        app.t("Favorite", "收藏")
+    };
     ui.allocate_ui_with_layout(
         Vec2::new(width, 56.0),
         Layout::left_to_right(Align::Center),
@@ -790,9 +797,6 @@ fn player_bar(
                             ui.label(RichText::new(subtitle).size(10.0).color(palette.faint));
                         },
                     );
-                    if !compact && current.as_ref().map(|s| s.favorite).unwrap_or(false) {
-                        UIHeart(ui, palette, 14.0);
-                    }
                 },
             );
 
@@ -806,24 +810,24 @@ fn player_bar(
                         widgets::transport_controls(
                             ui,
                             app.playing,
-                            app.shuffle,
-                            app.repeat,
+                            mode,
+                            Some(favorite),
                             palette,
                             44.0,
                             [
-                                app.t("Shuffle", "随机"),
+                                app.t("Playback mode", "播放模式"),
                                 app.t("Previous", "上一首"),
                                 app.t("Play / pause", "播放 / 暂停"),
                                 app.t("Next", "下一首"),
-                                app.t("Repeat", "循环"),
+                                favorite_label,
                             ],
                             0.0,
                         )
                     },
                 )
                 .inner;
-            if actions.shuffle {
-                app.toggle_shuffle();
+            if actions.cycle_mode {
+                app.cycle_playback_mode();
             }
             if actions.previous {
                 app.prev_track();
@@ -834,8 +838,10 @@ fn player_bar(
             if actions.next {
                 app.next_track(false);
             }
-            if actions.repeat {
-                app.cycle_repeat();
+            if actions.favorite {
+                if let Some(key) = app.current_key.clone() {
+                    app.toggle_favorite(&key);
+                }
             }
 
             // Right: volume, sleep, queue, expand
@@ -953,12 +959,6 @@ fn player_bar(
             );
         },
     );
-}
-
-fn UIHeart(ui: &mut Ui, palette: &Palette, size: f32) {
-    let _ = ui;
-    let _ = palette;
-    let _ = size;
 }
 
 /// Shared right-side queue drawer for the main window and the now-playing

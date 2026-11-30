@@ -104,6 +104,31 @@ fun activeLrcLine(document: LrcDocument, positionMs: Long, offsetMs: Int = 0): I
     return active
 }
 
+/**
+ * Fraction of one timed lyric line that has already been sung, 0..1.
+ * LRC only carries line timestamps, so this is a continuous wipe until the
+ * next non-empty line. Long instrumental gaps are capped at eight seconds so
+ * the line does not crawl for half a minute.
+ */
+fun lyricLineProgress(
+    document: LrcDocument?,
+    index: Int,
+    positionMs: Long,
+    offsetMs: Int,
+): Float {
+    if (document == null || document.lines.isEmpty()) return 0f
+    if (!document.timed) return 1f
+    val line = document.lines.getOrNull(index) ?: return 0f
+    if (line.text.isBlank()) return 0f
+    val next = document.lines
+        .drop(index + 1)
+        .firstOrNull { it.text.isNotBlank() }
+        ?.timeMs
+    val span = ((next ?: (line.timeMs + 6_000L)) - line.timeMs).coerceIn(500L, 8_000L)
+    val adjusted = lyricsPositionMs(positionMs, offsetMs)
+    return ((adjusted - line.timeMs).toFloat() / span).coerceIn(0f, 1f)
+}
+
 fun formatLrcTimestamp(timeMs: Long): String {
     val totalSeconds = (timeMs.coerceAtLeast(0) / 1000).toInt()
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)

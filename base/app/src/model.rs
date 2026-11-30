@@ -304,6 +304,52 @@ pub enum RepeatMode {
     One,
 }
 
+/// The four exclusive states shown by the single playback-mode control.
+/// `Shuffle` wins if an older state file has shuffle and repeat enabled at the
+/// same time, matching the Android player's migration rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackMode {
+    Sequential,
+    LoopAll,
+    RepeatOne,
+    Shuffle,
+}
+
+impl PlaybackMode {
+    pub fn from_settings(shuffle: bool, repeat: RepeatMode) -> Self {
+        if shuffle {
+            PlaybackMode::Shuffle
+        } else {
+            match repeat {
+                RepeatMode::Off => PlaybackMode::Sequential,
+                RepeatMode::All => PlaybackMode::LoopAll,
+                RepeatMode::One => PlaybackMode::RepeatOne,
+            }
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            PlaybackMode::Sequential => PlaybackMode::LoopAll,
+            PlaybackMode::LoopAll => PlaybackMode::RepeatOne,
+            PlaybackMode::RepeatOne => PlaybackMode::Shuffle,
+            PlaybackMode::Shuffle => PlaybackMode::Sequential,
+        }
+    }
+
+    pub fn shuffle_enabled(self) -> bool {
+        self == PlaybackMode::Shuffle
+    }
+
+    pub fn repeat_mode(self) -> RepeatMode {
+        match self {
+            PlaybackMode::LoopAll => RepeatMode::All,
+            PlaybackMode::RepeatOne => RepeatMode::One,
+            PlaybackMode::Sequential | PlaybackMode::Shuffle => RepeatMode::Off,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ConflictPolicy {
@@ -1549,6 +1595,24 @@ mod tests {
             Some([240, 230, 220])
         );
         assert!(parsed.settings.mini_player);
+    }
+
+    #[test]
+    fn playback_mode_cycles_through_the_four_exclusive_states() {
+        assert_eq!(
+            PlaybackMode::from_settings(false, RepeatMode::Off),
+            PlaybackMode::Sequential
+        );
+        assert_eq!(PlaybackMode::Sequential.next(), PlaybackMode::LoopAll);
+        assert_eq!(PlaybackMode::LoopAll.next(), PlaybackMode::RepeatOne);
+        assert_eq!(PlaybackMode::RepeatOne.next(), PlaybackMode::Shuffle);
+        assert_eq!(PlaybackMode::Shuffle.next(), PlaybackMode::Sequential);
+        assert_eq!(
+            PlaybackMode::from_settings(true, RepeatMode::One),
+            PlaybackMode::Shuffle
+        );
+        assert!(PlaybackMode::Shuffle.shuffle_enabled());
+        assert_eq!(PlaybackMode::LoopAll.repeat_mode(), RepeatMode::All);
     }
 
     #[test]

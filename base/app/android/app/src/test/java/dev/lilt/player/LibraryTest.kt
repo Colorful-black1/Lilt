@@ -23,6 +23,7 @@ import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.floatingLyricProgress
 import dev.lilt.player.library.formatAdjustedTimestamp
 import dev.lilt.player.library.letterOf
+import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.widgetProgress
 import dev.lilt.player.library.widgetTimeLabel
 import dev.lilt.player.library.lyricsPositionMs
@@ -359,6 +360,18 @@ class LibraryTest {
         assertEquals(1f / 3f, floatingLyricProgress(document, 16_000, 0), 0.001f)
         assertEquals(1f, floatingLyricProgress(parseLrc("One\nTwo"), 9_000, 0), 0.001f)
         assertEquals(0f, floatingLyricProgress(null, 9_000, 0), 0.001f)
+    }
+
+    @Test
+    fun lyricLineProgressCanTargetTheActiveLineInAnyPlayerSurface() {
+        val document = parseLrc(
+            "[00:10.00]First\n[00:12.00]Second\n[00:14.00]Third",
+        )
+        assertEquals(0.25f, lyricLineProgress(document, 0, 10_500, 0), 0.001f)
+        assertEquals(0.5f, lyricLineProgress(document, 1, 13_000, 0), 0.001f)
+        assertEquals(0.5f, lyricLineProgress(document, 1, 14_000, 1_000), 0.001f)
+        assertEquals(1f, lyricLineProgress(parseLrc("One\nTwo"), 0, 9_000, 0), 0.001f)
+        assertEquals(0f, lyricLineProgress(document, -1, 9_000, 0), 0.001f)
     }
 
     @Test

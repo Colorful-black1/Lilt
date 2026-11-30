@@ -119,7 +119,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Lyrics-first player.** The now-playing page uses the prototype order: cover, title and
   artist with the favourite heart, real local/year/duration badges, a three-line lyric
   strip, then the pinned seek bar and transport. The title and lyric strip are left aligned;
-  the active lyric uses the accent colour and the previous/next lines stay muted. Tapping
+  the active lyric fills from left to right with the accent colour as it is sung, while the
+  previous/next lines stay muted. Tapping
   the strip opens the immersive full-screen lyrics sheet with centred, auto-scrolling lines,
   tap-to-seek, source label, offset controls, seek bar and transport; the pencil opens the
   editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
@@ -152,7 +153,13 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   playback does not stop at the end and the next control always has an effect.
 - **System-bar aware layout.** The home mini player and the player transport apply the
   platform `navigationBars` inset, so their buttons sit above both gesture navigation and
-  the taller 3-button navigation bar. No fixed bar height is assumed.
+  the taller 3-button navigation bar. No fixed bar height is assumed. The mini player now
+  carries the same single playback-mode button as the full player (in-order, list loop,
+  single loop, shuffle) plus a working favourite heart beside play/next, so the mode and
+  the favourite state can be changed without opening the full player. Album-art colour
+  sampling runs on `Dispatchers.Default`, and the cover halo is a radial gradient instead
+  of a 42 dp `RenderEffect` blur, which removed the multi-frame hitch when the full player
+  opened from the mini player.
 - **Notification media actions.** The media card has favourite and floating-lyrics buttons
   alongside the transport. The transport is kept in the system's central play slot; on
   Android 12 and older the custom notification provider places the five actions in the
@@ -166,7 +173,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   loop and shuffle; its icon and label show the current state, and the choice is shared
   with the app and saved in settings.
   Saved LRC lyrics appear below the title in a five-line
-  window that highlights the current line and slides as playback advances; the line wraps
+  window that highlights the current line and fills it with the accent colour from left to
+  right as it is sung, then slides as playback advances; the line wraps
   to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
   (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern screen; it
   never bypasses the secure keyguard.
@@ -207,7 +215,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   paths never leave the device.
 - **Lyric timing and display** are adjustable. Each song keeps its own offset (`-500`,
   `-100`, `+100`, `+500` ms and reset, limited to ±60 s); positive values delay the lyrics.
-  The editor shows the adjusted timestamps and saves the offset with the text. Settings has
+  The player, full-screen lyrics and lock screen all fill the active line by its elapsed
+  time. The editor shows the adjusted timestamps and saves the offset with the text. Settings has
   lyric font size (12–24 sp) and opacity (35–100%) sliders with a live preview.
 - **Floating lyrics.** A compact always-on-top lyric outside the app. It shows only the
   current LRC line with the same per-song offset and opacity, plus a separate 18–44 sp
@@ -287,7 +296,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   notification controls, lock-screen controls, headset/Bluetooth media buttons, noisy
   headphone pause and audio focus.
 - Gapless-ready contiguous queue, previous-restarts-after-10-seconds, shuffle and the
-  three repeat modes.
+  three repeat modes. Previous/next are explicit play actions: if the player is paused,
+  the new track (or the restarted current track) starts playing immediately.
 - Up to 20 named queues, same-name Replace/Merge policy, M3U export and import with a
   tested round trip. Tapping a queue opens its song list; the play button still resumes the
   saved position.

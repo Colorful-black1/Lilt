@@ -156,11 +156,18 @@ class PlaybackService : MediaSessionService() {
 
         override fun previous() {
             val exo = player ?: return
-            if (exo.currentPosition > 10_000L) exo.seekTo(0) else exo.seekToPreviousMediaItem()
+            val controls = playback ?: return
+            if (exo.currentPosition > 10_000L) {
+                exo.seekTo(0)
+                // Restarting the current track is still a play action.
+                if (!exo.playWhenReady) controls.play()
+            } else {
+                controls.seekToPreviousMediaItem()
+            }
         }
 
         override fun next() {
-            player?.seekToNextMediaItem()
+            playback?.seekToNextMediaItem()
         }
 
         override fun close() {
@@ -931,6 +938,44 @@ class PlaybackService : MediaSessionService() {
             } else {
                 super.play()
             }
+        }
+
+        /**
+         * A skip button is an explicit play action. Media3 keeps
+         * `playWhenReady` unchanged across `seekToNext*`/`seekToPrevious*`, so
+         * a paused player would otherwise change tracks silently. Resume with
+         * the normal fade-in after the skip when the old track was paused.
+         */
+        override fun seekToNextMediaItem() {
+            cancelFade()
+            setVolumeNow(1f)
+            val resume = !playWhenReady
+            super.seekToNextMediaItem()
+            if (resume) play()
+        }
+
+        override fun seekToNext() {
+            cancelFade()
+            setVolumeNow(1f)
+            val resume = !playWhenReady
+            super.seekToNext()
+            if (resume) play()
+        }
+
+        override fun seekToPreviousMediaItem() {
+            cancelFade()
+            setVolumeNow(1f)
+            val resume = !playWhenReady
+            super.seekToPreviousMediaItem()
+            if (resume) play()
+        }
+
+        override fun seekToPrevious() {
+            cancelFade()
+            setVolumeNow(1f)
+            val resume = !playWhenReady
+            super.seekToPrevious()
+            if (resume) play()
         }
 
         override fun pause() {

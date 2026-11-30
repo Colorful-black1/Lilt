@@ -147,6 +147,9 @@ impl AudioEngine {
         // `h71.onClick` clamps play speed to 0.50..=3.00.
         sink.set_speed(speed.clamp(0.5, 3.0));
         sink.append(source);
+        // A fresh sink is normally playing, but make that explicit: a track
+        // started after pause must not inherit the old sink's paused state.
+        sink.play();
         if start > 0.1 {
             let _ = sink.try_seek(Duration::from_secs_f64(start));
         }

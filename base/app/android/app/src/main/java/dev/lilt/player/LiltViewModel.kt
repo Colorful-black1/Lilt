@@ -716,7 +716,14 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun previous() {
         _stopAfterNotice.value = false
         val player = controller ?: return
-        if (player.currentPosition > 10_000L) player.seekTo(0) else player.seekToPreviousMediaItem()
+        if (player.currentPosition > 10_000L) {
+            val wasPaused = !player.playWhenReady
+            player.seekTo(0)
+            // A previous command after pause must resume the restarted track.
+            if (wasPaused) player.play()
+        } else {
+            player.seekToPreviousMediaItem()
+        }
     }
 
     fun seekTo(positionMs: Long) {

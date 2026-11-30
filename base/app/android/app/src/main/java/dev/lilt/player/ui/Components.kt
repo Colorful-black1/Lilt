@@ -277,8 +277,16 @@ fun rememberCoverColors(albumId: Long): CoverColors {
             value = it
             return@produceState
         }
-        val bitmap = loadAlbumArt(albumId, context.contentResolver) ?: return@produceState
-        extractCoverColors(bitmap)?.let {
+        // Album-art decoding and the 56×56 colour sample are both off the main
+        // thread. The previous version sampled the bitmap after `loadAlbumArt`
+        // resumed on the UI dispatcher, which made the first open of a full
+        // player hitch for a whole frame on slower phones.
+        val extracted = withContext(Dispatchers.Default) {
+            val bitmap = loadAlbumArt(albumId, context.contentResolver)
+                ?: return@withContext null
+            extractCoverColors(bitmap)
+        }
+        extracted?.let {
             coverColorCache.put(albumId, it)
             value = it
         }
@@ -798,6 +806,7 @@ fun PlayerQueueBar(
 ) {
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
     val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
+    val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
     var showSaveQueue by remember { mutableStateOf(false) }
 
@@ -812,9 +821,12 @@ fun PlayerQueueBar(
         }
         MiniPlayer(
             state = state,
+            isFavorite = state.mediaId in favoriteIds,
             onOpen = onOpenPlayer,
             onToggle = vm::togglePlayPause,
             onNext = vm::next,
+            onCyclePlaybackMode = vm::cyclePlaybackMode,
+            onToggleFavorite = { if (state.mediaId > 0) vm.toggleFavorite(state.mediaId) },
         )
     }
 
@@ -850,7 +862,15 @@ fun PlayerQueueBar(
 }
 
 @Composable
-fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
+fun MiniPlayer(
+    state: PlayerUiState,
+    isFavorite: Boolean,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onCyclePlaybackMode: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
     AnimatedVisibility(
         visible = state.title.isNotBlank(),
         enter = slideInVertically(
@@ -928,7 +948,16 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit, o
                             )
                         }
                     }
-                    IconButton(onClick = onToggle) {
+                    PlaybackModeButton(
+                        shuffle = state.shuffle,
+                        repeatMode = state.repeatMode,
+                        enabled = state.mediaId > 0,
+                        onClick = onCyclePlaybackMode,
+                        showLabel = false,
+                        modifier = Modifier.size(40.dp),
+                        iconSize = 22.dp,
+                    )
+                    IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
                         AnimatedContent(
                             targetState = state.isPlaying,
                             transitionSpec = {
@@ -942,12 +971,24 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit, o
                                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = t("Play or pause", "播放或暂停"),
                                 tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(25.dp),
                             )
                         }
                     }
-                    IconButton(onClick = onNext) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = t("Next", "下一首"))
+                    IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Rounded.SkipNext,
+                            contentDescription = t("Next", "下一首"),
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
+                    FavoriteButton(
+                        favorite = isFavorite,
+                        enabled = state.mediaId > 0,
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.size(40.dp),
+                        iconSize = 22.dp,
+                    )
                 }
             }
         }

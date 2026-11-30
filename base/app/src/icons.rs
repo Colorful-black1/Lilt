@@ -18,6 +18,7 @@ pub enum Icon {
     Music,
     Queue,
     PlaylistAdd,
+    PlaylistPlay,
     Volume,
     VolumeMute,
     Close,
@@ -247,6 +248,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thicknes
             }
             line((0.34, 0.02), (0.34, 0.50));
             line((0.10, 0.26), (0.58, 0.26));
+        }
+        Icon::PlaylistPlay => {
+            // Three queue lines plus a play triangle, matching the weight of
+            // `PlaylistAdd` so the two "list" icons read as a pair.
+            for y in [-0.38, 0.0, 0.38] {
+                line((-0.56, y), (0.0, y));
+            }
+            poly(&[(0.08, -0.30), (0.54, 0.0), (0.08, 0.30)]);
         }
         Icon::Volume | Icon::VolumeMute => {
             poly(&[
@@ -630,5 +639,47 @@ pub fn icon_button_scaled(
         response.clone().on_hover_text(tooltip)
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn painted_shapes(icon: Icon) -> Vec<Shape> {
+        let ctx = egui::Context::default();
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                paint(
+                    ui.painter(),
+                    Rect::from_min_size(Pos2::ZERO, Vec2::splat(32.0)),
+                    icon,
+                    Color32::WHITE,
+                    2.0,
+                );
+            });
+        });
+        output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect()
+    }
+
+    /// The single playback-mode control shows this icon for in-order play; it
+    /// must read as "queue + play", not as an empty or broken glyph.
+    #[test]
+    fn playlist_play_icon_draws_three_lines_and_a_triangle() {
+        let shapes = painted_shapes(Icon::PlaylistPlay);
+        let lines = shapes
+            .iter()
+            .filter(|shape| matches!(shape, Shape::LineSegment { .. }))
+            .count();
+        let triangles = shapes
+            .iter()
+            .filter(|shape| matches!(shape, Shape::Path(_)))
+            .count();
+        assert_eq!(lines, 3, "one line per queue row");
+        assert_eq!(triangles, 1, "play triangle");
     }
 }

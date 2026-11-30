@@ -249,19 +249,6 @@ struct PlayFade {
     start_volume: f32,
 }
 
-/// Native geometry tween used when the mini player grows into the full
-/// window. All values are outer-window egui points; `to_inner` is kept for the
-/// final viewport command that re-syncs winit with the destination size.
-#[derive(Clone, Copy, Debug)]
-struct MiniExpand {
-    started: Instant,
-    from_pos: egui::Pos2,
-    from_size: egui::Vec2,
-    to_pos: egui::Pos2,
-    to_size: egui::Vec2,
-    to_inner: egui::Vec2,
-}
-
 pub struct LiltApp {
     pub state: Persisted,
     pub songs: Vec<Song>,
@@ -389,7 +376,6 @@ pub struct LiltApp {
     pub now_playing_since: Option<Instant>,
     was_now_playing: bool,
     main_window_hwnd: isize,
-    mini_expand: Option<MiniExpand>,
 }
 
 impl LiltApp {
@@ -599,7 +585,6 @@ impl LiltApp {
             now_playing_since: None,
             was_now_playing: false,
             main_window_hwnd: 0,
-            mini_expand: None,
         };
 
         app.companions.set_saved_geometry(
@@ -1076,7 +1061,6 @@ impl LiltApp {
     fn remember_window_geometry(&mut self, ctx: &egui::Context) {
         if self.screenshot.is_some()
             || self.hidden_to_tray
-            || self.mini_expand.is_some()
             || Instant::now() < self.window_geometry_guard_until
         {
             return;
@@ -1214,78 +1198,6 @@ impl LiltApp {
         }
         self.folder_path.hash(&mut hasher);
         hasher.finish()
-    }
-
-    /// Start the native mini-player → main-window geometry tween. The main
-    /// window is already visible; it jumps to the mini player's location at the
-    /// smallest legal desktop size, then grows back to its saved bounds.
-    fn start_mini_expand(&mut self, ctx: &egui::Context) {
-        if !cfg!(target_os = "windows")
-            || self.screenshot.is_some()
-            || self.main_window_hwnd == 0
-            || crate::ui::motion::reduce_motion()
-        {
-            return;
-        }
-        let (minimized, maximized, outer, inner) = ctx.input(|input| {
-            let viewport = input.viewport();
-            (
-                viewport.minimized.unwrap_or(false),
-                viewport.maximized.unwrap_or(false),
-                viewport.outer_rect,
-                viewport.inner_rect,
-            )
-        });
-        if self.hidden_to_tray || minimized || maximized {
-            return;
-        }
-        let (Some(outer), Some(inner)) = (outer, inner) else {
-            return;
-        };
-        if inner.width() < 200.0 || inner.height() < 200.0 {
-            return;
-        }
-        let geometry = self.companions.geometry();
-        let (Some(mini_pos), Some(mini_size)) = (geometry.mini_position, geometry.mini_size) else {
-            return;
-        };
-        let frame = (outer.size() - inner.size()).max(egui::Vec2::ZERO);
-        let start_size = egui::vec2(720.0, 540.0).min(inner.size()) + frame;
-        let start_pos = mini_pos + mini_size * 0.5 - start_size * 0.5;
-        if start_pos.distance(outer.min) < 2.0 && (start_size - outer.size()).length() < 2.0 {
-            return;
-        }
-        self.mini_expand = Some(MiniExpand {
-            started: Instant::now(),
-            from_pos: start_pos,
-            from_size: start_size,
-            to_pos: outer.min,
-            to_size: outer.size(),
-            to_inner: inner.size(),
-        });
-        self.window_geometry_guard_until = Instant::now() + Duration::from_millis(700);
-    }
-
-    fn update_mini_expand(&mut self, ctx: &egui::Context) {
-        let Some(expand) = self.mini_expand else {
-            return;
-        };
-        let t = (expand.started.elapsed().as_secs_f32() / crate::ui::motion::MINI_EXPAND_SECONDS)
-            .clamp(0.0, 1.0);
-        let eased = crate::ui::motion::ease_out_cubic(t);
-        let pos = expand.from_pos + (expand.to_pos - expand.from_pos) * eased;
-        let size = expand.from_size + (expand.to_size - expand.from_size) * eased;
-        let applied =
-            desktop::set_window_outer_rect(self.main_window_hwnd, pos.x, pos.y, size.x, size.y);
-        if !applied || t >= 1.0 {
-            self.mini_expand = None;
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(expand.to_inner));
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(expand.to_pos));
-            self.window_geometry_guard_until = Instant::now() + Duration::from_millis(800);
-            ctx.request_repaint();
-        } else {
-            ctx.request_repaint_after(Duration::from_millis(16));
-        }
     }
 
     pub fn song_by_key(&self, key: &str) -> Option<&Song> {
@@ -1662,6 +1574,12 @@ impl LiltApp {
             return;
         }
         self.playing = true;
+        // Starting a new track is an explicit play action even when the
+        // previous track was paused. Make sure the new sink is not left in
+        // the old sink's paused state.
+        if let Some(audio) = &self.audio {
+            audio.resume();
+        }
         // `MusicService.W` resume path: `ac.e0(k_b_fdid, 1)` starts a fade-in.
         // Only a start from a paused state fades; auto-advance (`MusicService.V`)
         // has no `ac.e0`/`ac.M` call. A track started from paused begins at
@@ -1931,7 +1849,13 @@ impl LiltApp {
         self.clear_stop_after_current();
         let pos = self.position();
         if !self.state.settings.previous_always && pos > crate::model::PREVIOUS_REPLAY_SECONDS {
+            let was_paused = !self.playing;
             self.seek_to(0.0);
+            // A skip command is a play action: restarting the current track
+            // after pause must resume it instead of leaving the seek silent.
+            if was_paused {
+                self.toggle_play();
+            }
             return;
         }
         let Some((len, current)) = self.active_queue().map(|q| (q.songs.len(), q.index)) else {
@@ -2229,6 +2153,38 @@ impl LiltApp {
         self.state.settings.repeat = self.repeat;
         self.dirty = true;
         self.save_now();
+    }
+
+    /// One control for all four playback modes. The states are exclusive so
+    /// the icon always describes exactly what will happen at the end of the
+    /// queue instead of showing shuffle and repeat as unrelated toggles.
+    pub fn cycle_playback_mode(&mut self) {
+        let mode = PlaybackMode::from_settings(self.shuffle, self.repeat).next();
+        let shuffle = mode.shuffle_enabled();
+        if self.shuffle != shuffle {
+            self.shuffle = shuffle;
+            self.reset_shuffle_cycle();
+            if shuffle {
+                let current = self.active_queue().map(|q| (q.index, q.songs.len()));
+                if let Some((index, len)) = current {
+                    self.ensure_shuffle_order(index, len);
+                }
+            }
+        }
+        self.repeat = mode.repeat_mode();
+        self.state.settings.shuffle = self.shuffle;
+        self.state.settings.repeat = self.repeat;
+        self.dirty = true;
+        self.save_now();
+        self.notify(
+            match mode {
+                PlaybackMode::Sequential => self.t("Play in order", "顺序播放"),
+                PlaybackMode::LoopAll => self.t("Repeat all", "列表循环"),
+                PlaybackMode::RepeatOne => self.t("Repeat one", "单曲循环"),
+                PlaybackMode::Shuffle => self.t("Shuffle", "随机播放"),
+            }
+            .to_owned(),
+        );
     }
 
     pub fn toggle_favorite(&mut self, key: &str) {
@@ -4910,7 +4866,13 @@ impl LiltApp {
             .as_deref()
             .map(|key| self.lyrics_offset_for(key))
             .unwrap_or(0);
-        let lyrics = self.lyrics.clone().unwrap_or_default();
+        // Only the desktop-lyrics viewport reads the lines, so a mini-player-only
+        // session does not deep-clone the whole sheet on every frame.
+        let lyrics = if self.state.settings.desktop_lyrics {
+            self.lyrics.clone().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let duration = current.as_ref().map(|song| song.duration).unwrap_or(0.0);
         let played_color = self
             .state
@@ -4977,6 +4939,7 @@ impl LiltApp {
                 CompanionAction::Previous => self.prev_track(),
                 CompanionAction::Next => self.next_track(false),
                 CompanionAction::Seek(seconds) => self.seek_to(seconds),
+                CompanionAction::CyclePlaybackMode => self.cycle_playback_mode(),
                 CompanionAction::ToggleShuffle => self.toggle_shuffle(),
                 CompanionAction::CycleRepeat => self.cycle_repeat(),
                 CompanionAction::ToggleFavorite => {
@@ -4987,7 +4950,6 @@ impl LiltApp {
                 CompanionAction::ShowMain => {
                     self.state.settings.mini_player = false;
                     self.mark_dirty();
-                    self.start_mini_expand(ctx);
                     self.show_main_window(ctx);
                 }
                 CompanionAction::CloseMini => {
@@ -5003,7 +4965,6 @@ impl LiltApp {
                     self.state.settings.mini_player = false;
                     self.now_playing = true;
                     self.mark_dirty();
-                    self.start_mini_expand(ctx);
                     self.show_main_window(ctx);
                 }
             }
@@ -5736,7 +5697,6 @@ impl eframe::App for LiltApp {
         self.apply_window_geometry(ctx);
         self.update_desktop(ctx, frame);
         self.handle_companion_actions(ctx);
-        self.update_mini_expand(ctx);
         self.update_theme(ctx);
         self.poll_scan();
         self.poll_lyrics_fetch();
@@ -5779,7 +5739,7 @@ impl eframe::App for LiltApp {
             // and a live spectrum. Keep it at display cadence while visible.
             ctx.request_repaint_after(Duration::from_millis(16));
         }
-        if self.page_transition_at.is_some() || self.mini_expand.is_some() {
+        if self.page_transition_at.is_some() {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
         if self.close_after_screenshot {

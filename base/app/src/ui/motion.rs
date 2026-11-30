@@ -17,8 +17,6 @@ pub const BACKDROP_SECONDS: f32 = 0.70;
 pub const PAGE_FADE_SECONDS: f32 = 0.20;
 /// The now-playing overlay fades in and lifts a few pixels.
 pub const PLAYER_ENTER_SECONDS: f32 = 0.32;
-/// Native window tween when the mini player expands into the full window.
-pub const MINI_EXPAND_SECONDS: f32 = 0.26;
 /// Right-side drawers slide in and back out at this duration. Keeping it close
 /// to the prototype's 340 ms makes the panel feel attached to the button.
 pub const DRAWER_SECONDS: f32 = 0.34;

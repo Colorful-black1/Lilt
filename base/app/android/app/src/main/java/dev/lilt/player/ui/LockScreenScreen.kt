@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import dev.lilt.player.LockScreenState
 import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.library.activeLrcLine
+import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -385,35 +386,49 @@ private fun LockScreenLyrics(
                     val line = document.lines[lineIndex]
                     val activeLine = highlighted && lineIndex == index
                     val distance = abs(lineIndex - index)
+                    val progress = if (activeLine) {
+                        lyricLineProgress(document, lineIndex, positionMs, offsetMs)
+                    } else {
+                        0f
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (activeLine) activeHeight else lineHeight),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            line.text,
-                            color = when {
-                                !timed -> Color.White.copy(alpha = 0.76f)
-                                activeLine -> Color.White
-                                distance == 0 -> Color.White.copy(alpha = 0.56f)
-                                distance == 1 -> Color.White.copy(alpha = 0.66f)
-                                distance == 2 -> Color.White.copy(alpha = 0.42f)
-                                else -> Color.White.copy(alpha = 0.26f)
-                            },
-                            style = if (activeLine) {
-                                activeStyle
-                            } else {
-                                TextStyle(
+                        if (activeLine) {
+                            ProgressLyricText(
+                                text = line.text,
+                                baseColor = Color.White,
+                                progressColor = MaterialTheme.colorScheme.primary,
+                                progress = progress,
+                                style = activeStyle,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                line.text,
+                                color = when {
+                                    !timed -> Color.White.copy(alpha = 0.76f)
+                                    distance == 0 -> Color.White.copy(alpha = 0.56f)
+                                    distance == 1 -> Color.White.copy(alpha = 0.66f)
+                                    distance == 2 -> Color.White.copy(alpha = 0.42f)
+                                    else -> Color.White.copy(alpha = 0.26f)
+                                },
+                                style = TextStyle(
                                     fontSize = if (compact) 14.sp else 15.sp,
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center,
-                                )
-                            },
-                            maxLines = if (activeLine) 2 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

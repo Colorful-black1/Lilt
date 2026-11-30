@@ -1,5 +1,5 @@
 use crate::icons::{self, Icon};
-use crate::model::{initials, RepeatMode, Song, ThemePack};
+use crate::model::{initials, PlaybackMode, Song, ThemePack};
 use crate::theme::{cover_palette, mix, with_alpha, Palette};
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, Response, RichText, Sense, Shape, Stroke,
@@ -376,11 +376,11 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
 
 #[derive(Default)]
 pub struct TransportAction {
-    pub shuffle: bool,
+    pub cycle_mode: bool,
     pub previous: bool,
     pub play_pause: bool,
     pub next: bool,
-    pub repeat: bool,
+    pub favorite: bool,
 }
 
 fn transport_metrics(play_size: f32) -> (f32, f32, f32, f32) {
@@ -400,15 +400,16 @@ pub fn transport_width(play_size: f32) -> f32 {
     transport_metrics(play_size).3
 }
 
-/// Shared shuffle / previous / play / next / repeat row used by both the
-/// full player dock and the persistent mini player. Keeping the same widget
-/// and `play_size` in both places keeps the pause button's visual weight and
-/// hit area identical when moving between the two surfaces.
+/// Shared playback-mode / previous / play / next row used by both the full
+/// player dock and the persistent player bar. One mode button keeps random,
+/// list-loop, single-loop and in-order playback mutually exclusive, matching
+/// the single control on Android. `favorite` is `None` on surfaces that already
+/// expose the heart elsewhere.
 pub fn transport_controls(
     ui: &mut Ui,
     playing: bool,
-    shuffle_on: bool,
-    repeat_mode: RepeatMode,
+    mode: PlaybackMode,
+    favorite: Option<bool>,
     palette: &Palette,
     play_size: f32,
     labels: [&str; 5],
@@ -424,21 +425,23 @@ pub fn transport_controls(
             .layout(Layout::left_to_right(Align::Center)),
     );
     child.spacing_mut().item_spacing.x = gap;
+    let (mode_icon, mode_color) = match mode {
+        PlaybackMode::Sequential => (Icon::PlaylistPlay, palette.muted),
+        PlaybackMode::LoopAll => (Icon::Repeat, palette.accent),
+        PlaybackMode::RepeatOne => (Icon::RepeatOne, palette.accent),
+        PlaybackMode::Shuffle => (Icon::Shuffle, palette.accent),
+    };
     if icons::icon_button(
         &mut child,
-        Icon::Shuffle,
+        mode_icon,
         edge,
-        if shuffle_on {
-            palette.accent
-        } else {
-            palette.muted
-        },
+        mode_color,
         with_alpha(palette.text, 16),
         labels[0],
     )
     .clicked()
     {
-        action.shuffle = true;
+        action.cycle_mode = true;
     }
     if icons::icon_button(
         &mut child,
@@ -470,26 +473,26 @@ pub fn transport_controls(
     {
         action.next = true;
     }
-    let repeat_icon = if repeat_mode == RepeatMode::One {
-        Icon::RepeatOne
+    if let Some(favorite) = favorite {
+        if icons::icon_button(
+            &mut child,
+            Icon::Heart,
+            edge,
+            if favorite {
+                palette.accent
+            } else {
+                palette.muted
+            },
+            with_alpha(palette.text, 16),
+            labels[4],
+        )
+        .clicked()
+        {
+            action.favorite = true;
+        }
     } else {
-        Icon::Repeat
-    };
-    if icons::icon_button(
-        &mut child,
-        repeat_icon,
-        edge,
-        if repeat_mode != RepeatMode::Off {
-            palette.accent
-        } else {
-            palette.muted
-        },
-        with_alpha(palette.text, 16),
-        labels[4],
-    )
-    .clicked()
-    {
-        action.repeat = true;
+        // Keep the play button centred when the heart is shown elsewhere.
+        child.add_space(edge);
     }
     action
 }

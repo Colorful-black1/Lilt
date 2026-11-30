@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.library.activeLrcLine
+import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.lyricsSeekMs
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
@@ -331,6 +332,16 @@ fun LyricsPlayerScreen(
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     .copy(alpha = alpha * emphasis)
                             }
+                            val activeProgress = if (isActive) {
+                                lyricLineProgress(
+                                    document,
+                                    index,
+                                    player.positionMs,
+                                    offsetMs,
+                                )
+                            } else {
+                                0f
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -346,18 +357,37 @@ fun LyricsPlayerScreen(
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text(
-                                    line.text,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(
-                                        fontSize = size.sp,
-                                        lineHeight = (size * 1.45f).sp,
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = color,
-                                )
+                                if (isActive) {
+                                    ProgressLyricText(
+                                        text = line.text,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        baseColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            .copy(alpha = alpha),
+                                        progressColor = MaterialTheme.colorScheme.primary
+                                            .copy(alpha = alpha),
+                                        progress = activeProgress,
+                                        style = TextStyle(
+                                            fontSize = size.sp,
+                                            lineHeight = (size * 1.45f).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                } else {
+                                    Text(
+                                        line.text,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = TextStyle(
+                                            fontSize = size.sp,
+                                            lineHeight = (size * 1.45f).sp,
+                                            fontWeight = FontWeight.Normal,
+                                        ),
+                                        color = color,
+                                    )
+                                }
                                 val translation = line.translation
                                 if (showTranslation && !translation.isNullOrBlank()) {
                                     Text(

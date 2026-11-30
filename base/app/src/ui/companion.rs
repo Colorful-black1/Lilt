@@ -7,7 +7,7 @@
 use crate::desktop::{CompanionWindowKind, LYRICS_DESIGN_HEIGHT};
 use crate::icons::{self, Icon};
 use crate::library;
-use crate::model::{format_duration, Language, RepeatMode};
+use crate::model::{format_duration, Language, PlaybackMode, RepeatMode};
 use crate::theme::{self, display_font, with_alpha, Palette};
 use crate::widgets;
 use eframe::egui::{
@@ -16,6 +16,7 @@ use eframe::egui::{
 };
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const LYRICS_VIEWPORT: &str = "lilt_desktop_lyrics";
 pub const LYRICS_UNLOCK_VIEWPORT: &str = "lilt_desktop_lyrics_unlock";
@@ -78,6 +79,7 @@ pub enum CompanionAction {
     Previous,
     Next,
     Seek(f64),
+    CyclePlaybackMode,
     ToggleShuffle,
     CycleRepeat,
     ToggleFavorite,
@@ -116,6 +118,12 @@ pub struct CompanionWindows {
     unlock_visible_last: bool,
     lyrics_needs_position: bool,
     mini_needs_position: bool,
+    last_lyrics_repaint: Instant,
+    last_mini_repaint: Instant,
+    /// Hash of everything the companion windows draw. A change forces an
+    /// immediate repaint so a click in the mini player updates its icon at
+    /// once, while a paused window otherwise stays idle.
+    last_signature: Option<u64>,
 }
 
 impl Default for CompanionWindows {
@@ -136,6 +144,9 @@ impl CompanionWindows {
             unlock_visible_last: false,
             lyrics_needs_position: false,
             mini_needs_position: false,
+            last_lyrics_repaint: Instant::now(),
+            last_mini_repaint: Instant::now(),
+            last_signature: None,
         }
     }
 
@@ -208,7 +219,12 @@ impl CompanionWindows {
             self.unlock_visible_last = false;
             return;
         };
+        let playing = snapshot.playing;
+        let now = Instant::now();
         let locked = snapshot.lyrics_locked;
+        let signature = snapshot_signature(&snapshot);
+        let changed = self.last_signature != Some(signature);
+        self.last_signature = Some(signature);
         if let Ok(mut slot) = self.snapshot.lock() {
             *slot = Some(snapshot.clone());
         }
@@ -260,6 +276,7 @@ impl CompanionWindows {
                     .with_transparent(true)
                     .with_mouse_passthrough(locked);
             }
+            let first_frame = self.lyrics_needs_position;
             if self.lyrics_needs_position {
                 builder = builder.with_position(position).with_inner_size(size);
                 self.lyrics_needs_position = false;
@@ -272,7 +289,15 @@ impl CompanionWindows {
             ctx.show_viewport_deferred(viewport_id, builder, move |ctx, _class| {
                 render_lyrics(ctx, &snapshot, &actions, &memory, &main_window);
             });
-            ctx.request_repaint_of(viewport_id);
+            let refresh = if playing {
+                Duration::from_millis(16)
+            } else {
+                Duration::MAX
+            };
+            if first_frame || changed || now.duration_since(self.last_lyrics_repaint) >= refresh {
+                ctx.request_repaint_of(viewport_id);
+                self.last_lyrics_repaint = now;
+            }
 
             if unlock_visible {
                 let puck_scale = lyrics_scale(size.y);
@@ -325,6 +350,7 @@ impl CompanionWindows {
                 .with_close_button(false)
                 .with_minimize_button(false)
                 .with_maximize_button(false);
+            let first_frame = self.mini_needs_position;
             if self.mini_needs_position {
                 builder = builder.with_position(position).with_inner_size(size);
                 self.mini_needs_position = false;
@@ -337,9 +363,47 @@ impl CompanionWindows {
             ctx.show_viewport_deferred(viewport_id, builder, move |ctx, _class| {
                 render_mini(ctx, &snapshot, &actions, &memory, &main_window);
             });
-            ctx.request_repaint_of(viewport_id);
+            let refresh = if playing {
+                Duration::from_millis(33)
+            } else {
+                Duration::MAX
+            };
+            if first_frame || changed || now.duration_since(self.last_mini_repaint) >= refresh {
+                ctx.request_repaint_of(viewport_id);
+                self.last_mini_repaint = now;
+            }
         }
     }
+}
+
+/// Everything the companion windows draw. The playhead itself gets a coarse
+/// one-second bucket: it keeps the 60 fps cadence in charge during playback but
+/// still repaints at once after a seek while paused, so a click in the mini
+/// player or the main window lands without the old 250 ms heartbeat delay.
+fn snapshot_signature(snapshot: &CompanionSnapshot) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    snapshot.title.hash(&mut hasher);
+    snapshot.artist.hash(&mut hasher);
+    snapshot.album.hash(&mut hasher);
+    snapshot.playing.hash(&mut hasher);
+    snapshot.has_song.hash(&mut hasher);
+    snapshot.favorite.hash(&mut hasher);
+    snapshot.shuffle.hash(&mut hasher);
+    (snapshot.repeat as u8).hash(&mut hasher);
+    snapshot.position.round().to_bits().hash(&mut hasher);
+    snapshot.duration.to_bits().hash(&mut hasher);
+    snapshot.volume.to_bits().hash(&mut hasher);
+    snapshot.lyrics.len().hash(&mut hasher);
+    snapshot.lyrics_offset_ms.hash(&mut hasher);
+    snapshot.lyrics_translation.hash(&mut hasher);
+    snapshot.lyrics_opacity.hash(&mut hasher);
+    snapshot.desktop_lyrics_font_size.to_bits().hash(&mut hasher);
+    snapshot.desktop_lyrics_played_color.hash(&mut hasher);
+    snapshot.desktop_lyrics_unplayed_color.hash(&mut hasher);
+    snapshot.lyrics_locked.hash(&mut hasher);
+    (snapshot.language == Language::Zh).hash(&mut hasher);
+    hasher.finish()
 }
 
 fn pair_pos(value: [f32; 2]) -> Option<egui::Pos2> {
@@ -646,35 +710,15 @@ fn lyric_pair(
 }
 
 /// How much of one lyric line has already been sung, from 0 to 1.
-///
-/// LRC only carries line timestamps, so the fill is a continuous wipe between
-/// this line and the next non-empty one. Very long instrumental gaps are capped
-/// at eight seconds so the line does not crawl for half a minute.
+/// Kept as a thin wrapper so desktop lyrics and the full player share the
+/// exact same timing rule.
 fn lyric_line_progress(
     lyrics: &[(f64, String)],
     index: usize,
     position: f64,
     offset_ms: i64,
 ) -> f32 {
-    let Some((start, line)) = lyrics.get(index) else {
-        return 0.0;
-    };
-    if line.trim().is_empty() {
-        return 0.0;
-    }
-    let timed = lyrics.iter().any(|(time, _)| *time > 0.0);
-    if !timed {
-        return 1.0;
-    }
-    let adjusted = library::lyrics_position(position, offset_ms);
-    let next = lyrics
-        .iter()
-        .skip(index + 1)
-        .find(|(_, line)| !line.trim().is_empty())
-        .map(|(time, _)| *time);
-    let span = next.unwrap_or(*start + 6.0);
-    let span = (span - start).clamp(0.5, 8.0);
-    ((adjusted - start) / span).clamp(0.0, 1.0) as f32
+    library::lyric_line_progress(lyrics, index, position, offset_ms)
 }
 
 fn lyrics_toolbar(
@@ -1120,6 +1164,9 @@ fn render_lyrics(
                 );
             }
         });
+    if snapshot.playing {
+        ctx.request_repaint_after(Duration::from_millis(16));
+    }
 }
 
 fn render_lyrics_unlock(
@@ -1341,22 +1388,40 @@ fn render_mini(
                 ui.horizontal(|ui| {
                     let group = 158.0;
                     ui.add_space(((ui.available_width() - group) * 0.5).max(0.0));
-                    let shuffle_color = if snapshot.shuffle {
-                        palette.accent
-                    } else {
-                        palette.muted
+                    let mode = PlaybackMode::from_settings(snapshot.shuffle, snapshot.repeat);
+                    let (mode_icon, mode_color, mode_label) = match mode {
+                        PlaybackMode::Sequential => (
+                            Icon::PlaylistPlay,
+                            palette.muted,
+                            snapshot.t("Play in order", "顺序播放"),
+                        ),
+                        PlaybackMode::LoopAll => (
+                            Icon::Repeat,
+                            palette.accent,
+                            snapshot.t("Repeat all", "列表循环"),
+                        ),
+                        PlaybackMode::RepeatOne => (
+                            Icon::RepeatOne,
+                            palette.accent,
+                            snapshot.t("Repeat one", "单曲循环"),
+                        ),
+                        PlaybackMode::Shuffle => (
+                            Icon::Shuffle,
+                            palette.accent,
+                            snapshot.t("Shuffle", "随机播放"),
+                        ),
                     };
                     if icons::icon_button(
                         ui,
-                        Icon::Shuffle,
+                        mode_icon,
                         24.0,
-                        shuffle_color,
+                        mode_color,
                         palette.surface_hi,
-                        snapshot.t("Shuffle", "随机"),
+                        mode_label,
                     )
                     .clicked()
                     {
-                        push_action(actions, main_window, CompanionAction::ToggleShuffle);
+                        push_action(actions, main_window, CompanionAction::CyclePlaybackMode);
                     }
                     if icons::icon_button(
                         ui,
@@ -1385,27 +1450,30 @@ fn render_mini(
                     {
                         push_action(actions, main_window, CompanionAction::Next);
                     }
-                    let repeat_icon = if snapshot.repeat == RepeatMode::One {
-                        Icon::RepeatOne
-                    } else {
-                        Icon::Repeat
-                    };
-                    let repeat_color = if snapshot.repeat != RepeatMode::Off {
+                    let heart_color = if snapshot.favorite {
                         palette.accent
+                    } else if snapshot.has_song {
+                        palette.text
                     } else {
-                        palette.muted
+                        palette.faint
+                    };
+                    let heart_label = if snapshot.favorite {
+                        snapshot.t("Remove favorite", "取消收藏")
+                    } else {
+                        snapshot.t("Favorite", "添加到我喜欢")
                     };
                     if icons::icon_button(
                         ui,
-                        repeat_icon,
+                        Icon::Heart,
                         24.0,
-                        repeat_color,
+                        heart_color,
                         palette.surface_hi,
-                        snapshot.t("Repeat", "循环"),
+                        heart_label,
                     )
                     .clicked()
+                        && snapshot.has_song
                     {
-                        push_action(actions, main_window, CompanionAction::CycleRepeat);
+                        push_action(actions, main_window, CompanionAction::ToggleFavorite);
                     }
                 });
             });
@@ -1465,6 +1533,9 @@ fn render_mini(
                 );
             }
         });
+    if snapshot.playing {
+        ctx.request_repaint_after(Duration::from_millis(33));
+    }
 }
 
 /// Used by the main window for the lyric header preview and for tests.

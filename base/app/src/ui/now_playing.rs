@@ -8,7 +8,7 @@
 use crate::app::{AbLoop, LiltApp, LyricsStatus, Modal};
 use crate::icons::{self, Icon};
 use crate::library;
-use crate::model::{format_duration, LyricsSource, Page, Song};
+use crate::model::{format_duration, LyricsSource, Page, PlaybackMode, Song};
 use crate::spectrum::BANDS;
 use crate::theme::{cover_palette, mix, with_alpha, CoverPalette, Palette};
 use crate::ui::motion;
@@ -190,8 +190,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let mut toggle_play = false;
     let mut next = false;
     let mut prev = false;
-    let mut toggle_shuffle = false;
-    let mut cycle_repeat = false;
+    let mut cycle_mode = false;
     let mut seek: Option<f64> = None;
     let mut toggle_fav = false;
     let mut open_queue = false;
@@ -415,11 +414,10 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                             position,
                             duration,
                             &mut seek,
-                            &mut toggle_shuffle,
+                            &mut cycle_mode,
                             &mut prev,
                             &mut toggle_play,
                             &mut next,
-                            &mut cycle_repeat,
                             &mut toggle_ab,
                             &mut toggle_stop_after,
                             &mut open_eq,
@@ -460,11 +458,8 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     if next {
         app.next_track(false);
     }
-    if toggle_shuffle {
-        app.toggle_shuffle();
-    }
-    if cycle_repeat {
-        app.cycle_repeat();
+    if cycle_mode {
+        app.cycle_playback_mode();
     }
     if let Some(value) = seek {
         app.seek_fraction(value);
@@ -1056,7 +1051,9 @@ fn right_pane(
             let active = Some(index) == active_line;
             let played = active_line.is_some_and(|current| index < current);
             let base_color = if active {
-                active_color
+                // The active line starts in the unplayed ink and is filled
+                // with the accent colour as its timestamp advances.
+                unplayed_color
             } else if played {
                 played_color
             } else {
@@ -1097,7 +1094,25 @@ fn right_pane(
             } else {
                 library::lyric_original(line)
             };
-            let response = lyric_line(ui, width, display_line, size, color, active, theme);
+            let progress = if active && lyrics_timed {
+                library::lyric_line_progress(lyrics, index, app.position(), *lyrics_offset_ms_out)
+            } else if played {
+                1.0
+            } else {
+                0.0
+            };
+            let progress_color = if active { active_color } else { color };
+            let response = lyric_line(
+                ui,
+                width,
+                display_line,
+                size,
+                color,
+                active,
+                progress,
+                progress_color,
+                theme,
+            );
             response.context_menu(|ui| {
                 if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
                     actions.candidates = true;
@@ -1205,6 +1220,8 @@ fn lyric_line(
     size: f32,
     color: Color32,
     active: bool,
+    progress: f32,
+    progress_color: Color32,
     theme: &PlayerTheme,
 ) -> egui::Response {
     let wrap_width = (width - 28.0).max(80.0);
@@ -1242,7 +1259,7 @@ fn lyric_line(
         ui.painter().rect_filled(
             Rect::from_center_size(rect.center(), Vec2::new(highlight_w, height - 4.0)),
             if theme.hard { 0.0 } else { 14.0 },
-            with_alpha(color, if theme.dark { 16 } else { 12 }),
+            with_alpha(progress_color, if theme.dark { 16 } else { 12 }),
         );
     }
     if !active && response.hovered() {
@@ -1262,10 +1279,40 @@ fn lyric_line(
                 Pos2::new(rect.center().x - half, underline_y),
                 Pos2::new(rect.center().x + half, underline_y),
             ],
-            Stroke::new(2.0, color),
+            Stroke::new(2.0, progress_color),
         );
     }
-    ui.painter().galley(main_position, main, color);
+    ui.painter().galley(main_position, main.clone(), color);
+    if active {
+        let progress = progress.clamp(0.0, 1.0);
+        if progress > 0.0 && progress_color != color {
+            let played_galley = ui.painter().layout(
+                original.to_owned(),
+                FontId::proportional(size),
+                progress_color,
+                wrap_width,
+            );
+            if progress >= 1.0 {
+                ui.painter().galley_with_override_text_color(
+                    main_position,
+                    played_galley,
+                    progress_color,
+                );
+            } else {
+                let clip = Rect::from_min_max(
+                    main_position,
+                    Pos2::new(
+                        main_position.x + played_galley.size().x * progress,
+                        main_position.y + played_galley.size().y,
+                    ),
+                )
+                .intersect(ui.clip_rect());
+                ui.painter()
+                    .with_clip_rect(clip)
+                    .galley_with_override_text_color(main_position, played_galley, progress_color);
+            }
+        }
+    }
     if let Some(galley) = translated {
         y += text_height - galley.size().y;
         let position = Pos2::new(rect.center().x - galley.size().x * 0.5, y);
@@ -1527,11 +1574,10 @@ fn transport_bar(
     position: f64,
     duration: f64,
     seek: &mut Option<f64>,
-    toggle_shuffle: &mut bool,
+    cycle_mode: &mut bool,
     prev: &mut bool,
     toggle_play: &mut bool,
     next: &mut bool,
-    cycle_repeat: &mut bool,
     toggle_ab: &mut bool,
     toggle_stop_after: &mut bool,
     open_eq: &mut bool,
@@ -1783,24 +1829,25 @@ fn transport_bar(
                         widgets::transport_controls(
                             ui,
                             app.playing,
-                            app.shuffle,
-                            app.repeat,
+                            PlaybackMode::from_settings(app.shuffle, app.repeat),
+                            // The heart lives beside the cover on this page.
+                            None,
                             op,
                             play_size,
                             [
-                                app.t("Shuffle", "随机"),
+                                app.t("Playback mode", "播放模式"),
                                 app.t("Previous", "上一首"),
                                 app.t("Play / pause", "播放 / 暂停"),
                                 app.t("Next", "下一首"),
-                                app.t("Repeat", "循环"),
+                                app.t("Favorite", "收藏"),
                             ],
                             widgets::TRANSPORT_VERTICAL_PAD,
                         )
                     },
                 )
                 .inner;
-            if actions.shuffle {
-                *toggle_shuffle = true;
+            if actions.cycle_mode {
+                *cycle_mode = true;
             }
             if actions.previous {
                 *prev = true;
@@ -1810,9 +1857,6 @@ fn transport_bar(
             }
             if actions.next {
                 *next = true;
-            }
-            if actions.repeat {
-                *cycle_repeat = true;
             }
 
             ui.allocate_ui_with_layout(

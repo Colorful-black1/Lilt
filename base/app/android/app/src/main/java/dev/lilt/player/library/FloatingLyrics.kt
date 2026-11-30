@@ -61,14 +61,7 @@ fun floatingLyricProgress(
     if (!document.timed) return 1f
     val index = activeLrcLine(document, positionMs, offsetMs)
     if (index < 0) return 0f
-    val start = document.lines[index].timeMs
-    val next = document.lines
-        .drop(index + 1)
-        .firstOrNull { it.text.isNotBlank() }
-        ?.timeMs
-    val span = ((next ?: (start + 6_000L)) - start).coerceIn(500L, 8_000L)
-    val adjusted = lyricsPositionMs(positionMs, offsetMs)
-    return ((adjusted - start).toFloat() / span).coerceIn(0f, 1f)
+    return lyricLineProgress(document, index, positionMs, offsetMs)
 }
 
 /** The five named accents, as opaque ARGB values for native overlay views. */
