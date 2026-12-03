@@ -5745,6 +5745,12 @@ impl eframe::App for LiltApp {
         let hidden = self.hidden_to_tray
             || ctx.input(|input| input.viewport().minimized.unwrap_or(false))
             || ctx.input(|input| input.viewport().occluded.unwrap_or(false));
+        if self.screenshot.is_some() {
+            // Screenshot runs use an inactive, always-at-the-bottom window.
+            // eframe 0.37 skips UI passes for occluded windows, so ask for
+            // painted passes until the capture callback has fired.
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
         if hidden
             && (self.state.settings.mini_player || self.state.settings.desktop_lyrics)
             && !self.companions.any_visible()
@@ -5774,11 +5780,14 @@ impl eframe::App for LiltApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let hidden = self.hidden_to_tray
-            || ctx.input(|input| input.viewport().minimized.unwrap_or(false))
-            || ctx.input(|input| input.viewport().occluded.unwrap_or(false));
+        let force_render = self.screenshot.is_some();
+        let hidden = !force_render
+            && (self.hidden_to_tray
+                || ctx.input(|input| input.viewport().minimized.unwrap_or(false))
+                || ctx.input(|input| input.viewport().occluded.unwrap_or(false)));
         // A hidden root may still be ticked so its floating companions survive;
-        // skip the full page layout in that case.
+        // skip the full page layout in that case. Screenshot runs always render
+        // even if the always-at-the-bottom window is technically occluded.
         if !hidden {
             crate::ui::render(self, ui);
         }
