@@ -5,12 +5,80 @@
 //! the Genshin gold corners, the ZZZ hazard strip, the Neon aurora wash and the
 //! Custom wallpaper layer. Everything is painted once per frame before the page
 //! and is clipped to the central panel.
+//!
+//! The Custom wallpaper is special: it is not a page decoration but the window
+//! surface itself. It is painted once across the whole client area in the
+//! background layer, and every panel then washes over it, so the caption bar,
+//! navigation column, player bar and page all share one continuous picture
+//! instead of the page reading as a framed card inside a dark window.
 
 use crate::model::ThemePack;
 use crate::theme::{mix, with_alpha, Palette};
 use eframe::egui::{self, Color32, Rect, Shape, Stroke, Ui};
 
-pub fn paint_content(ui: &Ui, palette: &Palette, custom_texture: Option<&egui::TextureHandle>) {
+/// Wash over the image where page content (rows, lyrics, tables) needs the
+/// most contrast.
+pub const WALLPAPER_CONTENT_WASH: u8 = 196;
+/// Wash over the chrome: caption bar, top bar, navigation column, player bar.
+/// Mostly empty space, so the picture is allowed to show through.
+pub const WALLPAPER_CHROME_WASH_DARK: u8 = 150;
+/// Light wallpapers keep a heavier wash because their palette uses dark ink.
+pub const WALLPAPER_CHROME_WASH_LIGHT: u8 = 202;
+
+/// Paints the Custom wallpaper once across the whole client area, underneath
+/// every panel. Returns whether a wallpaper is now behind the window chrome, so
+/// callers know their surfaces have to be washed instead of filled.
+pub fn paint_window(
+    ctx: &egui::Context,
+    palette: &Palette,
+    wallpaper: Option<&egui::TextureHandle>,
+) -> bool {
+    if palette.pack != ThemePack::Custom {
+        return false;
+    }
+    let Some(texture) = wallpaper else {
+        return false;
+    };
+    let rect = ctx.screen_rect();
+    ctx.layer_painter(egui::LayerId::background()).image(
+        texture.id(),
+        rect,
+        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    true
+}
+
+/// The wash the caption bar uses over the window wallpaper.
+pub fn chrome_wash(dark: bool) -> u8 {
+    if dark {
+        WALLPAPER_CHROME_WASH_DARK
+    } else {
+        WALLPAPER_CHROME_WASH_LIGHT
+    }
+}
+
+/// Page content fill. Translucent over a wallpaper so the image continues
+/// behind the panel's padding instead of drawing a dark frame around the page.
+pub fn content_fill(palette: &Palette, wallpaper: bool) -> Color32 {
+    if wallpaper {
+        with_alpha(palette.bg, WALLPAPER_CONTENT_WASH)
+    } else {
+        palette.bg
+    }
+}
+
+/// Chrome fill (top bar, navigation column, player bar). Translucent over a
+/// wallpaper so the whole window reads as one surface.
+pub fn chrome_fill(palette: &Palette, wallpaper: bool, base: Color32) -> Color32 {
+    if wallpaper {
+        with_alpha(base, chrome_wash(palette.dark))
+    } else {
+        base
+    }
+}
+
+pub fn paint_content(ui: &Ui, palette: &Palette) {
     let rect = ui.max_rect();
     match palette.pack {
         ThemePack::Classic => {}
@@ -18,21 +86,10 @@ pub fn paint_content(ui: &Ui, palette: &Palette, custom_texture: Option<&egui::T
         ThemePack::Zzz => zzz(ui, palette, rect),
         ThemePack::Neon => neon(ui, palette, rect),
         ThemePack::Soft => {}
-        ThemePack::Custom => custom(ui, palette, rect, custom_texture),
+        // The wallpaper is painted for the whole window in `paint_window`; the
+        // panel wash above it supplies the page contrast.
+        ThemePack::Custom => {}
     }
-}
-
-fn custom(ui: &Ui, palette: &Palette, rect: Rect, texture: Option<&egui::TextureHandle>) {
-    let painter = ui.painter();
-    if let Some(texture) = texture {
-        painter.image(
-            texture.id(),
-            rect,
-            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
-    painter.rect_filled(rect, 0.0, with_alpha(palette.bg, 196));
 }
 
 fn genshin(ui: &Ui, palette: &Palette, rect: Rect) {

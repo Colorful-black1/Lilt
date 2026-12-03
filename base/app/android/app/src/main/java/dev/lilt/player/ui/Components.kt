@@ -30,7 +30,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -999,6 +998,9 @@ fun MiniPlayer(
  * Three-zone transport: equal-width side boxes keep the previous / play /
  * next group exactly in the middle of the row, even when the side actions
  * change size or disappear.
+ *
+ * The play button answers a tap with the 90 ms press scale and the short icon
+ * cross-fade only; nothing else animates out of it on every state change.
  */
 @Composable
 fun CenteredTransport(
@@ -1016,7 +1018,6 @@ fun CenteredTransport(
     val primary = MaterialTheme.colorScheme.primary
     val primaryHi = lerp(primary, Color.White, 0.30f)
     val primaryLo = lerp(primary, Color.Black, 0.18f)
-    val reduceMotion = LocalReduceMotion.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1033,29 +1034,7 @@ fun CenteredTransport(
                 )
             }
             val playInteraction = remember { MutableInteractionSource() }
-            val ring = remember { Animatable(1f) }
-            var firstRing by remember { mutableStateOf(true) }
-            LaunchedEffect(isPlaying) {
-                if (firstRing) {
-                    firstRing = false
-                } else if (!reduceMotion) {
-                    ring.snapTo(0f)
-                    ring.animateTo(1f, tween(620, easing = LiltMotion.EaseOut))
-                }
-            }
             Box(contentAlignment = Alignment.Center) {
-                if (!reduceMotion && ring.value < 1f) {
-                    Box(
-                        modifier = Modifier
-                            .size(playSize)
-                            .graphicsLayer {
-                                scaleX = 1f + 0.5f * ring.value
-                                scaleY = 1f + 0.5f * ring.value
-                                alpha = 0.55f * (1f - ring.value)
-                            }
-                            .border(1.dp, primary.copy(alpha = 0.6f), CircleShape),
-                    )
-                }
                 val shape = CircleShape
                 Box(
                     modifier = Modifier

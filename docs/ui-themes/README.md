@@ -60,6 +60,20 @@ the app mark, title and window buttons are painted in the active pack's palette
 and surface language, with a themed accent line or hazard strip. It stays
 visible above the full-window player.
 
+Surface fills follow one rule: only the `custom` pack with an image has a
+translucent shell. `ui/skin.rs` paints the wallpaper once, in the background
+layer, across the whole client area, and then
+
+| Surface | Fill |
+| --- | --- |
+| Caption bar, top bar, navigation column, player bar | pack colour at `WALLPAPER_CHROME_WASH_*` alpha (150 dark / 202 light) |
+| Page content | `palette.bg` at `WALLPAPER_CONTENT_WASH` (196) |
+| Cards, dialogs, drawers | unchanged opaque `surface` |
+
+Every other pack keeps its opaque surfaces, so this never changes their
+contrast. The content wash is heavier than the chrome wash because rows and
+lyrics need more contrast than mostly-empty bars.
+
 The player page has no card frames around its cover, lyrics or transport areas:
 all three float directly on one full-window theme backdrop, separated only by
 spacing and the backdrop's own tint. Player lyric rows are theme-derived too:
@@ -73,7 +87,8 @@ pack is active; the other packs always use their own player surface. The
 spectrum is painted from the real 16-band decoder tap with interpolated bars, a
 three-stop vertical gradient,
 per-bar glow, peak caps and a faint instrument baseline. The compact bottom
-player bar intentionally has no seek row; seeking lives on the full player page.
+player bar keeps a thin, draggable seek line along its top edge; the full player
+page keeps the wide seek row.
 The mini bar and player dock share the same `widgets::transport_controls` row
 and 44 px play/pause button, pinned to the same screen-bottom baseline.
 
@@ -91,6 +106,9 @@ and 44 px play/pause button, pinned to the same screen-bottom baseline.
 
 Android copies the chosen image to `filesDir/themes/custom-wallpaper.<ext>` and samples
 a dominant accent from a 56 × 56 bitmap; the rest of the custom shell is dark glass.
+The dark base is painted even when no wallpaper is set, so the dark Custom scheme can
+never sit on the light Soft paper gradient. Choosing the pack without an image opens
+the picker immediately, and `Clear` also returns the app to Lilt Classic.
 
 QA screenshots for the packs live in `base/app/checks/theme-pack/`.
 

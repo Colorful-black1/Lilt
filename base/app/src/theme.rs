@@ -212,8 +212,10 @@ impl Palette {
                 border: Color32::from_rgb(0xDC, 0xD3, 0xC4),
                 border_strong: Color32::from_rgb(0xC9, 0xBD, 0xA9),
                 text: Color32::from_rgb(0x1E, 0x1A, 0x16),
-                muted: Color32::from_rgb(0x6F, 0x66, 0x5C),
-                faint: Color32::from_rgb(0x9A, 0x91, 0x85),
+                // Both secondary text tokens keep WCAG AA for normal text on
+                // the page and card fills: muted >= 6:1, faint >= 4.5:1.
+                muted: Color32::from_rgb(0x5D, 0x55, 0x4D),
+                faint: Color32::from_rgb(0x70, 0x69, 0x60),
                 accent,
                 accent_hi,
                 accent_lo,
@@ -240,7 +242,7 @@ impl Palette {
                 border_strong: Color32::from_rgb(0x30, 0x2A, 0x26),
                 text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
                 muted: Color32::from_rgb(0x9B, 0x92, 0x86),
-                faint: Color32::from_rgb(0x64, 0x5C, 0x53),
+                faint: Color32::from_rgb(0x80, 0x79, 0x70),
                 accent,
                 accent_hi,
                 accent_lo,
@@ -267,7 +269,7 @@ impl Palette {
                 border_strong: Color32::from_rgb(0x35, 0x30, 0x2C),
                 text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
                 muted: Color32::from_rgb(0xA3, 0x9A, 0x8E),
-                faint: Color32::from_rgb(0x6F, 0x67, 0x5D),
+                faint: Color32::from_rgb(0x84, 0x7D, 0x73),
                 accent,
                 accent_hi,
                 accent_lo,
@@ -313,8 +315,8 @@ impl Palette {
                 palette.border = Color32::from_rgb(0xDE, 0xD3, 0xBD);
                 palette.border_strong = Color32::from_rgb(0xC9, 0xB9, 0x9A);
                 palette.text = Color32::from_rgb(0x4A, 0x3F, 0x33);
-                palette.muted = Color32::from_rgb(0x66, 0x5B, 0x4C);
-                palette.faint = Color32::from_rgb(0x8C, 0x7F, 0x6C);
+                palette.muted = Color32::from_rgb(0x5E, 0x53, 0x45);
+                palette.faint = Color32::from_rgb(0x73, 0x66, 0x56);
                 palette.accent = Color32::from_rgb(0x28, 0x6E, 0x6A);
                 palette.accent_hi = Color32::from_rgb(0x3F, 0x9F, 0x9A);
                 palette.accent_lo = Color32::from_rgb(0x1F, 0x5A, 0x57);
@@ -339,7 +341,7 @@ impl Palette {
                 palette.border_strong = Color32::from_rgb(0x55, 0x55, 0x4A);
                 palette.text = Color32::from_rgb(0xF4, 0xF2, 0xE6);
                 palette.muted = Color32::from_rgb(0xA9, 0xA5, 0x8F);
-                palette.faint = Color32::from_rgb(0x6E, 0x6B, 0x5B);
+                palette.faint = Color32::from_rgb(0x89, 0x87, 0x77);
                 palette.accent = Color32::from_rgb(0xF5, 0xE0, 0x4A);
                 palette.accent_hi = Color32::from_rgb(0xFF, 0xF2, 0x7A);
                 palette.accent_lo = Color32::from_rgb(0xC9, 0xB7, 0x2E);
@@ -363,8 +365,8 @@ impl Palette {
                 palette.border = Color32::from_rgb(0x3B, 0x35, 0x50);
                 palette.border_strong = Color32::from_rgb(0x5A, 0x4F, 0x78);
                 palette.text = Color32::from_rgb(0xF0, 0xEE, 0xF8);
-                palette.muted = Color32::from_rgb(0x9A, 0x93, 0xB5);
-                palette.faint = Color32::from_rgb(0x6B, 0x64, 0x84);
+                palette.muted = Color32::from_rgb(0x9F, 0x99, 0xB9);
+                palette.faint = Color32::from_rgb(0x87, 0x82, 0x9D);
                 palette.accent = Color32::from_rgb(0xF4, 0x5B, 0xB6);
                 palette.accent_hi = Color32::from_rgb(0xFF, 0x8E, 0xD0);
                 palette.accent_lo = Color32::from_rgb(0xC4, 0x3A, 0x8E);
@@ -388,8 +390,8 @@ impl Palette {
                 palette.border = Color32::from_rgb(0xE6, 0xE3, 0xDC);
                 palette.border_strong = Color32::from_rgb(0xD5, 0xD0, 0xC5);
                 palette.text = Color32::from_rgb(0x3C, 0x41, 0x49);
-                palette.muted = Color32::from_rgb(0x6B, 0x71, 0x7B);
-                palette.faint = Color32::from_rgb(0x9A, 0xA0, 0xA8);
+                palette.muted = Color32::from_rgb(0x54, 0x5A, 0x63);
+                palette.faint = Color32::from_rgb(0x68, 0x6D, 0x75);
                 palette.accent = Color32::from_rgb(0x4F, 0x7A, 0x63);
                 palette.accent_hi = Color32::from_rgb(0x7F, 0xA8, 0x8F);
                 palette.accent_lo = Color32::from_rgb(0x3F, 0x66, 0x50);
@@ -430,6 +432,55 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
         lerp(a.b(), b.b()),
         lerp(a.a(), b.a()),
     )
+}
+
+fn srgb_channel_luminance(value: u8) -> f32 {
+    let value = value as f32 / 255.0;
+    if value <= 0.040_45 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// WCAG 2.x relative luminance of an opaque colour.
+pub fn relative_luminance(color: Color32) -> f32 {
+    0.2126 * srgb_channel_luminance(color.r())
+        + 0.7152 * srgb_channel_luminance(color.g())
+        + 0.0722 * srgb_channel_luminance(color.b())
+}
+
+/// WCAG 2.x contrast ratio between two opaque colours, from 1:1 to 21:1.
+pub fn contrast_ratio(foreground: Color32, background: Color32) -> f32 {
+    let first = relative_luminance(foreground);
+    let second = relative_luminance(background);
+    (first.max(second) + 0.05) / (first.min(second) + 0.05)
+}
+
+/// Pushes a secondary text colour toward the theme ink until it clears
+/// `target` against every supplied background. Wallpaper palettes are derived
+/// from arbitrary user images, so their muted/faint tokens cannot be fixed
+/// constants: this keeps the same visual weight as the named packs while
+/// guaranteeing readable normal text.
+fn readable_text(color: Color32, ink: Color32, backgrounds: &[Color32], target: f32) -> Color32 {
+    let clears = |candidate: Color32| {
+        backgrounds
+            .iter()
+            .all(|background| contrast_ratio(candidate, *background) >= target)
+    };
+    if clears(color) {
+        return color;
+    }
+    let (mut low, mut high) = (0.0_f32, 1.0_f32);
+    for _ in 0..24 {
+        let mid = (low + high) * 0.5;
+        if clears(mix(color, ink, mid)) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    mix(color, ink, high)
 }
 
 pub fn display_font(size: f32) -> FontId {
@@ -851,6 +902,19 @@ pub fn palette_from_wallpaper(pixels: &[u8]) -> Option<Palette> {
             cover.tint,
         )
     };
+    let surface_hi = mix(
+        surface,
+        if light {
+            Color32::BLACK
+        } else {
+            Color32::WHITE
+        },
+        0.06,
+    );
+    // The derived wallpaper palette has no hand-picked secondary tokens, so
+    // clamp them to the same readability floor as the named packs.
+    let muted = readable_text(mix(text, bg, 0.42), text, &[bg, surface, surface_hi], 6.0);
+    let faint = readable_text(mix(text, bg, 0.62), text, &[bg, surface, surface_hi], 4.5);
     Some(Palette {
         dark: !light,
         pack: ThemePack::Custom,
@@ -862,20 +926,12 @@ pub fn palette_from_wallpaper(pixels: &[u8]) -> Option<Palette> {
         bg_alt: mix(bg, Color32::BLACK, 0.18),
         sidebar,
         surface,
-        surface_hi: mix(
-            surface,
-            if light {
-                Color32::BLACK
-            } else {
-                Color32::WHITE
-            },
-            0.06,
-        ),
+        surface_hi,
         border: mix(surface, text, 0.14),
         border_strong: mix(surface, text, 0.26),
         text,
-        muted: mix(text, bg, 0.42),
-        faint: mix(text, bg, 0.62),
+        muted,
+        faint,
         accent,
         accent_hi: mix(accent, Color32::WHITE, 0.28),
         accent_lo: mix(accent, Color32::BLACK, 0.20),
@@ -960,5 +1016,66 @@ mod tests {
         assert!(cover_palette_from_image(&[], Color32::WHITE).is_none());
         let grey = [128u8, 128, 128, 255].repeat(64);
         assert!(cover_palette_from_image(&grey, Color32::WHITE).is_none());
+    }
+
+    #[test]
+    fn contrast_ratio_matches_wcag_reference_values() {
+        let white = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+        let black = Color32::from_rgb(0, 0, 0);
+        assert!((contrast_ratio(white, black) - 21.0).abs() < 0.01);
+        assert!((contrast_ratio(white, white) - 1.0).abs() < 0.001);
+        // #767676 on white is the canonical 4.54:1 example.
+        let grey = Color32::from_rgb(0x76, 0x76, 0x76);
+        assert!((contrast_ratio(grey, white) - 4.54).abs() < 0.05);
+    }
+
+    /// Every skin keeps normal secondary text readable: `muted` at 6:1 and
+    /// `faint` at 4.5:1 against both the page and card fills, while `faint`
+    /// stays the quieter of the two so the visual hierarchy is preserved.
+    #[test]
+    fn every_skin_keeps_secondary_text_readable() {
+        for pack in ThemePack::ALL {
+            for mode in [ThemeMode::Light, ThemeMode::Dark, ThemeMode::Black] {
+                let palette = Palette::for_pack(pack, mode, Accent::Ember, false, true);
+                for background in [palette.bg, palette.surface] {
+                    let muted = contrast_ratio(palette.muted, background);
+                    let faint = contrast_ratio(palette.faint, background);
+                    assert!(
+                        muted >= 6.0,
+                        "{pack:?} {mode:?}: muted {muted:.2}:1 on {background:?}"
+                    );
+                    assert!(
+                        faint >= 4.5,
+                        "{pack:?} {mode:?}: faint {faint:.2}:1 on {background:?}"
+                    );
+                    assert!(
+                        faint < muted,
+                        "{pack:?} {mode:?}: faint must stay quieter than muted"
+                    );
+                }
+            }
+        }
+    }
+
+    fn wallpaper_pixels(colors: &[(u8, u8, u8)]) -> Vec<u8> {
+        let mut pixels = Vec::new();
+        for index in 0..256 {
+            let (r, g, b) = colors[index % colors.len()];
+            pixels.extend_from_slice(&[r, g, b, 255]);
+        }
+        pixels
+    }
+
+    #[test]
+    fn wallpaper_palette_keeps_secondary_text_readable() {
+        let light = wallpaper_pixels(&[(250, 246, 236), (206, 192, 168)]);
+        let dark = wallpaper_pixels(&[(22, 27, 44), (62, 74, 96)]);
+        for pixels in [light, dark] {
+            let palette = palette_from_wallpaper(&pixels).expect("wallpaper palette");
+            for background in [palette.bg, palette.surface] {
+                assert!(contrast_ratio(palette.muted, background) >= 6.0);
+                assert!(contrast_ratio(palette.faint, background) >= 4.5);
+            }
+        }
     }
 }

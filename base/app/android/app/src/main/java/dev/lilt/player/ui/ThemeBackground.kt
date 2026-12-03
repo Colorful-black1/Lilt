@@ -42,8 +42,15 @@ fun LiltThemeBackground(modifier: Modifier = Modifier, content: @Composable () -
         ThemePack.Neon -> Brush.linearGradient(
             listOf(Color(0xFF2A1533), Color(0xFF14101F), Color(0xFF1E1930)),
         )
-        ThemePack.Soft, ThemePack.Custom -> Brush.verticalGradient(
+        ThemePack.Soft -> Brush.verticalGradient(
             listOf(Color(0xFFF7F6F2), Color(0xFFF1F0EA)),
+        )
+        // Custom always keeps its dark glass base. The wallpaper image is drawn
+        // on top of this layer when one is set, so clearing the image (or
+        // picking the pack before choosing one) can no longer pair the dark
+        // Custom scheme with the light Soft paper gradient.
+        ThemePack.Custom -> Brush.verticalGradient(
+            listOf(scheme.background, scheme.background),
         )
         ThemePack.Classic -> Brush.verticalGradient(
             listOf(scheme.background, scheme.background),

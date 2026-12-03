@@ -69,6 +69,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** A play is counted after this share of the track has been heard. */
@@ -280,6 +282,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     private var queueSaveGuardUntil = 0L
     private var cachedQueueIds: List<Long> = emptyList()
     private var queueIdsDirty = true
+    /** Serialises playlist edits so an undo never races the removal it reverts. */
+    private val playlistEditLock = Mutex()
 
     private val listener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -1169,7 +1173,22 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeSongsFromPlaylist(playlistId: Long, songs: List<SongEntity>) {
         if (songs.isEmpty()) return
-        viewModelScope.launch { repository.removeFromPlaylist(playlistId, songs.map { it.mediaId }) }
+        val ids = songs.map { it.mediaId }
+        viewModelScope.launch {
+            playlistEditLock.withLock { repository.removeFromPlaylist(playlistId, ids) }
+        }
+    }
+
+    /**
+     * Undoes a batch removal: every song goes back to the index it was cut
+     * from, so the playlist keeps the order it had before the removal.
+     */
+    fun restoreRemovedPlaylistSongs(playlistId: Long, songs: List<Pair<SongEntity, Int>>) {
+        if (songs.isEmpty()) return
+        val entries = songs.map { (song, index) -> song.mediaId to index }
+        viewModelScope.launch {
+            playlistEditLock.withLock { repository.restorePlaylistSongs(playlistId, entries) }
+        }
     }
 
     fun clearHistory() {

@@ -322,28 +322,6 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
         with_alpha(palette.accent_hi, if hovered { 92 } else { 72 }),
     );
 
-    // One-shot ring on every play/pause state change.
-    let now = ui.ctx().input(|input| input.time);
-    let last_id = ui.id().with("play-last-state");
-    let pulse_id = ui.id().with("play-ring-start");
-    let last = ui.ctx().data(|data| data.get_temp::<bool>(last_id));
-    if last.is_some() && last != Some(playing) {
-        ui.ctx().data_mut(|data| data.insert_temp(pulse_id, now));
-    }
-    ui.ctx().data_mut(|data| data.insert_temp(last_id, playing));
-    if let Some(start) = ui.ctx().data(|data| data.get_temp::<f64>(pulse_id)) {
-        let elapsed = now - start;
-        if (0.0..0.62).contains(&elapsed) {
-            let t = (elapsed / 0.62) as f32;
-            ui.painter().circle_stroke(
-                center,
-                radius * (1.0 + 0.5 * t),
-                Stroke::new(1.0, with_alpha(palette.accent, (140.0 * (1.0 - t)) as u8)),
-            );
-            ui.ctx().request_repaint();
-        }
-    }
-
     let play_scale = 0.55 + 0.45 * (1.0 - morph);
     let pause_scale = 0.55 + 0.45 * morph;
     if morph < 0.999 {

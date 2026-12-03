@@ -482,7 +482,8 @@ fun PlayerScreen(
                                 repeatMode = state.repeatMode,
                                 enabled = current != null,
                                 onClick = vm::cyclePlaybackMode,
-                                showLabel = false,
+                                showLabel = true,
+                                iconSize = 22.dp,
                                 modifier = Modifier.widthIn(min = 52.dp),
                             )
                         },

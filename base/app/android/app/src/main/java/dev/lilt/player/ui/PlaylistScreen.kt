@@ -28,21 +28,29 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlaylistScreen(
@@ -79,9 +88,21 @@ fun PlaylistScreen(
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         uri?.let { vm.exportPlaylist(playlistId, it) }
     }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val existingIds = remember(songs) { songs.map { it.mediaId }.toSet() }
+    var addSongs by remember { mutableStateOf(false) }
+    var addedSongs by remember { mutableStateOf<Int?>(null) }
+    val removedMessage = if (selectedSongs.size == 1) {
+        t("Removed 1 song", "已移除 1 首歌曲")
+    } else {
+        t("Removed ${selectedSongs.size} songs", "已移除 ${selectedSongs.size} 首歌曲")
+    }
+    val undoLabel = t("Undo", "撤销")
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             PlayerQueueBar(
                 vm = vm,
@@ -123,9 +144,22 @@ fun PlaylistScreen(
                         }
                         IconButton(
                             onClick = {
+                                val removed = selectedSongs.map { song ->
+                                    song to songs.indexOf(song)
+                                }
                                 vm.removeSongsFromPlaylist(playlistId, selectedSongs)
                                 selecting = false
                                 selectedIds = emptySet()
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = removedMessage,
+                                        actionLabel = undoLabel,
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        vm.restoreRemovedPlaylistSongs(playlistId, removed)
+                                    }
+                                }
                             },
                             enabled = selectedSongs.isNotEmpty(),
                         ) {
@@ -150,6 +184,9 @@ fun PlaylistScreen(
                             Text(t("Done", "完成"))
                         }
                     } else {
+                        IconButton(onClick = { addSongs = true }) {
+                            Icon(Icons.Rounded.PlaylistAdd, t("Add songs", "添加歌曲"))
+                        }
                         IconButton(
                             onClick = { reordering = true },
                             enabled = songs.isNotEmpty(),
@@ -244,9 +281,14 @@ fun PlaylistScreen(
                 EmptyState(
                     title = t("Nothing here yet", "列表还是空的"),
                     body = t(
-                        "Open a folder, tap the menu beside a song and add it to this playlist.",
-                        "打开文件夹，点歌曲旁的三点菜单，把它加入这个列表。",
+                        "Use Add songs to pick tracks from your library.",
+                        "点上方「添加歌曲」，从曲库中挑选歌曲吧。",
                     ),
+                    action = {
+                        Button(onClick = { addSongs = true }) {
+                            Text(t("Add songs", "添加歌曲"))
+                        }
+                    },
                 )
             } else {
                 if (reordering) {
@@ -320,6 +362,28 @@ fun PlaylistScreen(
         }
     }
 
+    if (addSongs) {
+        AddSongsToPlaylistSheet(
+            vm = vm,
+            playlistId = playlistId,
+            playlistName = playlist?.name.orEmpty(),
+            existingIds = existingIds,
+            onDismiss = { addSongs = false },
+            onAdded = { addedSongs = it },
+        )
+    }
+    val addedCount = addedSongs
+    if (addedCount != null) {
+        val addedMessage = if (addedCount == 1) {
+            t("Added 1 song", "已添加 1 首歌曲")
+        } else {
+            t("Added $addedCount songs", "已添加 $addedCount 首歌曲")
+        }
+        LaunchedEffect(addedCount) {
+            snackbarHostState.showSnackbar(addedMessage)
+            addedSongs = null
+        }
+    }
     if (rename) {
         TextPromptDialog(
             title = t("Rename playlist", "重命名歌单"),

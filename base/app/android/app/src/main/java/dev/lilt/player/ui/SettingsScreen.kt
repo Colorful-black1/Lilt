@@ -356,7 +356,15 @@ fun SettingsScreen(
                                 ChoicePill(
                                     if (language == "zh") pack.zh else pack.en,
                                     selected = themePack == pack.id,
-                                ) { vm.setThemePack(pack.id) }
+                                ) {
+                                    vm.setThemePack(pack.id)
+                                    // The custom pack is the wallpaper. Ask for
+                                    // one straight away instead of leaving the
+                                    // user on a shell with no image.
+                                    if (pack == ThemePack.Custom && customThemeImage == null) {
+                                        wallpaperPicker.launch("image/*")
+                                    }
+                                }
                             }
                         }
                     }
@@ -412,7 +420,15 @@ fun SettingsScreen(
                                 Text(t("Choose wallpaper", "选择壁纸"))
                             }
                             if (customThemeImage != null) {
-                                TextButton(onClick = { vm.setCustomThemeImage(null) }) {
+                                TextButton(
+                                    onClick = {
+                                        vm.setCustomThemeImage(null)
+                                        // Without a wallpaper the pack would only
+                                        // show its fallback shell, so return to a
+                                        // normal skin like the desktop build does.
+                                        vm.setThemePack(ThemePack.Classic.id)
+                                    },
+                                ) {
                                     Text(t("Clear", "清除"))
                                 }
                                 Text(

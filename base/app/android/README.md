@@ -13,8 +13,10 @@ Settings -> General -> Appearance offers six skins: **Lilt Classic**, **Teyvat**
 Classic keeps the existing light/dark/black selector and accent colours.
 
 **My Wallpaper** copies a gallery image into `filesDir/themes/`, samples a dominant
-accent from a 56 x 56 bitmap and paints the image behind a dark glass shell. `Clear`
-removes it. Theme tokens are documented in `docs/ui-themes/`.
+accent from a 56 x 56 bitmap and paints the image behind a dark glass shell. Picking the
+pack without an image opens the picker straight away, and the shell paints its dark base
+even with no image set. `Clear` removes the image and returns the app to Lilt Classic.
+Theme tokens are documented in `docs/ui-themes/`.
 
 The **提瓦特** (Teyvat) and **新艾利都** (New Eridu) packs are independent visual
 interpretations inspired by HoYoverse's *Genshin Impact* and *Zenless Zone
@@ -93,7 +95,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   is no longer a filter inside Library. Library keeps songs, albums, artists, recently
   added, the play-count Leaderboard, history and bookmarks. Album and artist detail
   pages support play all, shuffle, queue and playlist actions. Favourite hearts appear
-  in the library, folder, playlist, search and now-playing screens.
+  in the library, folder, playlist, search and now-playing screens. An empty Favorites page
+  offers a **Browse songs** button that jumps straight to Library → Songs instead of
+  dead-ending.
 - **Listening time.** The playback service records the time actually played into a
   local daily table, so today, this-week (Monday start) and all-time totals survive
   pauses, track changes and restarts. The home card switches between auto, minutes
@@ -102,14 +106,23 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   added, play count, last played, track number and file name sorting with an
   ascending/descending toggle that survives restarts. Chinese titles, artists, albums and
   folders use pinyin collation, and the A–Z strip uses the pinyin initial. Multi-select
-  supports batch favourite, queue and playlist actions; per-playlist multi-select removal
+  supports batch favourite, queue and playlist actions; on the Favorites page the batch
+  heart removes the selection from favourites instead of re-adding it, and rows that leave
+  the list drop out of the selection count. Per-playlist multi-select removal
   and a **locate current song** button remain in the app bar and song-list header.
+- **Playlist building and undo.** Playlist detail has an **Add songs** action in the app bar
+  and in the empty state. It opens a searchable, multi-select sheet that lists only tracks
+  the playlist does not contain yet, and reports the added count in a snackbar. Removing a
+  batch from a playlist shows `Removed n songs` with **Undo**, which hands the original
+  indexes to a single Room transaction so the exact previous order comes back.
 - **Playback queue sheet.** Song-list pages show a queue bar above the mini player. It opens
   the live queue from the bottom scrolled to the playing track, highlights the current row,
   and supports tap-to-play, move up/down, remove, save as a named queue and opening queue
   management.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
-  matching text, and keeps the last 12 queries for one-tap reuse.
+  matching text, and keeps the last 12 queries for one-tap reuse. Opening Search focuses the
+  field and raises the keyboard once; a restored query is left alone so the keyboard is not
+  forced open again.
 - **Grouped settings.** The settings root has General, Library, Playback, Lyrics, Data and
   About categories, each with its own back stack. The About page keeps the manual update
   check and install flow.
@@ -126,7 +139,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
   `current / remaining` bubble, and returns on release. The transport keeps play/pause at
   70 dp, previous/next at 48 dp and one playback-mode button on the right; the mode button
-  cycles in-order, list loop, single loop and shuffle. The seek bar, transport and
+  cycles in-order, list loop, single loop and shuffle and now prints its short label
+  (顺序 / 列表 / 单曲 / 随机) under the icon, so the active mode is readable without
+  opening a menu. The mini player keeps the icon-only variant with its accessibility label.
+  The seek bar, transport and
   quick-action row are pinned to the bottom; the cover stays large and the upper content
   scrolls on short screens or large font scales instead of pushing the controls away.
   The top-bar queue button now opens the live queue sheet (with its own **Manage queues**
@@ -136,7 +152,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   light parchment / white paper / hazard / neon backdrop so the player reads as part of
   the selected theme. The palette fades across song changes and drifts slowly. The cover
   breathes by 1.8 % only while playing, title/artist changes slide and fade, lyric lines
-  ease between emphasis sizes, and play/pause uses a short icon morph. The album page has
+  ease between emphasis sizes, and play/pause uses a short icon morph plus a 90 ms press
+  scale — there is no expanding ring on every state change. The album page has
   a grid/list toggle with a 30 ms stagger for the first cards. When
   **Settings → Playback → Audio visualizer** is on, a 16-band spectrum comes from a
   pass-through Media3 audio processor on the decoded left channel and uses the pack's
@@ -180,6 +197,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   never bypasses the secure keyguard.
   The setting defaults on and can be turned off or previewed in **Settings → Playback → Lock screen**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
+  With the system animator scale at 0 the unlock hint stops pulsing and lyric changes become
+  static fades.
 - **Session restore and playback-mode memory.** The single playback-mode control writes
   shuffle/repeat to settings and survives a restart. The playback service writes the last
   queue, song, index and

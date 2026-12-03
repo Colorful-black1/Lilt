@@ -686,6 +686,35 @@ pub fn vertical_gradient(painter: &Painter, rect: Rect, top: Color32, bottom: Co
     vertical_gradient_alpha(painter, rect, top, bottom);
 }
 
+/// Left-to-right colour ramp. The caption bar uses it to darken only the
+/// window-button cluster when a photo shows through the bar.
+pub fn horizontal_gradient(painter: &Painter, rect: Rect, left: Color32, right: Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: left,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: left,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_bottom(),
+        uv: egui::epaint::WHITE_UV,
+        color: right,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_top(),
+        uv: egui::epaint::WHITE_UV,
+        color: right,
+    });
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 fn vertical_gradient_alpha(painter: &Painter, rect: Rect, top: Color32, bottom: Color32) {
     let mut mesh = egui::Mesh::default();
     mesh.vertices.push(egui::epaint::Vertex {

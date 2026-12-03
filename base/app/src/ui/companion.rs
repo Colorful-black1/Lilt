@@ -398,7 +398,10 @@ fn snapshot_signature(snapshot: &CompanionSnapshot) -> u64 {
     snapshot.lyrics_offset_ms.hash(&mut hasher);
     snapshot.lyrics_translation.hash(&mut hasher);
     snapshot.lyrics_opacity.hash(&mut hasher);
-    snapshot.desktop_lyrics_font_size.to_bits().hash(&mut hasher);
+    snapshot
+        .desktop_lyrics_font_size
+        .to_bits()
+        .hash(&mut hasher);
     snapshot.desktop_lyrics_played_color.hash(&mut hasher);
     snapshot.desktop_lyrics_unplayed_color.hash(&mut hasher);
     snapshot.lyrics_locked.hash(&mut hasher);

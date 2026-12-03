@@ -18,7 +18,13 @@ Settings -> General -> Appearance offers six skins:
   **Neon** (glass and magenta), and **Soft** (paper, sage, generous whitespace) carry their
   own fixed palettes and density.
 - **My Wallpaper** copies a chosen image into `%APPDATA%\Lilt\themes\`, derives a palette
-  from it and paints it behind the content. `Clear` removes it.
+  from it and paints it across the whole window. `Clear` removes it and returns the app to
+  the Soft pack, so the window never keeps a wallpaper shell with no wallpaper. The image
+  is painted once in the background layer for the entire client area and every surface
+  washes over it — caption bar, top bar, navigation column, page padding and player bar —
+  so the wallpaper is one continuous picture instead of a card framed by dark bars. The
+  page-content wash is heavier than the chrome wash so rows and lyrics keep their
+  contrast on a busy photograph.
 
 > The 提瓦特 (Teyvat) and 新艾利都 (New Eridu) packs are independent visual
 > interpretations inspired by HoYoverse's *Genshin Impact* and *Zenless Zone
@@ -32,8 +38,8 @@ The main window is borderless and paints its own caption bar: a compact app mark
 wordmark on the left, themed minimise / maximise / close buttons on the right, drag to
 move and double-click to maximise. The caption surface follows each pack (parchment and
 gold for Teyvat, hazard tape for New Eridu, a neon gradient for NEON, quiet paper for
-Soft, wallpaper tint for Custom), so no native white Windows title bar sits above the
-themed UI.
+Soft, a translucent wash over the wallpaper for Custom), so no native white Windows title
+bar sits above the themed UI.
 
 ## Run
 
@@ -162,7 +168,10 @@ Set `LILT_DATA_DIR` to use a different data folder.
   instead of being clipped by the row rectangles.
 - **Lyrics-first now-playing page.** The overlay uses two columns: cover and song facts on
   the left, a large lyric sheet on the right, and a full-width seek row with a three-column
-  transport bar along the bottom. Cover, lyrics and transport float directly on the
+  transport bar along the bottom. Below roughly 840 px of content width it becomes a single
+  column instead: a compact 88–104 px cover header with the title, artist and quick actions,
+  then the lyric sheet across the full width, with the same seek row and centred transport.
+  Cover, lyrics and transport float directly on the
   full-window theme backdrop: there are no panel fills, card shadows, divider strokes or
   top rules between them. The play/pause row is anchored to the same screen-bottom baseline
   as the persistent mini player, so the button neither shifts nor clips when switching
@@ -204,9 +213,22 @@ Set `LILT_DATA_DIR` to use a different data folder.
   frozen while paused), rendered as 24–56 interpolated bars with a three-stop vertical
   gradient, per-bar glow, peak caps and a faint instrument baseline. The first three
   bands also drive the cover halo and background pulse. It is off the paint thread and
-  respects the Windows reduced-animation setting. The compact persistent player bar
-  deliberately has no seek row; seeking lives on the full player page. See
+  respects the Windows reduced-animation setting. The compact persistent player bar carries
+  a 2–3 px seek line along its top edge: click or drag it to seek, with a live
+  `current / total` bubble while dragging, so the mini player no longer needs the full
+  player page for a jump. See
   `../../docs/ui-motion-system.md` for the tokens.
+- **Clearer chrome and faster lists.** The top bar's theme control is a skin picker that
+  names the active pack and lists all six skins plus the five Classic light/dark modes, so a
+  named pack can no longer be "changed" by a button that only cycled Classic modes. The A-Z
+  rail is drawn only for title, filename, artist and album sorts, and its letters come from
+  the active sort field, so a click always lands near the letter you picked. Song tables are
+  virtualised with `ScrollArea::show_rows` (fixed header, only visible rows painted), which
+  keeps an 800+ track library scrolling smoothly. Windows narrower than about 980 px get a
+  volume button that opens a slider popup instead of losing the inline slider entirely, and
+  long queue/playlist lists inside dialogs scroll while their buttons stay on screen.
+  Secondary text tokens were raised to at least 4.5:1 contrast on every skin, and the
+  play/pause one-shot expanding ring is gone (press scale and icon morph remain).
 - **Add to playlist.** The player toolbar and every song row open a multi-select
   “Add to playlist” dialog with a favourites row, a create-and-add field, cover
   thumbnails and per-playlist song counts. Playlist detail adds **Add songs**,

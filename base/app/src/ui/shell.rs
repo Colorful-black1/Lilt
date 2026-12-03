@@ -14,13 +14,25 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
     let screen = ctx.screen_rect();
     let compact = screen.width() < 900.0;
 
+    // A Custom wallpaper is the window surface, not a page decoration: paint it
+    // once across the whole client area first, then let every panel wash over
+    // it. That removes the dark frame around the page and puts the same picture
+    // behind the caption bar, the top bar, the navigation column and the player
+    // bar.
+    let has_wallpaper = crate::ui::skin::paint_window(
+        ctx,
+        &palette,
+        app.custom_theme.as_ref().map(|theme| &theme.texture),
+    );
+    let chrome = |base: Color32| crate::ui::skin::chrome_fill(&palette, has_wallpaper, base);
+
     crate::ui::title_bar::render(app, ctx, &palette);
 
     egui::TopBottomPanel::top("top_bar")
         .exact_height(56.0)
         .frame(
             egui::Frame::NONE
-                .fill(palette.bg)
+                .fill(chrome(palette.bg))
                 .inner_margin(Margin::symmetric(16, 0)),
         )
         .show(ctx, |ui| {
@@ -39,18 +51,13 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         .exact_height(64.0)
         .frame(
             egui::Frame::NONE
-                .fill(palette.surface)
-                .inner_margin(Margin::symmetric(16, 4)),
+                .fill(chrome(palette.surface))
+                // Horizontal padding only: the 4 px progress strip and the
+                // 56 px transport row below it add up to the unchanged 64 px
+                // bar, so the transport stays on the panel centre line.
+                .inner_margin(Margin::symmetric(16, 0)),
         )
         .show(ctx, |ui| {
-            let rect = ui.max_rect();
-            ui.painter().line_segment(
-                [
-                    egui::pos2(rect.left(), rect.top()),
-                    egui::pos2(rect.right(), rect.top()),
-                ],
-                Stroke::new(1.0, mix(palette.surface, palette.text, 0.06)),
-            );
             player_bar(app, ctx, ui, &palette, compact);
         });
 
@@ -62,7 +69,7 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         .resizable(false)
         .frame(
             egui::Frame::NONE
-                .fill(palette.sidebar)
+                .fill(chrome(palette.sidebar))
                 .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
         )
         .show(ctx, |ui| {
@@ -100,7 +107,7 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
     egui::CentralPanel::default()
         .frame(
             egui::Frame::NONE
-                .fill(palette.bg)
+                .fill(crate::ui::skin::content_fill(&palette, has_wallpaper))
                 .inner_margin(Margin::symmetric(
                     if compact {
                         18
@@ -112,16 +119,15 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         )
         .show(ctx, |ui| {
             ui.set_opacity(page_opacity);
-            crate::ui::skin::paint_content(
-                ui,
-                &palette,
-                app.custom_theme.as_ref().map(|theme| &theme.texture),
-            );
+            crate::ui::skin::paint_content(ui, &palette);
             crate::ui::pages::render_page(app, ui, &palette, compact);
         });
 
     if app.now_playing {
         crate::ui::dialogs::now_playing(app, ctx);
+        if ctx.screen_rect().width() <= 980.0 {
+            full_player_volume(app, ctx, &palette);
+        }
     }
     if app.modal.is_some() {
         crate::ui::dialogs::modals(app, ctx);
@@ -136,7 +142,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
         Vec2::new(ui.available_width(), height),
         Layout::left_to_right(Align::Center),
         |ui| {
-            let right_reserve = if compact { 154.0 } else { 244.0 };
+            let right_reserve = if compact { 236.0 } else { 330.0 };
             let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
             let frame = egui::Frame::NONE
                 .fill(mix(palette.bg, palette.text, 0.045))
@@ -199,25 +205,10 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                 {
                     app.navigate(Page::Settings);
                 }
-                if icons::icon_button(
-                    ui,
-                    Icon::Theme,
-                    30.0,
-                    palette.muted,
-                    palette.surface_hi,
-                    app.t("Change theme", "切换主题"),
-                )
-                .clicked()
-                {
-                    app.state.settings.theme = match app.state.settings.theme {
-                        ThemeMode::Light => ThemeMode::Dark,
-                        ThemeMode::Dark => ThemeMode::Black,
-                        ThemeMode::Black => ThemeMode::DayNight,
-                        ThemeMode::DayNight => ThemeMode::System,
-                        ThemeMode::System => ThemeMode::Light,
-                    };
-                    app.mark_dirty();
-                }
+                // Discoverable theme switcher: the button shows the active
+                // skin and opens every skin (plus the five Classic light/dark
+                // modes) instead of silently cycling only the Classic modes.
+                theme_menu(app, ui, palette, compact);
                 let language_label = match app.lang() {
                     Language::En => "中文",
                     Language::Zh => "EN",
@@ -280,6 +271,94 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
             });
         },
     );
+}
+
+fn theme_mode_label(app: &LiltApp, mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::Light => app.t("Light", "浅色"),
+        ThemeMode::Dark => app.t("Dark", "深色"),
+        ThemeMode::Black => app.t("Black", "纯黑"),
+        ThemeMode::DayNight => app.t("Day/Night", "昼夜"),
+        ThemeMode::System => app.t("System", "跟随系统"),
+    }
+}
+
+/// The top-bar theme control. The combo box names the active skin and lists
+/// every skin; the five Classic light/dark modes live in the same popup so the
+/// old one-click cycle is no longer the only way to change the theme. Using the
+/// shared ComboBox keeps keyboard/mouse behaviour identical to the sort picker.
+fn theme_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
+    let pack = app.state.settings.theme_pack;
+    let mut label = pack.label(app.lang()).to_owned();
+    if pack == ThemePack::Classic && !compact {
+        label.push_str("  ·  ");
+        label.push_str(theme_mode_label(app, app.state.settings.theme));
+    }
+    let mut chosen_pack = None;
+    let mut chosen_mode = None;
+    egui::ComboBox::from_id_salt("top_bar_theme")
+        .selected_text(RichText::new(label).size(11.0).color(palette.muted))
+        .width(if compact { 104.0 } else { 196.0 })
+        // Tall enough for all six skins plus the five Classic light/dark
+        // modes without turning the picker into a scrolling list.
+        .height(420.0)
+        .show_ui(ui, |ui| {
+            // Denser rows than the default menu so the full skin + mode list
+            // fits a 720×540 window without scrolling.
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().interact_size.y = 24.0;
+            ui.set_min_width(196.0);
+            for candidate in ThemePack::ALL {
+                let selected = app.state.settings.theme_pack == candidate;
+                if ui
+                    .selectable_label(selected, candidate.label(app.lang()))
+                    .clicked()
+                {
+                    chosen_pack = Some(candidate);
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(app.t("Classic light / dark", "原味明暗模式"))
+                    .size(10.0)
+                    .color(palette.faint),
+            );
+            for mode in [
+                ThemeMode::Light,
+                ThemeMode::Dark,
+                ThemeMode::Black,
+                ThemeMode::DayNight,
+                ThemeMode::System,
+            ] {
+                let selected = app.state.settings.theme_pack == ThemePack::Classic
+                    && app.state.settings.theme == mode;
+                if ui
+                    .selectable_label(selected, theme_mode_label(app, mode))
+                    .clicked()
+                {
+                    chosen_mode = Some(mode);
+                }
+            }
+        });
+    #[cfg(debug_assertions)]
+    if std::env::var_os("LILT_THEME_MENU").is_some() {
+        // Screenshot automation: open the skin picker without a click. The
+        // ComboBox wraps the id salt in an `Id` before deriving its popup id.
+        let popup_id = ui
+            .make_persistent_id(egui::Id::new("top_bar_theme"))
+            .with("popup");
+        ui.memory_mut(|memory| memory.open_popup(popup_id));
+    }
+    if let Some(pack) = chosen_pack {
+        app.state.settings.theme_pack = pack;
+        app.mark_dirty();
+        ui.memory_mut(|memory| memory.close_popup());
+    } else if let Some(mode) = chosen_mode {
+        app.state.settings.theme_pack = ThemePack::Classic;
+        app.state.settings.theme = mode;
+        app.mark_dirty();
+        ui.memory_mut(|memory| memory.close_popup());
+    }
 }
 
 fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
@@ -710,6 +789,249 @@ fn nav_item(
     }
 }
 
+/// Progress line and seek handle for the persistent player bar. The line is
+/// 2–3 px tall, but the interactive strip is taller so grabbing it is easy.
+/// Dragging previews the target time in a bubble and only seeks on release;
+/// a plain click seeks immediately. With no loaded track the strip stays inert.
+fn player_bar_seek(app: &mut LiltApp, ctx: &egui::Context, ui: &mut Ui, palette: &Palette) {
+    let width = ui.available_width();
+    let (strip, _) = ui.allocate_exact_size(Vec2::new(width, 4.0), Sense::hover());
+    let duration = app.duration();
+    let seekable = app.current_song().is_some() && duration > 0.05;
+    let hit = Rect::from_min_max(strip.min, egui::pos2(strip.right(), strip.top() + 9.0));
+    let id = ui.id().with("player_bar_seek");
+    let response = ui.interact(
+        hit,
+        id,
+        if seekable {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        },
+    );
+    let hovered = seekable && response.hovered();
+    let dragged = seekable && response.dragged();
+    let pointer_fraction = response
+        .interact_pointer_pos()
+        .map(|pos| ((pos.x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0) as f64);
+    let progress = if duration > 0.0 {
+        (app.position() / duration).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let mut preview = None;
+    if dragged {
+        preview = pointer_fraction;
+        if let Some(value) = preview {
+            // Remember the last previewed fraction: on the release frame egui
+            // no longer reports an interaction pointer position.
+            ui.data_mut(|data| data.insert_temp(id.with("preview"), value));
+        }
+    }
+    #[cfg(debug_assertions)]
+    if preview.is_none() {
+        // Screenshot automation: render the drag bubble at a fixed position.
+        preview = std::env::var("LILT_SEEK_PREVIEW")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .map(|value| value.clamp(0.0, 1.0));
+    }
+    let shown = preview.unwrap_or(progress);
+
+    let rail_h = if hovered || dragged { 3.0 } else { 2.0 };
+    let rail = Rect::from_min_max(
+        egui::pos2(strip.left(), strip.center().y - rail_h * 0.5),
+        egui::pos2(strip.right(), strip.center().y + rail_h * 0.5),
+    );
+    ui.painter().rect_filled(
+        rail,
+        rail_h * 0.5,
+        with_alpha(palette.text, if hovered || dragged { 48 } else { 26 }),
+    );
+    let fill = Rect::from_min_size(
+        rail.min,
+        Vec2::new(rail.width() * shown as f32, rail.height()),
+    );
+    if shown > 0.0 {
+        let color = if seekable {
+            palette.accent
+        } else {
+            with_alpha(palette.accent, 90)
+        };
+        ui.painter().rect_filled(fill, rail_h * 0.5, color);
+    }
+    if hovered || dragged {
+        let thumb = egui::pos2(rail.left() + rail.width() * shown as f32, rail.center().y);
+        ui.painter()
+            .circle_filled(thumb, if dragged { 4.5 } else { 3.5 }, palette.accent);
+    }
+
+    let mut target = None;
+    if response.clicked() {
+        target = pointer_fraction;
+    }
+    if response.drag_stopped() {
+        target = ui
+            .data(|data| data.get_temp::<f64>(id.with("preview")))
+            .or(pointer_fraction);
+    }
+    if let Some(fraction) = target {
+        app.seek_fraction(fraction);
+    }
+
+    // Hover hints at the current position; dragging previews the seek target.
+    // Both use the same bubble so the bar never grows a second overlay row.
+    let hover_fraction = response
+        .hover_pos()
+        .map(|pos| ((pos.x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0) as f64);
+    let bubble = if let Some(fraction) = preview {
+        Some((
+            fraction,
+            format!(
+                "{} / {}",
+                format_duration(duration * fraction),
+                format_duration(duration)
+            ),
+        ))
+    } else if hovered {
+        hover_fraction.map(|fraction| {
+            (
+                fraction,
+                format!(
+                    "{} / {}",
+                    format_duration(app.position()),
+                    format_duration(duration)
+                ),
+            )
+        })
+    } else {
+        None
+    };
+    if let Some((fraction, label)) = bubble {
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("player_bar_seek_bubble"),
+        ));
+        let galley = painter.layout_no_wrap(label, FontId::monospace(10.5), palette.text);
+        let bubble_w = galley.size().x + 18.0;
+        let screen = ctx.screen_rect();
+        let anchor_x = rail.left() + rail.width() * fraction as f32;
+        let bubble = Rect::from_min_size(
+            egui::pos2(
+                (anchor_x - bubble_w * 0.5)
+                    .clamp(screen.left() + 4.0, screen.right() - bubble_w - 4.0),
+                (strip.top() - 29.0).max(screen.top() + 4.0),
+            ),
+            Vec2::new(bubble_w, 22.0),
+        );
+        painter.rect_filled(bubble, 8.0, palette.surface);
+        painter.rect_stroke(
+            bubble,
+            8.0,
+            Stroke::new(1.0, palette.border_strong),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(bubble.center() - galley.size() * 0.5, galley, palette.text);
+    }
+}
+
+/// Compact volume entry: an icon button that opens a small popup slider. Used
+/// wherever the inline slider does not fit (narrow player bar, narrow full
+/// player) so volume is never unreachable.
+fn volume_popup_button(
+    ui: &mut Ui,
+    app: &mut LiltApp,
+    palette: &Palette,
+    id_salt: &str,
+    fg: Color32,
+    bg: Color32,
+) {
+    let volume = app.state.settings.volume;
+    let icon = if volume <= 0.001 {
+        Icon::VolumeMute
+    } else {
+        Icon::Volume
+    };
+    let response = icons::icon_button(ui, icon, 26.0, fg, bg, app.t("Volume", "音量"));
+    let popup_id = ui.make_persistent_id(id_salt);
+    if response.clicked() {
+        ui.memory_mut(|memory| memory.toggle_popup(popup_id));
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var_os("LILT_VOLUME_POPUP").is_some() {
+        // Screenshot automation: show the compact volume slider without a click.
+        ui.memory_mut(|memory| memory.open_popup(popup_id));
+    }
+    let mut changed = None;
+    egui::popup_above_or_below_widget(
+        ui,
+        popup_id,
+        &response,
+        egui::AboveOrBelow::Above,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            ui.set_min_width(154.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(app.t("Volume", "音量"))
+                        .size(10.5)
+                        .color(palette.muted),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!("{}%", (volume * 100.0).round() as u32))
+                            .size(10.5)
+                            .color(palette.muted),
+                    );
+                });
+            });
+            ui.add_space(2.0);
+            let response = ui.allocate_ui_with_layout(
+                Vec2::new(154.0, 20.0),
+                Layout::left_to_right(Align::Center),
+                |ui| widgets::volume_slider(ui, volume, palette),
+            );
+            if let Some(value) = response.inner {
+                changed = Some(value);
+            }
+        },
+    );
+    if let Some(value) = changed {
+        app.set_volume(value);
+    }
+}
+
+/// Narrow full-player pages cover the persistent player bar, so they get their
+/// own volume entry anchored in the free space left of the queue button. The
+/// immersive player paints its own backdrop, so the icon uses that surface's
+/// ink instead of the page palette (a light Classic theme would otherwise draw
+/// a dark icon on the dark player backdrop).
+fn full_player_volume(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette) {
+    let seed = app
+        .current_song()
+        .map(|song| song.album.clone())
+        .unwrap_or_else(|| "Lilt".to_owned());
+    let cover = crate::theme::cover_palette(&seed, palette.accent, true);
+    let player_theme = crate::ui::player_theme::PlayerTheme::for_palette(palette, &cover);
+    let ink = player_theme.ink;
+    let screen = crate::ui::title_bar::content_rect(ctx);
+    let position = egui::pos2(screen.right() - 96.0, screen.top() + 11.0);
+    egui::Area::new(egui::Id::new("full_player_volume"))
+        .fixed_pos(position)
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            volume_popup_button(
+                ui,
+                app,
+                palette,
+                "full_player_volume_popup",
+                with_alpha(ink, 220),
+                with_alpha(ink, 20),
+            );
+        });
+}
+
 fn player_bar(
     app: &mut LiltApp,
     ctx: &egui::Context,
@@ -717,6 +1039,10 @@ fn player_bar(
     palette: &Palette,
     compact: bool,
 ) {
+    // A 4 px strip along the very top of the bar carries the progress line and
+    // its enlarged hit area. It is allocated before the 56 px row so the bar
+    // keeps its 64 px height and the transport keeps the panel centre.
+    player_bar_seek(app, ctx, ui, palette);
     let current = app.current_song().cloned();
     let width = ui.available_width();
     let gap = ui.spacing().item_spacing.x;
@@ -942,18 +1268,32 @@ fn player_bar(
                     {
                         app.open_sleep_timer();
                     }
-                    if width > 980.0 {
+                    // The threshold is the window width, not the inner row
+                    // width, so a 980 px window gets the compact entry and a
+                    // 981 px window keeps the inline slider.
+                    let narrow = ctx.screen_rect().width() <= 980.0;
+                    if !narrow {
                         ui.add_space(4.0);
-                        let mut volume = app.state.settings.volume;
+                        let volume = app.state.settings.volume;
                         let response = ui.allocate_ui_with_layout(
                             Vec2::new(104.0, 18.0),
                             Layout::left_to_right(Align::Center),
                             |ui| widgets::volume_slider(ui, volume, palette),
                         );
                         if let Some(value) = response.inner {
-                            volume = value;
-                            app.set_volume(volume);
+                            app.set_volume(value);
                         }
+                    } else {
+                        // Narrow windows keep a working volume entry: the icon
+                        // opens a small popup slider instead of the inline one.
+                        volume_popup_button(
+                            ui,
+                            app,
+                            palette,
+                            "player_bar_volume",
+                            palette.muted,
+                            palette.surface_hi,
+                        );
                     }
                 },
             );

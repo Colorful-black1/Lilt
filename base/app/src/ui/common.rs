@@ -13,21 +13,12 @@ pub fn page_header(
     app: &mut LiltApp,
     ui: &mut Ui,
     palette: &Palette,
-    eyebrow: &str,
     title: &str,
     subtitle: &str,
     actions: impl FnOnce(&mut LiltApp, &mut Ui),
 ) {
-    let _ = app;
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.label(
-                RichText::new(eyebrow.to_uppercase())
-                    .font(FontId::proportional(9.5))
-                    .color(palette.faint)
-                    .strong(),
-            );
-            ui.add_space(1.0);
             ui.label(
                 RichText::new(title)
                     .font(display_font(30.0))
@@ -150,7 +141,574 @@ pub fn selection_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     ui.add_space(8.0);
 }
 
-pub fn song_table(
+/// Row height of the shared song table. Virtualised lists must use the same
+/// value so scroll offsets, the locate-current jump and the A-Z rail agree.
+pub const SONG_ROW_HEIGHT: f32 = 46.0;
+
+/// The initial the A-Z rail offers for a song under the active sort order.
+/// Sorts that have no alphabetical meaning (duration, plays, dates, track
+/// number) return `None`, which hides the rail instead of jumping to a title
+/// position that does not match the visible order.
+pub fn index_char_for(song: &Song, sort: SortMode) -> Option<char> {
+    if sort == SortMode::Filename {
+        let file_name = song
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        return Some(chars_for_index(&file_name));
+    }
+    let basis = match sort {
+        SortMode::Title => song.display_title(),
+        SortMode::Artist => song.display_artist(),
+        SortMode::Album => song.display_album(),
+        _ => return None,
+    };
+    Some(chars_for_index(basis))
+}
+
+/// Whether the active sort order maps onto alphabet initials. The A-Z rail is
+/// only shown when this is true, so its jump always lands on a row that is near
+/// the clicked letter in the visible order.
+pub fn sort_has_index(sort: SortMode) -> bool {
+    matches!(
+        sort,
+        SortMode::Title | SortMode::Filename | SortMode::Artist | SortMode::Album
+    )
+}
+
+/// Column geometry shared by the fixed header and the virtualised rows. Build
+/// it once per list; both paint functions then use the same x positions.
+#[derive(Clone, Copy)]
+pub struct SongTable {
+    width: f32,
+    title_x: f32,
+    album_w: f32,
+    more_w: f32,
+    duration_w: f32,
+    plays_w: f32,
+    album_x: f32,
+    duration_x: f32,
+    plays_x: f32,
+    show_album: bool,
+    show_plays: bool,
+}
+
+impl SongTable {
+    pub fn new(ui: &Ui, show_album: bool, show_plays: bool) -> Self {
+        let width = (ui.available_width() - 40.0).max(220.0);
+        let title_x = 76.0;
+        let show_album = show_album && width > 650.0;
+        let album_w = if show_album { 200.0 } else { 0.0 };
+        let more_w = 30.0;
+        let duration_w = 54.0;
+        let plays_w = if show_plays { 64.0 } else { 0.0 };
+        let album_x = width - more_w - duration_w - album_w - plays_w - 12.0;
+        let duration_x = width - more_w - duration_w - 4.0;
+        let plays_x = width - more_w - duration_w - plays_w - 12.0;
+        Self {
+            width,
+            title_x,
+            album_w,
+            more_w,
+            duration_w,
+            plays_w,
+            album_x,
+            duration_x,
+            plays_x,
+            show_album,
+            show_plays,
+        }
+    }
+
+    /// Fixed column header, drawn outside the scrolling row region.
+    pub fn header(&self, app: &LiltApp, ui: &mut Ui, palette: &Palette) {
+        let (header_rect, _) = ui.allocate_exact_size(Vec2::new(self.width, 24.0), Sense::hover());
+        let painter = ui.painter();
+        painter.text(
+            header_rect.left_center() + Vec2::new(self.title_x, 0.0),
+            Align2::LEFT_CENTER,
+            app.t("TITLE", "标题"),
+            FontId::proportional(9.5),
+            palette.faint,
+        );
+        if self.show_album {
+            painter.text(
+                egui::pos2(header_rect.left() + self.album_x, header_rect.center().y),
+                Align2::LEFT_CENTER,
+                app.t("ALBUM", "专辑"),
+                FontId::proportional(9.5),
+                palette.faint,
+            );
+        }
+        if self.show_plays {
+            painter.text(
+                egui::pos2(header_rect.left() + self.plays_x, header_rect.center().y),
+                Align2::RIGHT_CENTER,
+                app.t("PLAYS", "播放"),
+                FontId::proportional(9.5),
+                palette.faint,
+            );
+        }
+        painter.text(
+            egui::pos2(
+                header_rect.left() + self.duration_x + self.duration_w - 10.0,
+                header_rect.center().y,
+            ),
+            Align2::RIGHT_CENTER,
+            app.t("TIME", "时长"),
+            FontId::proportional(9.5),
+            palette.faint,
+        );
+        widgets::divider(ui, palette);
+    }
+
+    /// Draws only `range` of `indices`. The caller renders this inside
+    /// `ScrollArea::show_rows`, so a large library only pays for visible rows.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rows(
+        &self,
+        app: &mut LiltApp,
+        ui: &mut Ui,
+        palette: &Palette,
+        indices: &[usize],
+        range: std::ops::Range<usize>,
+        context_name: &str,
+        context_keys: &[String],
+        playlist_id: Option<u64>,
+        queue_id: Option<u64>,
+        allow_reorder: bool,
+    ) {
+        for position in range {
+            let Some(song_index) = indices.get(position).copied() else {
+                continue;
+            };
+            let Some(song) = app.songs.get(song_index).cloned() else {
+                continue;
+            };
+            let is_current = app.current_key.as_deref() == Some(song.key.as_str());
+            let selected = app.selected.contains(&song.key);
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(self.width, SONG_ROW_HEIGHT), Sense::click());
+            let hovered = response.hovered();
+            if is_current && app.scroll_to_current {
+                ui.scroll_to_rect(rect, Some(Align::Center));
+                app.scroll_to_current = false;
+            }
+            if selected {
+                ui.painter()
+                    .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.14));
+            } else if is_current {
+                ui.painter()
+                    .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.09));
+            } else if hovered {
+                ui.painter()
+                    .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.045));
+            }
+
+            let check_rect = Rect::from_center_size(
+                egui::pos2(rect.left() + 16.0, rect.center().y),
+                Vec2::splat(15.0),
+            );
+            if selected {
+                ui.painter()
+                    .circle_filled(check_rect.center(), 7.0, palette.accent);
+                icons::paint(
+                    ui.painter(),
+                    check_rect.shrink(3.5),
+                    Icon::Check,
+                    palette.on_accent,
+                    1.6,
+                );
+            } else {
+                ui.painter().circle_stroke(
+                    check_rect.center(),
+                    6.5,
+                    Stroke::new(1.0, with_alpha(palette.text, 40)),
+                );
+            }
+
+            let cover_rect = Rect::from_center_size(
+                egui::pos2(rect.left() + 54.0, rect.center().y),
+                Vec2::splat(34.0),
+            );
+            if is_current {
+                ui.painter()
+                    .rect_filled(cover_rect.expand(2.0), 6.0, palette.accent);
+            }
+            widgets::draw_cover(ui.painter(), cover_rect, &song.album, palette);
+            if is_current {
+                let bars = Rect::from_min_size(
+                    egui::pos2(cover_rect.left() + 4.0, cover_rect.bottom() - 10.0),
+                    Vec2::new(14.0, 8.0),
+                );
+                for i in 0..3 {
+                    let h = if app.playing {
+                        4.0 + i as f32 * 1.7
+                    } else {
+                        3.0 + i as f32
+                    };
+                    ui.painter().rect_filled(
+                        Rect::from_min_size(
+                            egui::pos2(bars.left() + i as f32 * 4.0, bars.bottom() - h),
+                            Vec2::new(2.0, h),
+                        ),
+                        1.0,
+                        palette.on_accent,
+                    );
+                }
+            }
+
+            let title_rect = Rect::from_min_max(
+                egui::pos2(rect.left() + self.title_x, rect.top() + 6.0),
+                egui::pos2(rect.left() + self.album_x - 8.0, rect.bottom() - 4.0),
+            );
+            let clip = ui.painter().with_clip_rect(title_rect);
+            clip.text(
+                egui::pos2(title_rect.left(), title_rect.top() + 7.0),
+                Align2::LEFT_CENTER,
+                song.display_title(),
+                FontId::proportional(12.5),
+                if is_current {
+                    palette.accent
+                } else {
+                    palette.text
+                },
+            );
+            clip.text(
+                egui::pos2(title_rect.left(), title_rect.bottom() - 7.0),
+                Align2::LEFT_CENTER,
+                format!(
+                    "{}{}{}",
+                    song.display_artist(),
+                    if song.year.is_empty() { "" } else { "  ·  " },
+                    song.year
+                ),
+                FontId::proportional(10.0),
+                palette.faint,
+            );
+            if song.favorite {
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        egui::pos2(rect.left() + self.title_x - 12.0, rect.center().y),
+                        Vec2::splat(10.0),
+                    ),
+                    Icon::Heart,
+                    palette.accent,
+                    1.2,
+                );
+            }
+
+            if self.show_album {
+                let album_rect = Rect::from_min_max(
+                    egui::pos2(rect.left() + self.album_x, rect.top() + 6.0),
+                    egui::pos2(
+                        rect.left() + self.album_x + self.album_w - 12.0,
+                        rect.bottom() - 4.0,
+                    ),
+                );
+                let clip = ui.painter().with_clip_rect(album_rect);
+                clip.text(
+                    egui::pos2(album_rect.left(), album_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    song.display_album(),
+                    FontId::proportional(11.0),
+                    palette.faint,
+                );
+            }
+            if self.show_plays {
+                ui.painter().text(
+                    egui::pos2(rect.left() + self.plays_x, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    song.play_count.to_string(),
+                    FontId::monospace(10.5),
+                    palette.faint,
+                );
+            }
+            ui.painter().text(
+                egui::pos2(
+                    rect.left() + self.duration_x + self.duration_w - 10.0,
+                    rect.center().y,
+                ),
+                Align2::RIGHT_CENTER,
+                format_duration(song.duration),
+                FontId::monospace(10.5),
+                palette.faint,
+            );
+
+            // More menu
+            let more_rect = Rect::from_center_size(
+                egui::pos2(rect.right() - 17.0, rect.center().y),
+                Vec2::splat(26.0),
+            );
+            let mut menu_action: Option<MenuAction> = None;
+            ui.allocate_ui_at_rect(more_rect, |ui| {
+                ui.with_layout(
+                    Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        ui.menu_button(
+                            RichText::new("···").size(14.0).color(palette.muted),
+                            |ui| {
+                                ui.set_min_width(190.0);
+                                if ui.button(app.t("Play now", "立即播放")).clicked() {
+                                    let index = context_keys
+                                        .iter()
+                                        .position(|k| k == &song.key)
+                                        .unwrap_or(position);
+                                    app.play_context(context_keys.to_vec(), index, context_name);
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Add to queue", "加入队列")).clicked() {
+                                    menu_action = Some(MenuAction::Queue(song.key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Add to playlist", "加入歌单")).clicked() {
+                                    menu_action = Some(MenuAction::Playlist(song.key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Edit tags", "编辑标签")).clicked() {
+                                    menu_action = Some(MenuAction::Tags(song.key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Add bookmark", "添加书签")).clicked() {
+                                    menu_action = Some(MenuAction::Bookmark(song.key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui
+                                    .button(if song.favorite {
+                                        app.t("Remove favorite", "取消收藏")
+                                    } else {
+                                        app.t("Favorite", "收藏")
+                                    })
+                                    .clicked()
+                                {
+                                    menu_action = Some(MenuAction::Favorite(song.key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Go to album", "查看专辑")).clicked() {
+                                    menu_action = Some(MenuAction::Album(song.album.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(app.t("Go to folder", "查看文件夹")).clicked() {
+                                    menu_action =
+                                        Some(MenuAction::Folder(song.folder().to_path_buf()));
+                                    ui.close_menu();
+                                }
+                                if let Some(id) = playlist_id {
+                                    if ui
+                                        .button(app.t("Remove from playlist", "从歌单移除"))
+                                        .clicked()
+                                    {
+                                        menu_action =
+                                            Some(MenuAction::RemovePlaylist(id, song.key.clone()));
+                                        ui.close_menu();
+                                    }
+                                }
+                                if let Some(id) = queue_id {
+                                    if ui
+                                        .button(app.t("Remove from queue", "从队列移除"))
+                                        .clicked()
+                                    {
+                                        menu_action =
+                                            Some(MenuAction::RemoveQueue(id, song.key.clone()));
+                                        ui.close_menu();
+                                    }
+                                }
+                                if allow_reorder {
+                                    if ui.button(app.t("Move up", "上移")).clicked() {
+                                        menu_action = Some(MenuAction::MoveUp(position));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button(app.t("Move down", "下移")).clicked() {
+                                        menu_action = Some(MenuAction::MoveDown(position));
+                                        ui.close_menu();
+                                    }
+                                }
+                            },
+                        );
+                    },
+                );
+            });
+
+            if let Some(action) = menu_action {
+                match action {
+                    MenuAction::Queue(key) => {
+                        app.modal = Some(crate::app::Modal::AddToQueue {
+                            keys: vec![key],
+                            queue_id: app.active_queue().map(|q| q.id),
+                            new_name: String::new(),
+                        });
+                    }
+                    MenuAction::Playlist(key) => {
+                        app.open_add_to_playlist(vec![key]);
+                    }
+                    MenuAction::Tags(key) => {
+                        app.selected.clear();
+                        app.selected.insert(key);
+                        app.open_tag_editor();
+                    }
+                    MenuAction::Bookmark(key) => {
+                        app.modal = Some(crate::app::Modal::Bookmark {
+                            key,
+                            note: String::new(),
+                        });
+                    }
+                    MenuAction::Favorite(key) => app.toggle_favorite(&key),
+                    MenuAction::Album(name) => {
+                        app.page = Page::Albums;
+                        app.open_album(name);
+                    }
+                    MenuAction::Folder(path) => app.open_folder(path),
+                    MenuAction::RemovePlaylist(id, key) => app.remove_from_playlist(id, &key),
+                    MenuAction::RemoveQueue(id, key) => app.remove_from_queue(id, &key),
+                    MenuAction::MoveUp(position) => {
+                        if let Some(id) = playlist_id {
+                            if position > 0 {
+                                app.move_in_playlist(id, position, position - 1);
+                            }
+                        }
+                        if let Some(id) = queue_id {
+                            if position > 0 {
+                                app.move_in_queue(id, position, position - 1);
+                            }
+                        }
+                    }
+                    MenuAction::MoveDown(position) => {
+                        if let Some(id) = playlist_id {
+                            app.move_in_playlist(id, position, position + 1);
+                        }
+                        if let Some(id) = queue_id {
+                            app.move_in_queue(id, position, position + 1);
+                        }
+                    }
+                }
+            }
+
+            if response.clicked() {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    if app.selection_mode || pos.x <= rect.left() + 34.0 {
+                        app.toggle_selected(&song.key);
+                    } else if pos.x > rect.right() - 36.0 {
+                        // More button is handled above.
+                    } else {
+                        let index = context_keys
+                            .iter()
+                            .position(|k| k == &song.key)
+                            .unwrap_or(position);
+                        app.play_context(context_keys.to_vec(), index, context_name);
+                    }
+                }
+            }
+            if let Some(letter) = app.jump_letter {
+                if index_char_for(&song, app.sort) == Some(letter) {
+                    ui.scroll_to_rect(rect, Some(Align::TOP));
+                    app.jump_letter = None;
+                }
+            }
+        }
+    }
+}
+
+/// Resolves the one-shot "locate current song" / A-Z jump into a scroll offset
+/// for a virtualised table. `show_rows` only paints visible rows, so scrolling
+/// is expressed as an offset rather than waiting for the target row to appear.
+pub fn song_table_jump_offset(
+    app: &mut LiltApp,
+    ui: &Ui,
+    indices: &[usize],
+    viewport_height: f32,
+) -> Option<f32> {
+    let row_step = SONG_ROW_HEIGHT + ui.spacing().item_spacing.y;
+    let mut target = None;
+    let mut align_top = false;
+    if app.scroll_to_current {
+        if let Some(key) = app.current_key.as_deref() {
+            target = indices
+                .iter()
+                .position(|index| app.songs.get(*index).is_some_and(|song| song.key == key));
+            if target.is_some() {
+                app.scroll_to_current = false;
+            }
+        }
+    }
+    if target.is_none() {
+        if let Some(letter) = app.jump_letter {
+            target = indices.iter().position(|index| {
+                app.songs
+                    .get(*index)
+                    .and_then(|song| index_char_for(song, app.sort))
+                    == Some(letter)
+            });
+            if target.is_some() {
+                app.jump_letter = None;
+                align_top = true;
+            }
+        }
+    }
+    let row = target?;
+    let row_top = row as f32 * row_step;
+    let centered = (viewport_height - SONG_ROW_HEIGHT) * 0.5;
+    let offset = if align_top {
+        row_top
+    } else {
+        (row_top - centered.max(0.0)).max(0.0)
+    };
+    Some(offset.max(0.0))
+}
+
+/// Standard song list: fixed header plus a `show_rows` body. Every caller that
+/// shows a long song list goes through this helper so no page falls back to
+/// painting every row.
+#[allow(clippy::too_many_arguments)]
+pub fn song_table_list(
+    app: &mut LiltApp,
+    ui: &mut Ui,
+    palette: &Palette,
+    id_salt: impl std::hash::Hash,
+    indices: &[usize],
+    context_name: &str,
+    context_keys: &[String],
+    show_album: bool,
+    show_plays: bool,
+    playlist_id: Option<u64>,
+    queue_id: Option<u64>,
+    allow_reorder: bool,
+) {
+    if indices.is_empty() {
+        return;
+    }
+    let table = SongTable::new(ui, show_album, show_plays);
+    table.header(app, ui, palette);
+    let height = ui.available_height();
+    let mut scroll = egui::ScrollArea::vertical()
+        .id_salt(id_salt)
+        .max_height(height)
+        .auto_shrink([false, false]);
+    if let Some(offset) = song_table_jump_offset(app, ui, indices, height) {
+        scroll = scroll.vertical_scroll_offset(offset);
+    }
+    scroll.show_rows(ui, SONG_ROW_HEIGHT, indices.len(), |ui, range| {
+        table.rows(
+            app,
+            ui,
+            palette,
+            indices,
+            range,
+            context_name,
+            context_keys,
+            playlist_id,
+            queue_id,
+            allow_reorder,
+        );
+    });
+}
+
+/// Non-virtualised variant for short, bounded lists that live inside a page's
+/// own scroll region (the search results cap at twelve songs). It still uses
+/// the split header/rows API, so the row painter is the single implementation.
+#[allow(clippy::too_many_arguments)]
+pub fn song_table_inline(
     app: &mut LiltApp,
     ui: &mut Ui,
     palette: &Palette,
@@ -158,389 +716,28 @@ pub fn song_table(
     context_name: &str,
     context_keys: &[String],
     show_album: bool,
+    show_plays: bool,
     playlist_id: Option<u64>,
     queue_id: Option<u64>,
     allow_reorder: bool,
-    show_plays: bool,
 ) {
     if indices.is_empty() {
         return;
     }
-    let width = (ui.available_width() - 40.0).max(220.0);
-    let title_x = 76.0;
-    let album_w = if show_album && width > 650.0 {
-        200.0
-    } else {
-        0.0
-    };
-    let more_w = 30.0;
-    let duration_w = 54.0;
-    let plays_w = if show_plays { 64.0 } else { 0.0 };
-    let album_x = width - more_w - duration_w - album_w - plays_w - 12.0;
-    let duration_x = width - more_w - duration_w - 4.0;
-    let plays_x = width - more_w - duration_w - plays_w - 12.0;
-
-    // Header
-    let (header_rect, _) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::hover());
-    let painter = ui.painter();
-    painter.text(
-        header_rect.left_center() + Vec2::new(title_x, 0.0),
-        Align2::LEFT_CENTER,
-        app.t("TITLE", "标题"),
-        FontId::proportional(9.5),
-        palette.faint,
+    let table = SongTable::new(ui, show_album, show_plays);
+    table.header(app, ui, palette);
+    table.rows(
+        app,
+        ui,
+        palette,
+        indices,
+        0..indices.len(),
+        context_name,
+        context_keys,
+        playlist_id,
+        queue_id,
+        allow_reorder,
     );
-    if show_album && width > 650.0 {
-        painter.text(
-            egui::pos2(header_rect.left() + album_x, header_rect.center().y),
-            Align2::LEFT_CENTER,
-            app.t("ALBUM", "专辑"),
-            FontId::proportional(9.5),
-            palette.faint,
-        );
-    }
-    if show_plays {
-        painter.text(
-            egui::pos2(header_rect.left() + plays_x, header_rect.center().y),
-            Align2::RIGHT_CENTER,
-            app.t("PLAYS", "播放"),
-            FontId::proportional(9.5),
-            palette.faint,
-        );
-    }
-    painter.text(
-        egui::pos2(
-            header_rect.left() + duration_x + duration_w - 10.0,
-            header_rect.center().y,
-        ),
-        Align2::RIGHT_CENTER,
-        app.t("TIME", "时长"),
-        FontId::proportional(9.5),
-        palette.faint,
-    );
-    widgets::divider(ui, palette);
-
-    for (position, song_index) in indices.iter().enumerate() {
-        let Some(song) = app.songs.get(*song_index).cloned() else {
-            continue;
-        };
-        let is_current = app.current_key.as_deref() == Some(song.key.as_str());
-        let selected = app.selected.contains(&song.key);
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 46.0), Sense::click());
-        let hovered = response.hovered();
-        if is_current && app.scroll_to_current {
-            ui.scroll_to_rect(rect, Some(Align::Center));
-            app.scroll_to_current = false;
-        }
-        if selected {
-            ui.painter()
-                .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.14));
-        } else if is_current {
-            ui.painter()
-                .rect_filled(rect, 7.0, mix(palette.bg, palette.accent, 0.09));
-        } else if hovered {
-            ui.painter()
-                .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.045));
-        }
-
-        let check_rect = Rect::from_center_size(
-            egui::pos2(rect.left() + 16.0, rect.center().y),
-            Vec2::splat(15.0),
-        );
-        if selected {
-            ui.painter()
-                .circle_filled(check_rect.center(), 7.0, palette.accent);
-            icons::paint(
-                ui.painter(),
-                check_rect.shrink(3.5),
-                Icon::Check,
-                palette.on_accent,
-                1.6,
-            );
-        } else {
-            ui.painter().circle_stroke(
-                check_rect.center(),
-                6.5,
-                Stroke::new(1.0, with_alpha(palette.text, 40)),
-            );
-        }
-
-        let cover_rect = Rect::from_center_size(
-            egui::pos2(rect.left() + 54.0, rect.center().y),
-            Vec2::splat(34.0),
-        );
-        if is_current {
-            ui.painter()
-                .rect_filled(cover_rect.expand(2.0), 6.0, palette.accent);
-        }
-        widgets::draw_cover(ui.painter(), cover_rect, &song.album, palette);
-        if is_current {
-            let bars = Rect::from_min_size(
-                egui::pos2(cover_rect.left() + 4.0, cover_rect.bottom() - 10.0),
-                Vec2::new(14.0, 8.0),
-            );
-            for i in 0..3 {
-                let h = if app.playing {
-                    4.0 + i as f32 * 1.7
-                } else {
-                    3.0 + i as f32
-                };
-                ui.painter().rect_filled(
-                    Rect::from_min_size(
-                        egui::pos2(bars.left() + i as f32 * 4.0, bars.bottom() - h),
-                        Vec2::new(2.0, h),
-                    ),
-                    1.0,
-                    palette.on_accent,
-                );
-            }
-        }
-
-        let title_rect = Rect::from_min_max(
-            egui::pos2(rect.left() + title_x, rect.top() + 6.0),
-            egui::pos2(rect.left() + album_x - 8.0, rect.bottom() - 4.0),
-        );
-        let clip = ui.painter().with_clip_rect(title_rect);
-        clip.text(
-            egui::pos2(title_rect.left(), title_rect.top() + 7.0),
-            Align2::LEFT_CENTER,
-            song.display_title(),
-            FontId::proportional(12.5),
-            if is_current {
-                palette.accent
-            } else {
-                palette.text
-            },
-        );
-        clip.text(
-            egui::pos2(title_rect.left(), title_rect.bottom() - 7.0),
-            Align2::LEFT_CENTER,
-            format!(
-                "{}{}{}",
-                song.display_artist(),
-                if song.year.is_empty() { "" } else { "  ·  " },
-                song.year
-            ),
-            FontId::proportional(10.0),
-            palette.faint,
-        );
-        if song.favorite {
-            icons::paint(
-                ui.painter(),
-                Rect::from_center_size(
-                    egui::pos2(rect.left() + title_x - 12.0, rect.center().y),
-                    Vec2::splat(10.0),
-                ),
-                Icon::Heart,
-                palette.accent,
-                1.2,
-            );
-        }
-
-        if show_album && width > 650.0 {
-            let album_rect = Rect::from_min_max(
-                egui::pos2(rect.left() + album_x, rect.top() + 6.0),
-                egui::pos2(rect.left() + album_x + album_w - 12.0, rect.bottom() - 4.0),
-            );
-            let clip = ui.painter().with_clip_rect(album_rect);
-            clip.text(
-                egui::pos2(album_rect.left(), album_rect.center().y),
-                Align2::LEFT_CENTER,
-                song.display_album(),
-                FontId::proportional(11.0),
-                palette.faint,
-            );
-        }
-        if show_plays {
-            ui.painter().text(
-                egui::pos2(rect.left() + plays_x, rect.center().y),
-                Align2::RIGHT_CENTER,
-                song.play_count.to_string(),
-                FontId::monospace(10.5),
-                palette.faint,
-            );
-        }
-        ui.painter().text(
-            egui::pos2(
-                rect.left() + duration_x + duration_w - 10.0,
-                rect.center().y,
-            ),
-            Align2::RIGHT_CENTER,
-            format_duration(song.duration),
-            FontId::monospace(10.5),
-            palette.faint,
-        );
-
-        // More menu
-        let more_rect = Rect::from_center_size(
-            egui::pos2(rect.right() - 17.0, rect.center().y),
-            Vec2::splat(26.0),
-        );
-        let mut menu_action: Option<MenuAction> = None;
-        ui.allocate_ui_at_rect(more_rect, |ui| {
-            ui.with_layout(
-                Layout::centered_and_justified(egui::Direction::LeftToRight),
-                |ui| {
-                    ui.menu_button(
-                        RichText::new("···").size(14.0).color(palette.muted),
-                        |ui| {
-                            ui.set_min_width(190.0);
-                            if ui.button(app.t("Play now", "立即播放")).clicked() {
-                                let index = context_keys
-                                    .iter()
-                                    .position(|k| k == &song.key)
-                                    .unwrap_or(position);
-                                app.play_context(context_keys.to_vec(), index, context_name);
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Add to queue", "加入队列")).clicked() {
-                                menu_action = Some(MenuAction::Queue(song.key.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Add to playlist", "加入歌单")).clicked() {
-                                menu_action = Some(MenuAction::Playlist(song.key.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Edit tags", "编辑标签")).clicked() {
-                                menu_action = Some(MenuAction::Tags(song.key.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Add bookmark", "添加书签")).clicked() {
-                                menu_action = Some(MenuAction::Bookmark(song.key.clone()));
-                                ui.close_menu();
-                            }
-                            if ui
-                                .button(if song.favorite {
-                                    app.t("Remove favorite", "取消收藏")
-                                } else {
-                                    app.t("Favorite", "收藏")
-                                })
-                                .clicked()
-                            {
-                                menu_action = Some(MenuAction::Favorite(song.key.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Go to album", "查看专辑")).clicked() {
-                                menu_action = Some(MenuAction::Album(song.album.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button(app.t("Go to folder", "查看文件夹")).clicked() {
-                                menu_action = Some(MenuAction::Folder(song.folder().to_path_buf()));
-                                ui.close_menu();
-                            }
-                            if let Some(id) = playlist_id {
-                                if ui
-                                    .button(app.t("Remove from playlist", "从歌单移除"))
-                                    .clicked()
-                                {
-                                    menu_action =
-                                        Some(MenuAction::RemovePlaylist(id, song.key.clone()));
-                                    ui.close_menu();
-                                }
-                            }
-                            if let Some(id) = queue_id {
-                                if ui
-                                    .button(app.t("Remove from queue", "从队列移除"))
-                                    .clicked()
-                                {
-                                    menu_action =
-                                        Some(MenuAction::RemoveQueue(id, song.key.clone()));
-                                    ui.close_menu();
-                                }
-                            }
-                            if allow_reorder {
-                                if ui.button(app.t("Move up", "上移")).clicked() {
-                                    menu_action = Some(MenuAction::MoveUp(position));
-                                    ui.close_menu();
-                                }
-                                if ui.button(app.t("Move down", "下移")).clicked() {
-                                    menu_action = Some(MenuAction::MoveDown(position));
-                                    ui.close_menu();
-                                }
-                            }
-                        },
-                    );
-                },
-            );
-        });
-
-        if let Some(action) = menu_action {
-            match action {
-                MenuAction::Queue(key) => {
-                    app.modal = Some(crate::app::Modal::AddToQueue {
-                        keys: vec![key],
-                        queue_id: app.active_queue().map(|q| q.id),
-                        new_name: String::new(),
-                    });
-                }
-                MenuAction::Playlist(key) => {
-                    app.open_add_to_playlist(vec![key]);
-                }
-                MenuAction::Tags(key) => {
-                    app.selected.clear();
-                    app.selected.insert(key);
-                    app.open_tag_editor();
-                }
-                MenuAction::Bookmark(key) => {
-                    app.modal = Some(crate::app::Modal::Bookmark {
-                        key,
-                        note: String::new(),
-                    });
-                }
-                MenuAction::Favorite(key) => app.toggle_favorite(&key),
-                MenuAction::Album(name) => {
-                    app.page = Page::Albums;
-                    app.open_album(name);
-                }
-                MenuAction::Folder(path) => app.open_folder(path),
-                MenuAction::RemovePlaylist(id, key) => app.remove_from_playlist(id, &key),
-                MenuAction::RemoveQueue(id, key) => app.remove_from_queue(id, &key),
-                MenuAction::MoveUp(position) => {
-                    if let Some(id) = playlist_id {
-                        if position > 0 {
-                            app.move_in_playlist(id, position, position - 1);
-                        }
-                    }
-                    if let Some(id) = queue_id {
-                        if position > 0 {
-                            app.move_in_queue(id, position, position - 1);
-                        }
-                    }
-                }
-                MenuAction::MoveDown(position) => {
-                    if let Some(id) = playlist_id {
-                        app.move_in_playlist(id, position, position + 1);
-                    }
-                    if let Some(id) = queue_id {
-                        app.move_in_queue(id, position, position + 1);
-                    }
-                }
-            }
-        }
-
-        if response.clicked() {
-            if let Some(pos) = response.interact_pointer_pos() {
-                if app.selection_mode || pos.x <= rect.left() + 34.0 {
-                    app.toggle_selected(&song.key);
-                } else if pos.x > rect.right() - 36.0 {
-                    // More button is handled above.
-                } else {
-                    let index = context_keys
-                        .iter()
-                        .position(|k| k == &song.key)
-                        .unwrap_or(position);
-                    app.play_context(context_keys.to_vec(), index, context_name);
-                }
-            }
-        }
-        if app.jump_letter.is_some() {
-            let initial = chars_for_index(song.display_title());
-            if app.jump_letter == Some(initial) {
-                ui.scroll_to_rect(rect, Some(Align::TOP));
-                app.jump_letter = None;
-            }
-        }
-    }
 }
 
 enum MenuAction {
@@ -744,17 +941,18 @@ pub fn album_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &st
             palette,
         );
     } else {
-        song_table(
+        song_table_list(
             app,
             ui,
             palette,
+            "album_detail_scroll",
             &album.songs,
             &album.name,
             &keys,
             false,
-            None,
-            None,
             false,
+            None,
+            None,
             false,
         );
     }
@@ -946,17 +1144,18 @@ pub fn artist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &s
             .unwrap_or_default();
         album_grid(app, ui, palette, &album_indices);
     }
-    song_table(
+    song_table_list(
         app,
         ui,
         palette,
+        "artist_detail_scroll",
         &artist.songs,
         &artist.name,
         &keys,
         false,
-        None,
-        None,
         false,
+        None,
+        None,
         false,
     );
 }

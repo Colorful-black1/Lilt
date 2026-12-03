@@ -11,3 +11,19 @@ fun <T> movedItem(items: List<T>, from: Int, to: Int): List<T> {
     result.add(to, item)
     return result
 }
+
+/**
+ * Returns [current] with every entry of [removed] put back at the index it was
+ * cut from. [current] is the list as it stands after the deletion, and the
+ * entries are inserted front to back, which rebuilds the list it came from.
+ * Entries that are already present are left alone.
+ */
+fun <T> reinsertedItems(current: List<T>, removed: List<Pair<T, Int>>): List<T> {
+    if (removed.isEmpty()) return current
+    val result = current.toMutableList()
+    for ((item, index) in removed.sortedBy { it.second }) {
+        if (item in result) continue
+        result.add(index.coerceIn(0, result.size), item)
+    }
+    return result
+}

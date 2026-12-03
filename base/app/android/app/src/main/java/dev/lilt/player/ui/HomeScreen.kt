@@ -306,6 +306,10 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize(),
                             fixedSection = LibrarySection.Favorites,
                             showSectionChips = false,
+                            onBrowseSongs = {
+                                sectionName = HomeSection.Library.name
+                                librarySection = LibrarySection.Songs.name
+                            },
                         )
                         HomeSection.Playlists -> PlaylistBrowser(
                             vm = vm,

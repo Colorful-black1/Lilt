@@ -21,6 +21,17 @@ use eframe::egui::{
 
 const MAX_CONTENT_WIDTH: f32 = 2200.0;
 const OUTER_MARGIN: f32 = 24.0;
+/// Content widths below this stack the page into one column. The two-column
+/// page never lets the cover block go under 286 px, so under ~840 px the lyric
+/// sheet loses the width it needs and wraps long lines into three rows.
+const SINGLE_COLUMN_WIDTH: f32 = 840.0;
+/// Compact header cover for the single-column page. The tall window variant is
+/// only used when the lyric sheet still has room to breathe under it.
+const COMPACT_COVER: f32 = 104.0;
+const COMPACT_COVER_SHORT: f32 = 88.0;
+/// Paint room above and below the cover so the theme's cover aura is not cut
+/// off by the header row's clip rect.
+const COMPACT_COVER_PAD: f32 = 24.0;
 
 pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     // The custom caption bar stays above the immersive player, so the player
@@ -177,6 +188,12 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         .map(|key| app.lyrics_offset_for(key))
         .unwrap_or(0);
     let mut show_lyrics = app.lyrics_open;
+    // Debug screenshot hook next to the LILT_* hooks in app.rs: capture the
+    // Details tab without a synthetic click.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("LILT_PLAYER_DETAILS").is_some() {
+        show_lyrics = false;
+    }
     let lyrics_timed = lyrics.iter().any(|(time, _)| *time > 0.0);
     let lyrics_font_size = app.state.settings.lyrics_font_size.clamp(10.0, 24.0);
     let lyrics_opacity = app.state.settings.lyrics_opacity.clamp(30, 100) as f32 / 100.0;
@@ -230,6 +247,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                 .min(MAX_CONTENT_WIDTH)
                 .max(560.0);
             let bottom_h = 112.0;
+            let single_column = content_width < SINGLE_COLUMN_WIDTH;
 
             ui.allocate_ui_with_layout(
                 Vec2::new(screen.width(), screen.height()),
@@ -238,134 +256,199 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.add_space(6.0 + lift);
 
-                    let (header_rect, _) =
-                        ui.allocate_exact_size(Vec2::new(content_width, 44.0), Sense::hover());
-                    child_ui(
-                        ui,
-                        header_rect,
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            if icons::icon_button(
-                                ui,
-                                Icon::ChevronDown,
-                                34.0,
-                                with_alpha(ink, 210),
-                                with_alpha(theme.ink, 14),
-                                app.t("Collapse player", "收起播放页"),
-                            )
-                            .clicked()
-                            {
-                                close = true;
-                            }
-                            ui.add_space(8.0);
-                            ui.vertical(|ui| {
-                                ui.add_space(1.0);
-                                ui.label(
-                                    RichText::new(app.t("NOW PLAYING", "正在播放"))
-                                        .font(theme.display_font(13.0))
-                                        .color(ink),
-                                );
-                                let sub = current
-                                    .as_ref()
-                                    .map(|song| {
-                                        format!(
-                                            "{} · {} · {:.1} kHz",
-                                            app.t("LOCAL", "本地"),
-                                            song.format,
-                                            song.sample_rate as f32 / 1000.0
-                                        )
-                                    })
-                                    .unwrap_or_else(|| app.t("LOCAL MUSIC", "本地音乐").to_owned());
-                                ui.label(
-                                    RichText::new(sub)
-                                        .size(9.0)
-                                        .color(with_alpha(ink, 105))
-                                        .strong(),
-                                );
-                            });
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let queue_count =
-                                    app.active_queue().map(|q| q.songs.len()).unwrap_or(0);
-                                let queue = icons::icon_button(
+                    let mut header_actions = HeaderActions::default();
+                    if single_column {
+                        // Fold the window title row and the cover block into one
+                        // compact row: the sheet is the page here, so the header
+                        // keeps only the facts and the quick actions.
+                        // Cover size follows the room under the header; the
+                        // entrance lift is deliberately ignored so opening the
+                        // page cannot resize the header between frames.
+                        let room = screen.bottom() - 12.0 - bottom_h - 12.0;
+                        let cover = if room >= 420.0 {
+                            COMPACT_COVER
+                        } else {
+                            COMPACT_COVER_SHORT
+                        };
+                        let (header_rect, _) = ui.allocate_exact_size(
+                            Vec2::new(content_width, cover + COMPACT_COVER_PAD),
+                            Sense::hover(),
+                        );
+                        header_actions = child_ui(
+                            ui,
+                            header_rect.shrink2(Vec2::new(20.0, 0.0)),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                compact_header(
                                     ui,
-                                    Icon::Queue,
+                                    app,
+                                    current.as_ref(),
+                                    texture.as_ref(),
+                                    &seed,
+                                    &theme,
+                                    cover,
+                                    audio_pulse,
+                                    breath * (0.96 + 0.04 * enter),
+                                    now,
+                                )
+                            },
+                        );
+                        ui.add_space(8.0);
+                    } else {
+                        let (header_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(content_width, 44.0), Sense::hover());
+                        child_ui(
+                            ui,
+                            header_rect,
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                if icons::icon_button(
+                                    ui,
+                                    Icon::ChevronDown,
                                     34.0,
-                                    if app.queue_drawer {
-                                        app.palette.accent
-                                    } else {
-                                        with_alpha(ink, 200)
-                                    },
+                                    with_alpha(ink, 210),
                                     with_alpha(theme.ink, 14),
-                                    app.t("Queue", "队列"),
-                                );
-                                if queue_count > 0 {
-                                    let badge = Rect::from_center_size(
-                                        queue.rect.right_top() + Vec2::new(-2.0, 6.0),
-                                        Vec2::splat(13.0),
-                                    );
-                                    ui.painter().circle_filled(
-                                        badge.center(),
-                                        6.5,
-                                        app.palette.accent,
-                                    );
-                                    ui.painter().text(
-                                        badge.center(),
-                                        Align2::CENTER_CENTER,
-                                        queue_count.to_string(),
-                                        FontId::monospace(8.0),
-                                        app.palette.on_accent,
-                                    );
+                                    app.t("Collapse player", "收起播放页"),
+                                )
+                                .clicked()
+                                {
+                                    close = true;
                                 }
-                                if queue.clicked() {
-                                    open_queue = true;
-                                }
-                                if screen.width() > 980.0 {
-                                    ui.add_space(8.0);
-                                    quality_chip(ui, &theme, current.as_ref(), app.playing, now);
-                                }
-                            });
-                        },
-                    );
-                    ui.add_space(4.0);
+                                ui.add_space(8.0);
+                                ui.vertical(|ui| {
+                                    ui.add_space(1.0);
+                                    ui.label(
+                                        RichText::new(app.t("NOW PLAYING", "正在播放"))
+                                            .font(theme.display_font(13.0))
+                                            .color(ink),
+                                    );
+                                    let sub = current
+                                        .as_ref()
+                                        .map(|song| {
+                                            format!(
+                                                "{} · {} · {:.1} kHz",
+                                                app.t("LOCAL", "本地"),
+                                                song.format,
+                                                song.sample_rate as f32 / 1000.0
+                                            )
+                                        })
+                                        .unwrap_or_else(|| {
+                                            app.t("LOCAL MUSIC", "本地音乐").to_owned()
+                                        });
+                                    ui.label(
+                                        RichText::new(sub)
+                                            .size(9.0)
+                                            .color(with_alpha(ink, 105))
+                                            .strong(),
+                                    );
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let queue_count =
+                                        app.active_queue().map(|q| q.songs.len()).unwrap_or(0);
+                                    let queue = icons::icon_button(
+                                        ui,
+                                        Icon::Queue,
+                                        34.0,
+                                        if app.queue_drawer {
+                                            app.palette.accent
+                                        } else {
+                                            with_alpha(ink, 200)
+                                        },
+                                        with_alpha(theme.ink, 14),
+                                        app.t("Queue", "队列"),
+                                    );
+                                    if queue_count > 0 {
+                                        let badge = Rect::from_center_size(
+                                            queue.rect.right_top() + Vec2::new(-2.0, 6.0),
+                                            Vec2::splat(13.0),
+                                        );
+                                        ui.painter().circle_filled(
+                                            badge.center(),
+                                            6.5,
+                                            app.palette.accent,
+                                        );
+                                        ui.painter().text(
+                                            badge.center(),
+                                            Align2::CENTER_CENTER,
+                                            queue_count.to_string(),
+                                            FontId::monospace(8.0),
+                                            app.palette.on_accent,
+                                        );
+                                    }
+                                    if queue.clicked() {
+                                        open_queue = true;
+                                    }
+                                    if screen.width() > 980.0 {
+                                        ui.add_space(8.0);
+                                        quality_chip(
+                                            ui,
+                                            &theme,
+                                            current.as_ref(),
+                                            app.playing,
+                                            now,
+                                        );
+                                    }
+                                });
+                            },
+                        );
+                        ui.add_space(4.0);
+                    }
 
-                    let body_h =
-                        (screen.bottom() - 12.0 - bottom_h - ui.cursor().top() - 6.0).max(250.0);
-                    let left_w = (content_width * 0.31).clamp(286.0, 700.0);
-                    let right_w = content_width - left_w - 16.0;
+                    let body_top = ui.cursor().top();
+                    let body_h = (screen.bottom() - 12.0 - bottom_h - body_top - 6.0)
+                        .max(if single_column { 160.0 } else { 250.0 });
 
                     let (body_rect, _) =
                         ui.allocate_exact_size(Vec2::new(content_width, body_h), Sense::hover());
-                    child_ui(ui, body_rect, Layout::left_to_right(Align::Min), |ui| {
-                        let (left_rect, _) =
-                            ui.allocate_exact_size(Vec2::new(left_w, body_h), Sense::hover());
-                        let left_inner = left_rect.shrink2(Vec2::new(18.0, 16.0));
-                        child_ui(ui, left_inner, Layout::top_down(Align::Min), |ui| {
-                            left_column(
-                                ui,
-                                app,
-                                current.as_ref(),
-                                texture.as_ref(),
-                                &seed,
-                                &theme,
-                                audio_pulse,
-                                spectrum_values,
-                                (left_w - 36.0).max(180.0),
-                                (body_h - 32.0).max(220.0),
-                                breath * (0.96 + 0.04 * enter),
-                                &mut toggle_fav,
-                                &mut open_queue,
-                                &mut open_playlist,
-                                &mut locate_current,
-                                &mut toggle_desktop,
-                            );
-                        });
-
-                        ui.add_space(16.0);
-
-                        let (pane_rect, _) =
-                            ui.allocate_exact_size(Vec2::new(right_w, body_h), Sense::hover());
-                        let inner = pane_rect.shrink2(Vec2::new(20.0, 14.0));
-                        child_ui(ui, inner, Layout::top_down(Align::Min), |ui| {
+                    let (pane_rect, pane_pad) = if single_column {
+                        // The sheet is the page here, so it takes every pixel the
+                        // header and the transport bar leave behind.
+                        (body_rect, Vec2::new(20.0, 12.0))
+                    } else {
+                        let left_w = (content_width * 0.31).clamp(286.0, 700.0);
+                        let right_w = content_width - left_w - 16.0;
+                        let left_rect =
+                            Rect::from_min_size(body_rect.min, Vec2::new(left_w, body_h));
+                        child_ui(
+                            ui,
+                            left_rect.shrink2(Vec2::new(18.0, 16.0)),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                left_column(
+                                    ui,
+                                    app,
+                                    current.as_ref(),
+                                    texture.as_ref(),
+                                    &seed,
+                                    &theme,
+                                    audio_pulse,
+                                    spectrum_values,
+                                    (left_w - 36.0).max(180.0),
+                                    (body_h - 32.0).max(220.0),
+                                    breath * (0.96 + 0.04 * enter),
+                                    &mut toggle_fav,
+                                    &mut open_queue,
+                                    &mut open_playlist,
+                                    &mut locate_current,
+                                    &mut toggle_desktop,
+                                );
+                            },
+                        );
+                        (
+                            Rect::from_min_size(
+                                Pos2::new(body_rect.min.x + left_w + 16.0, body_rect.min.y),
+                                Vec2::new(right_w, body_h),
+                            ),
+                            Vec2::new(20.0, 14.0),
+                        )
+                    };
+                    // Both layouts feed the same sheet, so the current line's
+                    // fill, the centred auto-scroll and click-to-seek are shared.
+                    child_ui(
+                        ui,
+                        pane_rect.shrink2(pane_pad),
+                        Layout::top_down(Align::Min),
+                        |ui| {
                             right_pane(
                                 ui,
                                 app,
@@ -392,8 +475,26 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 &mut toggle_desktop,
                                 &mut lyric_actions,
                             );
-                        });
-                    });
+                        },
+                    );
+                    if header_actions.collapse {
+                        close = true;
+                    }
+                    if header_actions.favorite {
+                        toggle_fav = true;
+                    }
+                    if header_actions.playlist {
+                        open_playlist = true;
+                    }
+                    if header_actions.queue {
+                        open_queue = true;
+                    }
+                    if header_actions.locate {
+                        locate_current = true;
+                    }
+                    if header_actions.desktop_lyrics {
+                        toggle_desktop = true;
+                    }
                     // Fill the rest of the window so the 44 px transport row
                     // anchored to the screen bottom is never clipped. The
                     // controls float directly on the page: no dock card.
@@ -620,16 +721,13 @@ fn left_column(
     if theme.hard {
         ui.painter().galley(title_pos, title_galley, ink);
     } else {
-        let colors = if theme.dark {
-            [
-                theme.ink,
-                mix(theme.accent_hi, Color32::WHITE, 0.28),
-                theme.accent_hi,
-            ]
-        } else {
-            [theme.ink, theme.accent, theme.accent_lo]
-        };
-        paint_gradient_text(ui.painter(), title_pos, &title, title_font, colors);
+        paint_gradient_text(
+            ui.painter(),
+            title_pos,
+            &title,
+            title_font,
+            title_gradient(theme),
+        );
     }
     title_response.on_hover_text(title);
     ui.add_space(2.0);
@@ -856,6 +954,291 @@ struct LyricActions {
     start_ai: bool,
     retry: bool,
     candidates: bool,
+}
+
+/// Actions collected by the single-column header. They feed the same flags the
+/// two-column cover block writes, so the page keeps one set of actions.
+#[derive(Default)]
+struct HeaderActions {
+    collapse: bool,
+    favorite: bool,
+    playlist: bool,
+    queue: bool,
+    locate: bool,
+    desktop_lyrics: bool,
+}
+
+/// The now-playing title's gradient follows the active pack's accent ramp.
+fn title_gradient(theme: &PlayerTheme) -> [Color32; 3] {
+    if theme.dark {
+        [
+            theme.ink,
+            mix(theme.accent_hi, Color32::WHITE, 0.28),
+            theme.accent_hi,
+        ]
+    } else {
+        [theme.ink, theme.accent, theme.accent_lo]
+    }
+}
+
+/// Lay out a single line that ends in an ellipsis instead of wrapping, so a long
+/// title can never grow the compact header past its fixed height.
+fn elided_line(
+    ui: &Ui,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::text::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        egui::text::TextFormat {
+            font_id: font,
+            color,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: width.max(24.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    ui.painter().layout_job(job)
+}
+
+/// Single-column header: the compact cover, the song facts and the quick
+/// actions share one row. Everything that is not the lyric sheet lives here, so
+/// the sheet below can use the full content width.
+#[allow(clippy::too_many_arguments)]
+fn compact_header(
+    ui: &mut Ui,
+    app: &LiltApp,
+    current: Option<&Song>,
+    texture: Option<&egui::TextureHandle>,
+    seed: &str,
+    theme: &PlayerTheme,
+    cover: f32,
+    glow_energy: f32,
+    breath: f32,
+    now: f32,
+) -> HeaderActions {
+    let ink = theme.ink;
+    let ink_muted = theme.muted;
+    let mut actions = HeaderActions::default();
+    let width = ui.available_width();
+
+    // Collapse stays top-left, the same corner the wide page keeps it in.
+    if icons::icon_button(
+        ui,
+        Icon::ChevronDown,
+        32.0,
+        with_alpha(ink, 210),
+        with_alpha(theme.ink, 14),
+        app.t("Collapse player", "收起播放页"),
+    )
+    .clicked()
+    {
+        actions.collapse = true;
+    }
+    ui.add_space(14.0);
+
+    let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(cover), Sense::hover());
+    let display_rect = theme.paint_cover_aura(ui.painter(), cover_rect, glow_energy, breath, now);
+    // The wide cover uses the pack radius as-is; scale it with the smaller art
+    // so the rounding keeps the same visual weight at 88–104 px.
+    let cover_radius = if theme.hard {
+        0.0
+    } else {
+        (theme.radius_l * cover / 280.0).max(8.0)
+    };
+    if let Some(texture) = texture {
+        ui.put(
+            display_rect,
+            egui::Image::new(texture)
+                .fit_to_exact_size(display_rect.size())
+                .corner_radius(cover_radius as u8),
+        );
+    } else {
+        widgets::draw_cover(ui.painter(), display_rect, seed, &theme.base);
+    }
+    if theme.pack == crate::model::ThemePack::Genshin {
+        ui.painter().rect_stroke(
+            display_rect.shrink(0.5),
+            egui::CornerRadius::same(cover_radius as u8),
+            Stroke::new(1.0, with_alpha(theme.spectrum_high, 150)),
+            StrokeKind::Inside,
+        );
+    }
+    ui.add_space(14.0);
+
+    // Quick actions hug the right edge, like the row under the wide cover.
+    let action = 30.0;
+    let gap = 6.0;
+    let action_count = if current.is_some() { 5.0 } else { 3.0 };
+    let actions_w = action_count * action + (action_count - 1.0) * gap;
+    let text_w = (width - 32.0 - 14.0 - cover - 14.0 - actions_w - 12.0).max(140.0);
+
+    let title = current
+        .map(|song| song.display_title().to_owned())
+        .unwrap_or_else(|| app.t("Nothing playing", "暂无播放").to_owned());
+    let title_size = (cover * 0.24).clamp(19.0, 24.0);
+    let title_font = theme.display_font(title_size);
+    let title_galley = elided_line(ui, &title, title_font.clone(), ink, text_w);
+    let title_h = title_galley.size().y.max(title_size);
+    let artist = current
+        .map(|song| song.display_artist().to_owned())
+        .unwrap_or_else(|| "—".to_owned());
+    let meta = current
+        .map(|song| {
+            format!(
+                "{}  ·  {}  ·  {}",
+                song.display_album(),
+                if song.year.is_empty() {
+                    song.format.clone()
+                } else {
+                    format!("{}  ·  {}", song.year, song.format)
+                },
+                format_duration(song.duration)
+            )
+        })
+        .unwrap_or_default();
+    let text_h = title_h + 3.0 + 16.0 + 2.0 + 12.0;
+
+    let (text_rect, _) = ui.allocate_exact_size(Vec2::new(text_w, cover), Sense::hover());
+    child_ui(ui, text_rect, Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_space(((cover - text_h) * 0.5).max(0.0));
+        let (title_rect, title_response) =
+            ui.allocate_exact_size(Vec2::new(text_w, title_h), Sense::click());
+        let title_pos = Pos2::new(
+            title_rect.left(),
+            title_rect.top() + (title_h - title_galley.size().y) * 0.5,
+        );
+        if theme.hard || title_galley.elided {
+            ui.painter().galley(title_pos, title_galley, ink);
+        } else {
+            paint_gradient_text(
+                ui.painter(),
+                title_pos,
+                &title,
+                title_font.clone(),
+                title_gradient(theme),
+            );
+        }
+        title_response.on_hover_text(title.clone());
+        ui.add_space(3.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(artist.clone())
+                        .size(13.0)
+                        .color(with_alpha(ink, 208)),
+                )
+                .truncate(),
+            )
+            .on_hover_text(artist.clone());
+            if current.is_some() {
+                let dot = ui.allocate_exact_size(Vec2::splat(4.0), Sense::hover()).0;
+                ui.painter().circle_filled(dot.center(), 2.0, theme.accent);
+            }
+        });
+        ui.add_space(2.0);
+        ui.add(
+            egui::Label::new(RichText::new(meta.clone()).size(10.0).color(ink_muted)).truncate(),
+        )
+        .on_hover_text(meta);
+    });
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        // Right-to-left lays out from the right edge, so the desktop-lyrics
+        // button is added first to end up rightmost.
+        if icons::icon_button(
+            ui,
+            Icon::DesktopLyrics,
+            action,
+            if app.state.settings.desktop_lyrics {
+                theme.accent
+            } else {
+                with_alpha(ink, 175)
+            },
+            with_alpha(ink, 18),
+            app.t("Desktop lyrics", "桌面歌词"),
+        )
+        .clicked()
+        {
+            actions.desktop_lyrics = true;
+        }
+        if icons::icon_button(
+            ui,
+            Icon::Locate,
+            action,
+            with_alpha(ink, 175),
+            with_alpha(ink, 18),
+            app.t("Locate", "定位"),
+        )
+        .clicked()
+        {
+            actions.locate = true;
+        }
+        let queue_tooltip = if app.queue_drawer {
+            app.t("Close queue", "关闭队列").to_owned()
+        } else {
+            format!(
+                "{} · {}",
+                app.t("Queue", "队列"),
+                app.active_queue().map(|q| q.songs.len()).unwrap_or(0)
+            )
+        };
+        if icons::icon_button(
+            ui,
+            Icon::Queue,
+            action,
+            if app.queue_drawer {
+                theme.accent
+            } else {
+                with_alpha(ink, 175)
+            },
+            with_alpha(ink, 18),
+            &queue_tooltip,
+        )
+        .clicked()
+        {
+            actions.queue = true;
+        }
+        if let Some(song) = current {
+            if icons::icon_button(
+                ui,
+                Icon::PlaylistAdd,
+                action,
+                with_alpha(ink, 175),
+                with_alpha(ink, 18),
+                app.t("Add to playlist", "加入歌单"),
+            )
+            .clicked()
+            {
+                actions.playlist = true;
+            }
+            if icons::icon_button(
+                ui,
+                Icon::Heart,
+                action,
+                if song.favorite {
+                    theme.accent
+                } else {
+                    with_alpha(ink, 150)
+                },
+                with_alpha(ink, 18),
+                app.t("Favorite", "收藏"),
+            )
+            .clicked()
+            {
+                actions.favorite = true;
+            }
+        }
+    });
+    actions
 }
 
 #[allow(clippy::too_many_arguments)]

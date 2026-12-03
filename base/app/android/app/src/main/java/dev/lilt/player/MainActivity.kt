@@ -21,6 +21,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -357,7 +359,11 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
 @Composable
 private fun PermissionScreen(onRequest: () -> Unit, onSettings: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .background(MaterialTheme.colorScheme.background)
+            .padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -372,10 +378,20 @@ private fun PermissionScreen(onRequest: () -> Unit, onSettings: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text(
             t(
-                "Lilt needs permission to read audio files on this phone. It scans only local files, keeps everything on the device and never uses the network.",
-                "Lilt 需要读取手机上的音频文件。它只扫描本地文件，所有数据留在设备上，从不联网。",
+                "Lilt needs permission to read audio files on this phone. Your library, playlists and listening history stay on this device.",
+                "Lilt 需要读取手机上的音频文件。曲库、歌单与收听记录都保存在本机。",
             ),
             style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            t(
+                "Online lyrics are on by default and can be turned off in Settings. Looking up lyrics sends only the song title, artist, album and duration — never your audio files, paths or listening history. Apart from that, the app goes online only when you check for updates in About.",
+                "在线歌词默认开启，可在设置中关闭。查找歌词时只发送歌名、艺术家、专辑和时长——不会上传音频文件、路径或收听记录。除此之外，只有在「关于」页手动检查更新时才会联网。",
+            ),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )

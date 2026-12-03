@@ -887,6 +887,20 @@ impl LiltApp {
         if let Ok(query) = std::env::var("LILT_SEARCH") {
             self.search = query;
         }
+        if let Ok(sort) = std::env::var("LILT_SORT") {
+            // Screenshot automation: exercise the sort-dependent A-Z rail.
+            self.sort = match sort.as_str() {
+                "artist" => SortMode::Artist,
+                "album" => SortMode::Album,
+                "duration" => SortMode::Duration,
+                "date_added" => SortMode::DateAdded,
+                "last_played" => SortMode::LastPlayed,
+                "plays" => SortMode::Plays,
+                "track" => SortMode::Track,
+                "filename" => SortMode::Filename,
+                _ => SortMode::Title,
+            };
+        }
         if let Ok(secs) = std::env::var("LILT_SLEEP_SECS") {
             if let Ok(seconds) = secs.parse::<u64>() {
                 self.sleep_deadline = Some(Instant::now() + Duration::from_secs(seconds));
@@ -943,6 +957,11 @@ impl LiltApp {
                         queue_id: self.active_queue().map(|q| q.id),
                         new_name: String::new(),
                     });
+                }
+                "load_queue" => {
+                    if let Some(id) = self.active_queue().map(|q| q.id) {
+                        self.modal = Some(Modal::LoadQueueFromPlaylist { queue_id: id });
+                    }
                 }
                 "playlist" => {
                     self.modal = Some(Modal::NewPlaylist {
@@ -4683,8 +4702,8 @@ impl LiltApp {
     }
 
     /// Opens the complete song list and asks the table to scroll the playing
-    /// row into view. The flag is consumed by `song_table` so later refreshes
-    /// do not move the list again.
+    /// row into view. The flag is consumed by `common::song_table_list` so
+    /// later refreshes do not move the list again.
     pub fn locate_current_song(&mut self) {
         if self.current_song().is_none() {
             self.notify(self.t("Nothing is playing", "暂无播放歌曲").to_owned());
@@ -5376,6 +5395,15 @@ impl LiltApp {
                 if std::env::var_os("LILT_QUEUE_DRAWER").is_some() {
                     self.queue_drawer = true;
                     self.queue_scroll_to_current = true;
+                }
+                // Screenshot automation for the virtualised song table: reveal
+                // the playing row, or jump to an A-Z rail letter.
+                if std::env::var_os("LILT_LOCATE").is_some() {
+                    self.locate_current_song();
+                } else if let Ok(letter) = std::env::var("LILT_JUMP_LETTER") {
+                    if let Some(letter) = letter.chars().next() {
+                        self.jump_letter = Some(letter);
+                    }
                 }
                 if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
                     if let Some(key) = self.current_key.clone() {

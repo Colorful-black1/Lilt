@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +74,19 @@ fun SearchScreen(
     val results = remember(songs, playlists, query) {
         searchLibrary(songs, playlists, query)
     }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var autoFocused by rememberSaveable { mutableStateOf(false) }
+
+    // Entering search puts the caret in the field and raises the keyboard. A
+    // restored query means the user already searched, so it is left untouched.
+    LaunchedEffect(Unit) {
+        if (!autoFocused && query.isEmpty()) {
+            autoFocused = true
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
 
     fun record() {
         if (query.isNotBlank()) vm.recordSearch(query)
@@ -83,7 +100,10 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .focusRequester(focusRequester),
                 placeholder = { Text(t("Songs, albums, artists, folders", "歌曲、专辑、艺术家、文件夹")) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {

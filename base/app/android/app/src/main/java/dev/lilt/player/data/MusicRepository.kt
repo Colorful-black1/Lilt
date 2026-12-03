@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.clampLyricsOffset
 import dev.lilt.player.library.movedItem
+import dev.lilt.player.library.reinsertedItems
 import dev.lilt.player.library.resolveScannedTags
 import dev.lilt.player.library.withTagOverride
 import dev.lilt.player.library.withTagOverrides
@@ -396,6 +397,27 @@ class MusicRepository(
         withContext(Dispatchers.IO) {
             db.withTransaction {
                 mediaIds.forEach { playlists.removeSong(playlistId, it) }
+            }
+        }
+
+    /**
+     * Puts removed songs back at the indexes they were cut from and rewrites
+     * the remaining order in the same transaction, so an undo lands on the
+     * exact list the user removed from.
+     */
+    suspend fun restorePlaylistSongs(playlistId: Long, entries: List<Pair<Long, Int>>) =
+        withContext(Dispatchers.IO) {
+            if (entries.isEmpty()) return@withContext
+            db.withTransaction {
+                val current = playlists.playlistMediaIds(playlistId)
+                val ordered = reinsertedItems(current, entries)
+                if (ordered == current) return@withTransaction
+                playlists.clearPlaylistSongs(playlistId)
+                playlists.addSongs(
+                    ordered.mapIndexed { index, mediaId ->
+                        PlaylistSongEntity(playlistId, mediaId, index)
+                    },
+                )
             }
         }
 

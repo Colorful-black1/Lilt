@@ -204,20 +204,34 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             );
                             ui.add_space(8.0);
                             let queues = app.state.queues.clone();
-                            for queue in &queues {
-                                let selected = *queue_id == Some(queue.id);
-                                let label = format!(
-                                    "{}  ·  {}",
-                                    queue.label(),
-                                    crate::i18n::tracks(app.lang(), queue.songs.len())
-                                );
-                                if ui
-                                    .selectable_label(selected, label)
-                                    .clicked()
-                                {
-                                    action = Some(ModalAction::AddQueue(queue.id, keys.clone()));
-                                    close = true;
-                                }
+                            if !queues.is_empty() {
+                                // The list is capped and scrolls on its own so a
+                                // long queue list can never push the footer
+                                // buttons below the screen edge.
+                                let list_height =
+                                    (ui.ctx().screen_rect().height() * 0.28).clamp(96.0, 240.0);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("add_to_queue_scroll")
+                                    .max_height(list_height)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        for queue in &queues {
+                                            let selected = *queue_id == Some(queue.id);
+                                            let label = format!(
+                                                "{}  ·  {}",
+                                                queue.label(),
+                                                crate::i18n::tracks(
+                                                    app.lang(),
+                                                    queue.songs.len()
+                                                )
+                                            );
+                                            if ui.selectable_label(selected, label).clicked() {
+                                                action =
+                                                    Some(ModalAction::AddQueue(queue.id, keys.clone()));
+                                                close = true;
+                                            }
+                                        }
+                                    });
                             }
                             ui.add_space(10.0);
                             ui.label(
@@ -535,19 +549,38 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                         .size(11.0)
                                         .color(palette.faint),
                                 );
-                            }
-                            for playlist in playlists {
-                                if ui
-                                    .button(format!(
-                                        "{}  ·  {}",
-                                        playlist.name,
-                                        crate::i18n::tracks(app.lang(), playlist.songs.len())
-                                    ))
-                                    .clicked()
-                                {
-                                    action = Some(ModalAction::LoadQueue(*queue_id, playlist.id));
-                                    close = true;
-                                }
+                            } else {
+                                // Keep the picker bounded: a user with many
+                                // playlists still sees the whole list inside its
+                                // own scroll region instead of a modal taller
+                                // than the screen.
+                                let list_height =
+                                    (ui.ctx().screen_rect().height() * 0.45).clamp(140.0, 340.0);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("load_queue_playlist_scroll")
+                                    .max_height(list_height)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        for playlist in playlists {
+                                            if ui
+                                                .button(format!(
+                                                    "{}  ·  {}",
+                                                    playlist.name,
+                                                    crate::i18n::tracks(
+                                                        app.lang(),
+                                                        playlist.songs.len()
+                                                    )
+                                                ))
+                                                .clicked()
+                                            {
+                                                action = Some(ModalAction::LoadQueue(
+                                                    *queue_id,
+                                                    playlist.id,
+                                                ));
+                                                close = true;
+                                            }
+                                        }
+                                    });
                             }
                         }
                         Modal::Bookmark { key, note } => {

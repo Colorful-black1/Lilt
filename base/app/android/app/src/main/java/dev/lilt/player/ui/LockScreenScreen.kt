@@ -292,6 +292,7 @@ private fun LockScreenLyrics(
 ) {
     val document = remember(lyrics?.text) { parseLrc(lyrics?.text.orEmpty()) }
     val lineHeight = if (compact) 30.dp else 36.dp
+    val reduceMotion = LocalReduceMotion.current
     if (document.isEmpty) {
         Box(modifier = modifier.clipToBounds(), contentAlignment = Alignment.Center) {
             if (hasTrack) {
@@ -333,7 +334,10 @@ private fun LockScreenLyrics(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopStart,
             transitionSpec = {
-                if (targetState == initialState + 1) {
+                if (reduceMotion) {
+                    // A static window: no line slide when motion is reduced.
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else if (targetState == initialState + 1) {
                     (
                         slideInVertically(
                             animationSpec = tween(360, easing = FastOutSlowInEasing),
@@ -578,16 +582,8 @@ private fun LockScreenTransport(
 
 @Composable
 private fun UnlockHint(onUnlock: () -> Unit) {
-    val transition = rememberInfiniteTransition(label = "unlock")
-    val alpha by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_200),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "unlock-alpha",
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val alpha = if (reduceMotion) 0.85f else unlockPulseAlpha()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -612,4 +608,20 @@ private fun UnlockHint(onUnlock: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
         )
     }
+}
+
+/** The breathing alpha of the unlock pill; motion-reduced builds skip it. */
+@Composable
+private fun unlockPulseAlpha(): Float {
+    val transition = rememberInfiniteTransition(label = "unlock")
+    val alpha by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_200),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "unlock-alpha",
+    )
+    return alpha
 }

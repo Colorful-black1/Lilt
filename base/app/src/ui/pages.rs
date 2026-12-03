@@ -81,38 +81,30 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         .map(|path| app.folder_song_keys(path))
         .unwrap_or_else(|| app.songs.iter().map(|s| s.key.clone()).collect());
     let play_name = title.clone();
-    page_header(
-        app,
-        ui,
-        palette,
-        app.t("LIBRARY", "曲库"),
-        &title,
-        &subtitle,
-        |app, ui| {
-            if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
-                .clicked()
-                && !keys.is_empty()
-            {
-                app.play_context(keys.clone(), 0, &play_name);
-            }
-            if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
-                .clicked()
-                && !keys.is_empty()
-            {
-                app.play_shuffled_context(keys.clone(), &play_name);
-            }
-            if widgets::ghost_button(
-                ui,
-                app.t("Add folder", "添加文件夹"),
-                Some(Icon::Plus),
-                palette,
-            )
+    page_header(app, ui, palette, &title, &subtitle, |app, ui| {
+        if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
             .clicked()
-            {
-                app.add_library_folder();
-            }
-        },
-    );
+            && !keys.is_empty()
+        {
+            app.play_context(keys.clone(), 0, &play_name);
+        }
+        if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
+            .clicked()
+            && !keys.is_empty()
+        {
+            app.play_shuffled_context(keys.clone(), &play_name);
+        }
+        if widgets::ghost_button(
+            ui,
+            app.t("Add folder", "添加文件夹"),
+            Some(Icon::Plus),
+            palette,
+        )
+        .clicked()
+        {
+            app.add_library_folder();
+        }
+    });
     tabs(app, ui, palette);
     ui.add_space(12.0);
 
@@ -125,13 +117,12 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         common::breadcrumb(app, ui, palette);
     }
 
-    let scroll_height = ui.available_height();
-    egui::ScrollArea::vertical()
-        .id_salt("folders_scroll")
-        .max_height(scroll_height)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            if app.folder_path.is_none() {
+    if app.folder_path.is_none() {
+        egui::ScrollArea::vertical()
+            .id_salt("folders_scroll")
+            .max_height(ui.available_height())
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
                 let roots: Vec<std::path::PathBuf> = app
                     .state
                     .library_roots
@@ -175,85 +166,95 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 } else {
                     common::folder_grid(app, ui, palette, &roots);
                 }
-                return;
-            }
-            let path = app.folder_path.clone().unwrap();
-            let info = app.folders.get(&path).cloned();
-            let children: Vec<std::path::PathBuf> = info
-                .as_ref()
-                .map(|i| i.children.clone())
-                .unwrap_or_default();
-            if !children.is_empty() {
-                ui.label(
-                    RichText::new(app.t("Folders", "文件夹"))
-                        .font(display_font(16.0))
-                        .color(palette.text),
-                );
-                ui.add_space(8.0);
+            });
+        return;
+    }
+
+    let path = app.folder_path.clone().unwrap();
+    let info = app.folders.get(&path).cloned();
+    let children: Vec<std::path::PathBuf> = info
+        .as_ref()
+        .map(|i| i.children.clone())
+        .unwrap_or_default();
+    if !children.is_empty() {
+        ui.label(
+            RichText::new(app.t("Folders", "文件夹"))
+                .font(display_font(16.0))
+                .color(palette.text),
+        );
+        ui.add_space(8.0);
+        // Sub-folders get a bounded scroll region so a folder with many
+        // children still leaves room for the virtualised track table below.
+        egui::ScrollArea::vertical()
+            .id_salt("folder_children_scroll")
+            .max_height((ui.available_height() * 0.34).clamp(90.0, 240.0))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
                 common::folder_grid(app, ui, palette, &children);
-                ui.add_space(6.0);
-            }
-            let direct: Vec<usize> = info.as_ref().map(|i| i.direct.clone()).unwrap_or_default();
-            let all_under: Vec<usize> = app
-                .songs
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| path_under(&s.path, &path))
-                .map(|(i, _)| i)
-                .collect();
-            let rows = if !direct.is_empty() {
-                direct.clone()
-            } else {
-                all_under.clone()
-            };
-            let rows = sort_song_indices(&app.songs, rows, app.sort, app.sort_desc);
-            if rows.is_empty() {
-                widgets::empty_state(
-                    ui,
-                    Icon::Music,
-                    app.t("No audio files here", "这里没有音频文件"),
-                    app.t(
-                        "Try another folder or rescan.",
-                        "试试其他文件夹或重新扫描。",
-                    ),
-                    palette,
-                );
-            } else {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(if direct.is_empty() {
-                            app.t("All tracks here", "此文件夹中的全部歌曲")
-                        } else {
-                            app.t("Tracks in this folder", "此文件夹中的歌曲")
-                        })
-                        .font(display_font(16.0))
-                        .color(palette.text),
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        sort_menu(app, ui, palette);
-                    });
-                });
-                ui.add_space(6.0);
-                let context_keys: Vec<String> = all_under
-                    .iter()
-                    .filter_map(|i| app.songs.get(*i).map(|s| s.key.clone()))
-                    .collect();
-                common::selection_bar(app, ui, palette);
-                common::song_table(
-                    app,
-                    ui,
-                    palette,
-                    &rows,
-                    &title,
-                    &context_keys,
-                    true,
-                    None,
-                    None,
-                    false,
-                    false,
-                );
-            }
+            });
+        ui.add_space(6.0);
+    }
+    let direct: Vec<usize> = info.as_ref().map(|i| i.direct.clone()).unwrap_or_default();
+    let all_under: Vec<usize> = app
+        .songs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| path_under(&s.path, &path))
+        .map(|(i, _)| i)
+        .collect();
+    let rows = if !direct.is_empty() {
+        direct.clone()
+    } else {
+        all_under.clone()
+    };
+    let rows = sort_song_indices(&app.songs, rows, app.sort, app.sort_desc);
+    if rows.is_empty() {
+        widgets::empty_state(
+            ui,
+            Icon::Music,
+            app.t("No audio files here", "这里没有音频文件"),
+            app.t(
+                "Try another folder or rescan.",
+                "试试其他文件夹或重新扫描。",
+            ),
+            palette,
+        );
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if direct.is_empty() {
+                    app.t("All tracks here", "此文件夹中的全部歌曲")
+                } else {
+                    app.t("Tracks in this folder", "此文件夹中的歌曲")
+                })
+                .font(display_font(16.0))
+                .color(palette.text),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                sort_menu(app, ui, palette);
+            });
         });
+        ui.add_space(6.0);
+        let context_keys: Vec<String> = all_under
+            .iter()
+            .filter_map(|i| app.songs.get(*i).map(|s| s.key.clone()))
+            .collect();
+        common::selection_bar(app, ui, palette);
+        common::song_table_list(
+            app,
+            ui,
+            palette,
+            "folder_tracks_scroll",
+            &rows,
+            &title,
+            &context_keys,
+            true,
+            false,
+            None,
+            None,
+            false,
+        );
+    }
 }
 
 fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -261,7 +262,6 @@ fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("COLLECTIONS", "收藏"),
         app.t("Playlists", "歌单"),
         app.t(
             "Hand-built sets that stay on this device.",
@@ -362,11 +362,6 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
         ui,
         palette,
         if favorites {
-            app.t("COLLECTIONS", "收藏")
-        } else {
-            app.t("LIBRARY", "曲库")
-        },
-        if favorites {
             app.t("Favorites", "我喜欢")
         } else {
             app.t("Songs", "歌曲")
@@ -459,62 +454,70 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
     }
 
     let available_height = ui.available_height();
+    // The A-Z rail follows the active sort: initials exist for title,
+    // filename, artist and album. Duration/plays/date/track sorts have no
+    // meaningful initial, so the rail is hidden instead of jumping to a title
+    // position that does not match the visible order.
+    let sort_has_index = common::sort_has_index(app.sort);
     ui.horizontal_top(|ui| {
-        let rail_width = 20.0;
-        let table_width = (ui.available_width() - rail_width - 8.0).max(320.0);
+        let rail_width = if sort_has_index { 20.0 } else { 0.0 };
+        let rail_gap = if sort_has_index { 8.0 } else { 0.0 };
+        let table_width = (ui.available_width() - rail_width - rail_gap).max(320.0);
         ui.allocate_ui_with_layout(
             Vec2::new(table_width, available_height),
             Layout::top_down(Align::Min),
             |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt(if favorites {
+                common::song_table_list(
+                    app,
+                    ui,
+                    palette,
+                    if favorites {
                         "favorites_scroll"
                     } else {
                         "songs_scroll"
-                    })
-                    .max_height(available_height)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        common::song_table(
-                            app,
-                            ui,
-                            palette,
-                            &indices,
-                            if favorites {
-                                app.t("Favorites", "我喜欢")
-                            } else {
-                                app.t("Songs", "歌曲")
-                            },
-                            &keys,
-                            true,
-                            None,
-                            None,
-                            false,
-                            false,
-                        );
-                    });
+                    },
+                    &indices,
+                    if favorites {
+                        app.t("Favorites", "我喜欢")
+                    } else {
+                        app.t("Songs", "歌曲")
+                    },
+                    &keys,
+                    true,
+                    false,
+                    None,
+                    None,
+                    false,
+                );
             },
         );
+        if !sort_has_index {
+            return;
+        }
         ui.add_space(4.0);
         ui.vertical(|ui| {
             let mut letters: Vec<char> = Vec::new();
             for index in &indices {
-                let letter = chars_for_index(app.songs[*index].display_title());
-                if !letters.contains(&letter) {
-                    letters.push(letter);
+                if let Some(letter) = common::index_char_for(&app.songs[*index], app.sort) {
+                    if !letters.contains(&letter) {
+                        letters.push(letter);
+                    }
                 }
             }
             letters.sort();
-            // The shared button metrics are too tall once a library has most
-            // initials, which used to cut the rail off at K. Use compact,
-            // evenly divided hit areas so the whole rail fits without scrolling.
+            // Compress the rail so every initial fits the available column: a
+            // 828-track library has 27 initials, which used to be cut off
+            // mid-alphabet in short windows. The letters shrink with the step
+            // instead of overflowing behind the player bar.
             ui.spacing_mut().item_spacing.y = 0.0;
-            let step = ((available_height - 6.0) / letters.len().max(1) as f32).clamp(10.0, 20.0);
+            let rail_height = (available_height - 6.0).max(40.0);
+            let step = (rail_height / letters.len().max(1) as f32).clamp(7.0, 20.0);
+            let font_size = (step * 0.92).clamp(6.5, 9.0);
             for letter in letters {
                 let active = app
                     .current_song()
-                    .map(|s| chars_for_index(s.display_title()) == letter)
-                    .unwrap_or(false);
+                    .and_then(|song| common::index_char_for(song, app.sort))
+                    == Some(letter);
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(18.0, step), Sense::click());
                 let color = if active || response.hovered() {
@@ -526,7 +529,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                     rect.center(),
                     Align2::CENTER_CENTER,
                     letter.to_string(),
-                    FontId::proportional(9.0),
+                    FontId::proportional(font_size),
                     color,
                 );
                 if response.clicked() {
@@ -711,6 +714,10 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 {
                     app.sort = sort;
                     app.sort_desc = false;
+                    // A pending A-Z jump belongs to the previous order; the
+                    // letters it names may not even exist after switching to a
+                    // non-alphabetical sort.
+                    app.jump_letter = None;
                     ui.close_menu();
                 }
             }
@@ -720,6 +727,7 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 .clicked()
             {
                 app.sort_desc = !app.sort_desc;
+                app.jump_letter = None;
                 ui.close_menu();
             }
         });
@@ -745,7 +753,6 @@ fn albums_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("LIBRARY", "曲库"),
         app.t("Albums", "专辑"),
         &format!(
             "{}  ·  {}",
@@ -781,7 +788,6 @@ fn artists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("LIBRARY", "曲库"),
         app.t("Artists", "艺术家"),
         &format!(
             "{}  ·  {}",
@@ -804,7 +810,6 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("PLAYBACK", "播放"),
         app.t("Queues", "队列"),
         &format!(
             "{} / {}  ·  {}",
@@ -1023,7 +1028,6 @@ fn queue_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         app,
         ui,
         palette,
-        app.t("QUEUE", "队列"),
         &queue.name,
         &format!(
             "{}  ·  {}",
@@ -1085,25 +1089,20 @@ fn queue_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         .iter()
         .filter_map(|key| app.songs.iter().position(|s| &s.key == key))
         .collect();
-    egui::ScrollArea::vertical()
-        .id_salt("queue_detail_scroll")
-        .max_height(ui.available_height())
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            common::song_table(
-                app,
-                ui,
-                palette,
-                &rows,
-                &queue.name,
-                &keys,
-                true,
-                None,
-                Some(queue.id),
-                true,
-                false,
-            );
-        });
+    common::song_table_list(
+        app,
+        ui,
+        palette,
+        "queue_detail_scroll",
+        &rows,
+        &queue.name,
+        &keys,
+        true,
+        false,
+        None,
+        Some(queue.id),
+        true,
+    );
 }
 
 fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
@@ -1278,25 +1277,20 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
             palette,
         );
     } else {
-        egui::ScrollArea::vertical()
-            .id_salt("playlist_detail_scroll")
-            .max_height(ui.available_height())
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                common::song_table(
-                    app,
-                    ui,
-                    palette,
-                    &rows,
-                    &playlist.name,
-                    &playable_keys,
-                    missing == 0,
-                    Some(playlist.id),
-                    None,
-                    true,
-                    false,
-                );
-            });
+        common::song_table_list(
+            app,
+            ui,
+            palette,
+            "playlist_detail_scroll",
+            &rows,
+            &playlist.name,
+            &playable_keys,
+            missing == 0,
+            false,
+            Some(playlist.id),
+            None,
+            true,
+        );
     }
 }
 
@@ -1308,9 +1302,8 @@ enum PlayedKind {
 }
 
 fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKind) {
-    let (eyebrow, title, subtitle) = match kind {
+    let (title, subtitle) = match kind {
         PlayedKind::Most => (
-            app.t("COLLECTIONS", "收藏"),
             app.t("Leaderboard", "排行榜"),
             app.t(
                 "Ranked by how many times you played each song.",
@@ -1318,12 +1311,10 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
             ),
         ),
         PlayedKind::Recent => (
-            app.t("COLLECTIONS", "收藏"),
             app.t("Recently added", "最近添加"),
             app.t("Newest files in the library.", "曲库中最新加入的文件。"),
         ),
         PlayedKind::History => (
-            app.t("COLLECTIONS", "收藏"),
             app.t("History", "播放历史"),
             app.t(
                 "A local record of what you played.",
@@ -1349,7 +1340,6 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
         app,
         ui,
         palette,
-        eyebrow,
         title,
         &format!("{}  ·  {}", tracks(app.lang(), count), subtitle),
         |app, ui| {
@@ -1403,25 +1393,20 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
         );
         return;
     }
-    egui::ScrollArea::vertical()
-        .id_salt(format!("played_scroll_{:?}", kind))
-        .max_height(ui.available_height())
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            common::song_table(
-                app,
-                ui,
-                palette,
-                &indices,
-                title,
-                &keys,
-                true,
-                None,
-                None,
-                false,
-                kind == PlayedKind::Most,
-            );
-        });
+    common::song_table_list(
+        app,
+        ui,
+        palette,
+        format!("played_scroll_{:?}", kind),
+        &indices,
+        title,
+        &keys,
+        true,
+        kind == PlayedKind::Most,
+        None,
+        None,
+        false,
+    );
 }
 
 fn bookmarks_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -1453,7 +1438,6 @@ fn bookmarks_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("COLLECTIONS", "收藏"),
         app.t("Bookmarks & notes", "书签与笔记"),
         &format!("{} saved moments", entries.len()),
         |_app, _ui| {},
@@ -1538,7 +1522,6 @@ fn equalizer_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("AUDIO", "音频"),
         app.t("Equalizer", "均衡器"),
         app.t(
             "Ten bands, shaped in real time. Profiles follow the output device.",
@@ -2248,7 +2231,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
         app,
         ui,
         palette,
-        app.t("PREFERENCES", "偏好设置"),
         app.t("Settings", "设置"),
         app.t(
             "Small choices, kept on this device.",
@@ -3551,7 +3533,6 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app,
         ui,
         palette,
-        app.t("SEARCH", "搜索"),
         &format!("“{}”", query),
         &format!(
             "{}  ·  {}  ·  {}",
@@ -3589,7 +3570,10 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 ui.add_space(5.0);
                 let indices: Vec<usize> = results.songs.iter().take(12).copied().collect();
                 let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
-                common::song_table(
+                // Search results are capped at twelve rows and already live
+                // inside the page scroll, so the split header/row painter runs
+                // inline instead of nesting a second scroll area.
+                common::song_table_inline(
                     app,
                     ui,
                     palette,
@@ -3597,9 +3581,9 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     app.t("Search results", "搜索结果"),
                     &keys,
                     true,
-                    None,
-                    None,
                     false,
+                    None,
+                    None,
                     false,
                 );
                 ui.add_space(12.0);

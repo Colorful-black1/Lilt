@@ -98,6 +98,17 @@ pub fn content_rect(ctx: &egui::Context) -> Rect {
 pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
     let style = TitleStyle::for_page(app, palette);
     let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+    // A Custom wallpaper is already painted across the whole window, including
+    // this bar, so the caption only washes over it. The immersive player keeps
+    // an opaque caption that matches its own backdrop.
+    let over_wallpaper = style.pack == ThemePack::Custom
+        && app.custom_theme.is_some()
+        && !app.now_playing;
+    let surface = if over_wallpaper {
+        with_alpha(style.bg, crate::ui::skin::chrome_wash(style.dark))
+    } else {
+        style.bg
+    };
 
     let mut minimize = false;
     let mut toggle_maximize = false;
@@ -105,10 +116,10 @@ pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
 
     egui::TopBottomPanel::top("custom_title_bar")
         .exact_height(HEIGHT)
-        .frame(egui::Frame::NONE.fill(style.bg))
+        .frame(egui::Frame::NONE.fill(surface))
         .show(ctx, |ui| {
             let rect = ui.max_rect();
-            paint_surface(ui, rect, &style, app);
+            paint_surface(ui, rect, &style, app, over_wallpaper);
 
             // Leave the three caption buttons out of the drag surface so
             // pressing them never starts a window drag.
@@ -199,23 +210,24 @@ pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
     }
 }
 
-fn paint_surface(ui: &Ui, rect: Rect, style: &TitleStyle, app: &LiltApp) {
+fn paint_surface(ui: &Ui, rect: Rect, style: &TitleStyle, app: &LiltApp, over_wallpaper: bool) {
     let painter = ui.painter().with_clip_rect(rect);
 
-    // Custom wallpapers tint their title bar as well, while the wash keeps
-    // the controls readable over busy photographs.
-    if style.pack == ThemePack::Custom && app.custom_theme.is_some() {
-        if let Some(custom) = &app.custom_theme {
-            painter.image(
-                custom.texture.id(),
-                rect,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-            painter.rect_filled(rect, 0.0, with_alpha(style.bg, 214));
-        }
-    } else {
+    // The panel frame already washed the wallpaper for the Custom pack; other
+    // packs paint their solid caption colour here.
+    if !over_wallpaper {
         painter.rect_filled(rect, 0.0, style.bg);
+    } else {
+        // A photograph can be bright exactly where the window buttons sit, so
+        // the control cluster gets its own soft scrim. The rest of the caption
+        // stays clear so the wallpaper still reads as one picture.
+        let controls_left = rect.right() - CONTROL_W * 3.0 - 14.0;
+        crate::ui::player_theme::horizontal_gradient(
+            &painter,
+            Rect::from_min_max(Pos2::new(controls_left, rect.top()), rect.right_bottom()),
+            Color32::TRANSPARENT,
+            with_alpha(style.bg, 214),
+        );
     }
 
     match style.pack {

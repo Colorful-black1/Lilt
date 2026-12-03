@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -150,6 +152,7 @@ fun LibraryBrowser(
     onLocateConsumed: () -> Unit = {},
     fixedSection: LibrarySection? = null,
     showSectionChips: Boolean = true,
+    onBrowseSongs: (() -> Unit)? = null,
 ) {
     val states by vm.songStates.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -241,12 +244,17 @@ fun LibraryBrowser(
             }
         }
 
+        val favoritesPage = section == LibrarySection.Favorites
         val commonSelection = SelectionCallbacks(
             mode = selectionMode,
             ids = selectedIds,
             onChange = { selectedIds = it },
             onModeChange = { selectionMode = it },
-            onFavorite = { selected -> vm.setFavorite(selected.map { it.mediaId }, true) },
+            // On the Favorites page the batch heart removes instead of adding.
+            onFavorite = { selected ->
+                vm.setFavorite(selected.map { it.mediaId }, !favoritesPage)
+            },
+            favoriteRemoval = favoritesPage,
             onQueue = vm::addSongsToQueue,
             onPlaylist = { playlistTarget = it },
         )
@@ -273,24 +281,37 @@ fun LibraryBrowser(
                 onLocateConsumed = onLocateConsumed,
             )
 
-            LibrarySection.Favorites -> SongListSection(
-                songs = favorites,
-                states = states,
-                player = player,
-                favoriteIds = favoriteIds,
-                emptyTitle = t("No favorites yet", "还没有喜欢的歌曲"),
-                emptyBody = t("Tap the heart beside a song to save it here.", "点击歌曲旁的心形即可收藏到这里。"),
-                countLabel = songCountLabel(favorites.size),
-                sort = sort,
-                descending = descending,
-                onSort = { vm.setSongSort(it.id) },
-                onToggleDirection = { vm.setSongSortDescending(!descending) },
-                subtitle = { null },
-                selection = commonSelection,
-                onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
-                onToggleFavorite = vm::toggleFavorite,
-                onSongAction = onSongAction,
-            )
+            LibrarySection.Favorites -> {
+                val openSongs = onBrowseSongs
+                val favoritesAction: (@Composable () -> Unit)? = if (openSongs == null) {
+                    null
+                } else {
+                    {
+                        Button(onClick = openSongs) {
+                            Text(t("Browse songs", "去曲库找歌"))
+                        }
+                    }
+                }
+                SongListSection(
+                    songs = favorites,
+                    states = states,
+                    player = player,
+                    favoriteIds = favoriteIds,
+                    emptyTitle = t("No favorites yet", "还没有喜欢的歌曲"),
+                    emptyBody = t("Tap the heart beside a song to save it here.", "点击歌曲旁的心形即可收藏到这里。"),
+                    emptyAction = favoritesAction,
+                    countLabel = songCountLabel(favorites.size),
+                    sort = sort,
+                    descending = descending,
+                    onSort = { vm.setSongSort(it.id) },
+                    onToggleDirection = { vm.setSongSortDescending(!descending) },
+                    subtitle = { null },
+                    selection = commonSelection,
+                    onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                    onToggleFavorite = vm::toggleFavorite,
+                    onSongAction = onSongAction,
+                )
+            }
 
             LibrarySection.Recent -> SongListSection(
                 songs = recent,
@@ -387,6 +408,7 @@ private data class SelectionCallbacks(
     val onChange: (Set<Long>) -> Unit,
     val onModeChange: (Boolean) -> Unit,
     val onFavorite: (List<SongEntity>) -> Unit,
+    val favoriteRemoval: Boolean,
     val onQueue: (List<SongEntity>) -> Unit,
     val onPlaylist: (List<SongEntity>) -> Unit,
 )
@@ -411,6 +433,7 @@ private fun SongListSection(
     onSongAction: (SongEntity, SongAction) -> Unit,
     locateRequest: Int = 0,
     onLocateConsumed: () -> Unit = {},
+    emptyAction: (@Composable () -> Unit)? = null,
 ) {
     if (songs.isEmpty()) {
         Column(
@@ -418,7 +441,7 @@ private fun SongListSection(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
-            EmptyState(title = emptyTitle, body = emptyBody)
+            EmptyState(title = emptyTitle, body = emptyBody, action = emptyAction)
         }
         return
     }
@@ -427,6 +450,14 @@ private fun SongListSection(
     }
     val selected = remember(selection.ids, ordered) {
         ordered.filter { it.mediaId in selection.ids }
+    }
+    // Un-favouriting removes a row from the Favorites page mid-selection, so
+    // forget ids that left the list: the count and the batch buttons stay true.
+    LaunchedEffect(ordered, selection.ids) {
+        val stale = selection.ids - ordered.map { it.mediaId }.toSet()
+        if (stale.isNotEmpty()) {
+            selection.onChange(selection.ids - stale)
+        }
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -461,6 +492,7 @@ private fun SongListSection(
                         selected = selected,
                         all = ordered,
                         onFavorite = selection.onFavorite,
+                        favoriteRemoval = selection.favoriteRemoval,
                         onQueue = selection.onQueue,
                         onPlaylist = selection.onPlaylist,
                         onChange = selection.onChange,
@@ -588,6 +620,7 @@ private fun SelectionBar(
     selected: List<SongEntity>,
     all: List<SongEntity>,
     onFavorite: (List<SongEntity>) -> Unit,
+    favoriteRemoval: Boolean,
     onQueue: (List<SongEntity>) -> Unit,
     onPlaylist: (List<SongEntity>) -> Unit,
     onChange: (Set<Long>) -> Unit,
@@ -609,7 +642,14 @@ private fun SelectionBar(
             onClick = { if (selected.isNotEmpty()) onFavorite(selected) },
             enabled = selected.isNotEmpty(),
         ) {
-            Icon(Icons.Rounded.Favorite, contentDescription = t("Favorite", "收藏"))
+            Icon(
+                if (favoriteRemoval) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
+                contentDescription = if (favoriteRemoval) {
+                    t("Remove favorite", "取消收藏")
+                } else {
+                    t("Favorite", "收藏")
+                },
+            )
         }
         IconButton(
             onClick = { if (selected.isNotEmpty()) onQueue(selected) },
