@@ -680,7 +680,11 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 
 pub fn apply_style(ctx: &egui::Context, palette: Palette) {
-    let mut style = (*ctx.style()).clone();
+    // egui 0.37 keeps separate styles for the light and dark theme. Lilt
+    // derives every colour from its own palette, so both slots receive the
+    // same style; otherwise the native theme preference could switch to an
+    // unstyled default halfway through a pack change.
+    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
     style.text_styles = [
         (TextStyle::Heading, display_font(22.0)),
         (TextStyle::Body, body_font(13.0)),
@@ -739,7 +743,8 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
     style.visuals.widgets.open.fg_stroke = Stroke::new(1.0, palette.text);
     style.visuals.widgets.open.corner_radius = radius;
     style.animation_time = 0.12;
-    ctx.set_style(style);
+    ctx.set_style_of(egui::Theme::Dark, style.clone());
+    ctx.set_style_of(egui::Theme::Light, style);
 }
 
 #[derive(Clone, Copy, Debug)]

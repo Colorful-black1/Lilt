@@ -36,7 +36,7 @@ pub fn drawer_progress(ctx: &Context, id: &str, open: bool) -> f32 {
     if reduce_motion() {
         return if open { 1.0 } else { 0.0 };
     }
-    ctx.animate_bool_with_time(Id::new(id), open, DRAWER_SECONDS)
+    ctx.animate_bool_with_time(Id::unique(id), open, DRAWER_SECONDS)
 }
 
 pub fn reduce_motion() -> bool {
@@ -84,7 +84,7 @@ pub fn animated_color(ctx: &Context, id: &str, target: Color32, seconds: f32) ->
         return target;
     }
     let channel = |suffix: &str, value: u8| {
-        ctx.animate_value_with_time(Id::new((id, suffix)), value as f32, seconds)
+        ctx.animate_value_with_time(Id::unique((id, suffix)), value as f32, seconds)
             .clamp(0.0, 255.0)
             .round() as u8
     };

@@ -98,7 +98,7 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
     let size = Vec2::new(galley.size().x + icon_w + 24.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.id().with("primary-press"),
+        ui.scope_id().with("primary-press"),
         response.is_pointer_button_down_on(),
         0.09,
     );
@@ -160,7 +160,7 @@ pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pale
     let size = Vec2::new(galley.size().x + icon_w + 22.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.id().with("ghost-press"),
+        ui.scope_id().with("ghost-press"),
         response.is_pointer_button_down_on(),
         0.09,
     );
@@ -223,7 +223,7 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, palette: &Palette) -> Respo
     let size = Vec2::new(galley.size().x + 26.0, 28.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.id().with("chip-press"),
+        ui.scope_id().with("chip-press"),
         response.is_pointer_button_down_on(),
         0.09,
     );
@@ -269,7 +269,7 @@ pub fn toggle_switch(ui: &mut Ui, value: &mut bool, palette: &Palette) -> Respon
     }
     let on = ui
         .ctx()
-        .animate_bool_with_time(ui.id().with("switch-on"), *value, 0.16);
+        .animate_bool_with_time(ui.scope_id().with("switch-on"), *value, 0.16);
     let fill = mix(
         with_alpha(palette.text, 34),
         with_alpha(palette.accent, 170),
@@ -289,13 +289,13 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let hovered = response.hovered();
     let press = ui.ctx().animate_bool_with_time(
-        ui.id().with("play-press"),
+        ui.scope_id().with("play-press"),
         response.is_pointer_button_down_on(),
         0.09,
     );
     let morph = ui
         .ctx()
-        .animate_bool_with_time(ui.id().with("play-morph"), playing, 0.24);
+        .animate_bool_with_time(ui.scope_id().with("play-morph"), playing, 0.24);
     let radius = size * 0.5 * (1.0 - press * 0.08);
     let center = rect.center();
     let shadow = with_alpha(Color32::BLACK, 74 - (press * 24.0) as u8);

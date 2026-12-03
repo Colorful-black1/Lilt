@@ -842,8 +842,12 @@ pub fn player_spectrum(
     }
 
     let count = ((inner.width() / 8.4) as usize).clamp(24, 56);
-    let levels_id = ui.id().with(("player_spectrum_levels", theme.pack as u8));
-    let peaks_id = ui.id().with(("player_spectrum_peaks", theme.pack as u8));
+    let levels_id = ui
+        .scope_id()
+        .with(("player_spectrum_levels", theme.pack as u8));
+    let peaks_id = ui
+        .scope_id()
+        .with(("player_spectrum_peaks", theme.pack as u8));
     let mut levels: Vec<f32> = ui
         .data(|data| data.get_temp(levels_id))
         .unwrap_or_else(|| vec![0.0; count]);

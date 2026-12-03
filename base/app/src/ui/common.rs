@@ -443,7 +443,7 @@ impl SongTable {
                 Vec2::splat(26.0),
             );
             let mut menu_action: Option<MenuAction> = None;
-            ui.allocate_ui_at_rect(more_rect, |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(more_rect), |ui| {
                 ui.with_layout(
                     Layout::centered_and_justified(egui::Direction::LeftToRight),
                     |ui| {
@@ -457,23 +457,23 @@ impl SongTable {
                                         .position(|k| k == &song.key)
                                         .unwrap_or(position);
                                     app.play_context(context_keys.to_vec(), index, context_name);
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Add to queue", "加入队列")).clicked() {
                                     menu_action = Some(MenuAction::Queue(song.key.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Add to playlist", "加入歌单")).clicked() {
                                     menu_action = Some(MenuAction::Playlist(song.key.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Edit tags", "编辑标签")).clicked() {
                                     menu_action = Some(MenuAction::Tags(song.key.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Add bookmark", "添加书签")).clicked() {
                                     menu_action = Some(MenuAction::Bookmark(song.key.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui
                                     .button(if song.favorite {
@@ -484,16 +484,16 @@ impl SongTable {
                                     .clicked()
                                 {
                                     menu_action = Some(MenuAction::Favorite(song.key.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Go to album", "查看专辑")).clicked() {
                                     menu_action = Some(MenuAction::Album(song.album.clone()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Go to folder", "查看文件夹")).clicked() {
                                     menu_action =
                                         Some(MenuAction::Folder(song.folder().to_path_buf()));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if let Some(id) = playlist_id {
                                     if ui
@@ -502,7 +502,7 @@ impl SongTable {
                                     {
                                         menu_action =
                                             Some(MenuAction::RemovePlaylist(id, song.key.clone()));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                                 if let Some(id) = queue_id {
@@ -512,17 +512,17 @@ impl SongTable {
                                     {
                                         menu_action =
                                             Some(MenuAction::RemoveQueue(id, song.key.clone()));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                                 if allow_reorder {
                                     if ui.button(app.t("Move up", "上移")).clicked() {
                                         menu_action = Some(MenuAction::MoveUp(position));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                     if ui.button(app.t("Move down", "下移")).clicked() {
                                         menu_action = Some(MenuAction::MoveDown(position));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             },
@@ -665,7 +665,7 @@ pub fn song_table_list(
     app: &mut LiltApp,
     ui: &mut Ui,
     palette: &Palette,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
     indices: &[usize],
     context_name: &str,
     context_keys: &[String],

@@ -89,21 +89,21 @@ enum Control {
 }
 
 /// Client area below the custom caption bar. Full-window overlays use this
-/// instead of `Context::screen_rect` so the window controls stay reachable.
+/// so the window controls stay reachable.
 pub fn content_rect(ctx: &egui::Context) -> Rect {
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     Rect::from_min_max(Pos2::new(screen.left(), screen.top() + HEIGHT), screen.max)
 }
 
-pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
+pub fn render(app: &LiltApp, ui: &mut Ui, palette: &Palette) {
+    let ctx = ui.ctx().clone();
     let style = TitleStyle::for_page(app, palette);
     let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
     // A Custom wallpaper is already painted across the whole window, including
     // this bar, so the caption only washes over it. The immersive player keeps
     // an opaque caption that matches its own backdrop.
-    let over_wallpaper = style.pack == ThemePack::Custom
-        && app.custom_theme.is_some()
-        && !app.now_playing;
+    let over_wallpaper =
+        style.pack == ThemePack::Custom && app.custom_theme.is_some() && !app.now_playing;
     let surface = if over_wallpaper {
         with_alpha(style.bg, crate::ui::skin::chrome_wash(style.dark))
     } else {
@@ -114,10 +114,11 @@ pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
     let mut toggle_maximize = false;
     let mut close = false;
 
-    egui::TopBottomPanel::top("custom_title_bar")
-        .exact_height(HEIGHT)
+    egui::Panel::top("custom_title_bar")
+        .exact_size(HEIGHT)
+        .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(surface))
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             let rect = ui.max_rect();
             paint_surface(ui, rect, &style, app, over_wallpaper);
 
@@ -127,7 +128,7 @@ pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
             let drag_rect = Rect::from_min_max(rect.min, Pos2::new(controls_left, rect.bottom()));
             let drag = ui.interact(
                 drag_rect,
-                ui.id().with("custom_title_bar_drag"),
+                ui.scope_id().with("custom_title_bar_drag"),
                 Sense::click_and_drag(),
             );
             if drag.drag_started() {
@@ -152,7 +153,7 @@ pub fn render(app: &LiltApp, ctx: &egui::Context, palette: &Palette) {
                 );
                 let response = ui.interact(
                     control_rect,
-                    ui.id().with(("custom_title_bar_control", index)),
+                    ui.scope_id().with(("custom_title_bar_control", index)),
                     Sense::click(),
                 );
                 let hovered = response.hovered();
@@ -458,7 +459,7 @@ pub fn handle_resize_edges(ctx: &egui::Context) {
     let Some(pos) = ctx.input(|input| input.pointer.hover_pos()) else {
         return;
     };
-    let rect = ctx.screen_rect();
+    let rect = ctx.content_rect();
     let left = pos.x <= rect.left() + EDGE_RESIZE;
     let right = pos.x >= rect.right() - EDGE_RESIZE;
     let top = pos.y <= rect.top() + EDGE_RESIZE;

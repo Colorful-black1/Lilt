@@ -718,7 +718,7 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     // letters it names may not even exist after switching to a
                     // non-alphabetical sort.
                     app.jump_letter = None;
-                    ui.close_menu();
+                    ui.close();
                 }
             }
             ui.separator();
@@ -728,7 +728,7 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             {
                 app.sort_desc = !app.sort_desc;
                 app.jump_letter = None;
-                ui.close_menu();
+                ui.close();
             }
         });
 }
@@ -905,29 +905,29 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 let mut delete = false;
                 let mut export = false;
                 let mut load_playlist = false;
-                ui.allocate_ui_at_rect(
-                    Rect::from_min_max(
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(Rect::from_min_max(
                         egui::pos2(rect.right() - 200.0, rect.top() + 22.0),
                         egui::pos2(rect.right() - 14.0, rect.bottom() - 22.0),
-                    ),
+                    )),
                     |ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.menu_button("···", |ui| {
                                 if ui.button(app.t("Rename queue", "重命名队列")).clicked() {
                                     rename = true;
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Export M3U", "导出 M3U")).clicked() {
                                     export = true;
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Load a playlist", "装载歌单")).clicked() {
                                     load_playlist = true;
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui.button(app.t("Delete queue", "删除队列")).clicked() {
                                     delete = true;
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             });
                             if widgets::ghost_button(

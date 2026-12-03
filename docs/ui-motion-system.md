@@ -7,7 +7,7 @@ native stacks that are actually in the repository.
 
 | Surface | Stack | Animation tool | Audio path |
 | --- | --- | --- | --- |
-| Windows desktop | Rust, `eframe`/`egui` 0.31 | `Context::animate_*`, `ui.data` frame state, painter transforms, native window geometry tween | Rodio + Symphonia, EQ source tap |
+| Windows desktop | Rust, `eframe`/`egui` 0.37 | `Context::animate_*`, `ui.data` frame state, painter transforms, native window geometry tween | Rodio + Symphonia, EQ source tap |
 | Android | Kotlin, Jetpack Compose (Material 3) | Compose `animate*AsState`, `Animatable`, `AnimatedContent`, `AnimatedVisibility`, `graphicsLayer` | Media3 ExoPlayer with a pass-through audio processor |
 
 There is no web frontend, PWA or `AudioContext`. The native equivalents are used

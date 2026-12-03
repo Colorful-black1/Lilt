@@ -79,7 +79,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     };
     let now = ctx.input(|input| input.time) as f32;
     let reduce_motion = motion::reduce_motion();
-    let breath_id = egui::Id::new("now_playing_breath_energy");
+    let breath_id = egui::Id::unique("now_playing_breath_energy");
     let mut breath_energy = ctx
         .data(|data| data.get_temp::<f32>(breath_id))
         .unwrap_or(0.0);
@@ -107,7 +107,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let low_target = spectrum_values
         .map(|values| (values[0] + values[1] + values[2]) / 3.0)
         .unwrap_or(0.0);
-    let low_id = egui::Id::new("now_playing_low_energy");
+    let low_id = egui::Id::unique("now_playing_low_energy");
     let mut low_energy = ctx.data(|data| data.get_temp::<f32>(low_id)).unwrap_or(0.0);
     let low_target = if app.playing && !reduce_motion {
         low_target
@@ -223,7 +223,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let mut toggle_stop_after = false;
     let mut lyric_actions = LyricActions::default();
 
-    egui::Area::new(egui::Id::new("now_playing_overlay"))
+    egui::Area::new(egui::Id::unique("now_playing_overlay"))
         .fixed_pos(screen.min)
         .order(egui::Order::Foreground)
         .fade_in(false)
@@ -1416,7 +1416,7 @@ fn right_pane(
     } else {
         None
     };
-    let auto_id = egui::Id::new((
+    let auto_id = egui::Id::unique((
         "now_playing_lyric_auto",
         current.map(|song| song.key.clone()),
     ));
@@ -1443,12 +1443,12 @@ fn right_pane(
                 unplayed_color
             };
             let target_size = if active { lyric_size + 3.0 } else { lyric_size };
-            let size_id = egui::Id::new((
+            let size_id = egui::Id::unique((
                 "now_playing_lyric_size",
                 current.map(|song| song.key.clone()),
                 index,
             ));
-            let emphasis_id = egui::Id::new((
+            let emphasis_id = egui::Id::unique((
                 "now_playing_lyric_emphasis",
                 current.map(|song| song.key.clone()),
                 index,
@@ -1499,7 +1499,7 @@ fn right_pane(
             response.context_menu(|ui| {
                 if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
                     actions.candidates = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             if response.clicked() && lyrics_timed {
@@ -2085,7 +2085,7 @@ fn transport_bar(
         // baseline as the mini player: switching surfaces must not move it.
         // The row itself is taller so its hover glow and focus ring can paint
         // beyond the circular button instead of being clipped flat.
-        let screen_bottom = ui.ctx().screen_rect().bottom();
+        let screen_bottom = ui.ctx().content_rect().bottom();
         let row_top = (screen_bottom - 17.0 - play_size - widgets::TRANSPORT_VERTICAL_PAD)
             .max(ui.cursor().top());
         let row_rect = Rect::from_min_size(

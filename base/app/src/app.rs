@@ -354,6 +354,7 @@ pub struct LiltApp {
     pub screenshot: Option<PathBuf>,
     pub screenshot_requested: bool,
     pub screenshot_saved: bool,
+    pub screenshot_done: Arc<std::sync::atomic::AtomicBool>,
     pub close_after_screenshot: bool,
     pub context_menu_song: Option<String>,
     pub scroll_to_current: bool,
@@ -564,6 +565,7 @@ impl LiltApp {
             screenshot,
             screenshot_requested: false,
             screenshot_saved: false,
+            screenshot_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             close_after_screenshot: false,
             context_menu_song: None,
             scroll_to_current: false,
@@ -5313,7 +5315,7 @@ impl LiltApp {
             }
             return;
         }
-        if ctx.wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() {
             return;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Space)) {
@@ -5439,39 +5441,36 @@ impl LiltApp {
                 .unwrap_or(0.0);
             if self.screenshot_started.elapsed().as_secs_f32() >= wait {
                 self.screenshot_requested = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                if let Some(path) = self.screenshot.clone() {
+                    let done = self.screenshot_done.clone();
+                    ctx.request_screenshot(move |image| {
+                        if let Some(parent) = path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let width = image.size[0] as u32;
+                        let height = image.size[1] as u32;
+                        let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+                        for pixel in &image.pixels {
+                            bytes.extend_from_slice(&[pixel.r(), pixel.g(), pixel.b(), pixel.a()]);
+                        }
+                        if let Some(buffer) = image::RgbaImage::from_raw(width, height, bytes) {
+                            let _ = buffer.save(&path);
+                        }
+                        done.store(true, std::sync::atomic::Ordering::SeqCst);
+                    });
+                }
                 ctx.request_repaint();
             }
         }
-        if self.screenshot_requested {
-            let image = ctx.input(|input| {
-                input.events.iter().find_map(|event| {
-                    if let egui::Event::Screenshot { image, .. } = event {
-                        Some(image.clone())
-                    } else {
-                        None
-                    }
-                })
-            });
-            if let Some(image) = image {
-                if let Some(path) = &self.screenshot {
-                    if let Some(parent) = path.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
-                    let width = image.size[0] as u32;
-                    let height = image.size[1] as u32;
-                    let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
-                    for pixel in &image.pixels {
-                        bytes.extend_from_slice(&[pixel.r(), pixel.g(), pixel.b(), pixel.a()]);
-                    }
-                    if let Some(buffer) = image::RgbaImage::from_raw(width, height, bytes) {
-                        let _ = buffer.save(path);
-                        self.screenshot_saved = true;
-                    }
-                }
-                self.close_after_screenshot = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
+        if self.screenshot_requested
+            && self
+                .screenshot_done
+                .load(std::sync::atomic::Ordering::SeqCst)
+            && !self.close_after_screenshot
+        {
+            self.screenshot_saved = self.screenshot.as_ref().is_some_and(|path| path.exists());
+            self.close_after_screenshot = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ctx.request_repaint_after(Duration::from_millis(16));
     }
@@ -5721,7 +5720,7 @@ impl eframe::App for LiltApp {
         }
     }
 
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.apply_window_geometry(ctx);
         self.update_desktop(ctx, frame);
         self.handle_companion_actions(ctx);
@@ -5740,13 +5739,22 @@ impl eframe::App for LiltApp {
                 self.toast = None;
             }
         }
-        crate::ui::render(self, ctx);
-        self.update_companions(ctx);
-        self.remember_window_geometry(ctx);
-        self.remember_companion_geometry();
         self.maybe_save();
         self.sync_hidden_window_state();
-        self.handle_screenshot(ctx);
+
+        let hidden = self.hidden_to_tray
+            || ctx.input(|input| input.viewport().minimized.unwrap_or(false))
+            || ctx.input(|input| input.viewport().occluded.unwrap_or(false));
+        if hidden
+            && (self.state.settings.mini_player || self.state.settings.desktop_lyrics)
+            && !self.companions.any_visible()
+        {
+            // A companion toggled from the tray has no descendant viewport yet,
+            // so eframe would otherwise run only this logic pass and never
+            // create the window. Ask for one real root pass.
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
+
         // Keep one delayed frame scheduled while a settings/lyric edit is waiting
         // for `maybe_save`, even when playback is paused and nothing else repaints.
         if self.dirty
@@ -5762,12 +5770,28 @@ impl eframe::App for LiltApp {
         {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
-        if self.now_playing && self.screenshot.is_none() {
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let hidden = self.hidden_to_tray
+            || ctx.input(|input| input.viewport().minimized.unwrap_or(false))
+            || ctx.input(|input| input.viewport().occluded.unwrap_or(false));
+        // A hidden root may still be ticked so its floating companions survive;
+        // skip the full page layout in that case.
+        if !hidden {
+            crate::ui::render(self, ui);
+        }
+        self.update_companions(&ctx);
+        self.remember_window_geometry(&ctx);
+        self.remember_companion_geometry();
+        self.handle_screenshot(&ctx);
+        if self.now_playing && !hidden && self.screenshot.is_none() {
             // The now-playing page has a slow cover breath, drifting backdrop
             // and a live spectrum. Keep it at display cadence while visible.
             ctx.request_repaint_after(Duration::from_millis(16));
         }
-        if self.page_transition_at.is_some() {
+        if self.page_transition_at.is_some() && !hidden {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
         if self.close_after_screenshot {

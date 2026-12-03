@@ -9,9 +9,10 @@ use eframe::egui::{
     UiBuilder, Vec2,
 };
 
-pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
+pub fn render(app: &mut LiltApp, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
     let palette = app.palette;
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     let compact = screen.width() < 900.0;
 
     // A Custom wallpaper is the window surface, not a page decoration: paint it
@@ -20,22 +21,23 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
     // behind the caption bar, the top bar, the navigation column and the player
     // bar.
     let has_wallpaper = crate::ui::skin::paint_window(
-        ctx,
+        &ctx,
         &palette,
         app.custom_theme.as_ref().map(|theme| &theme.texture),
     );
     let chrome = |base: Color32| crate::ui::skin::chrome_fill(&palette, has_wallpaper, base);
 
-    crate::ui::title_bar::render(app, ctx, &palette);
+    crate::ui::title_bar::render(app, ui, &palette);
 
-    egui::TopBottomPanel::top("top_bar")
-        .exact_height(56.0)
+    egui::Panel::top("top_bar")
+        .exact_size(56.0)
+        .show_separator_line(false)
         .frame(
             egui::Frame::NONE
                 .fill(chrome(palette.bg))
                 .inner_margin(Margin::symmetric(16, 0)),
         )
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             top_bar(app, ui, &palette, compact);
             let rect = ui.max_rect();
             ui.painter().line_segment(
@@ -47,8 +49,9 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
             );
         });
 
-    egui::TopBottomPanel::bottom("player_bar")
-        .exact_height(64.0)
+    egui::Panel::bottom("player_bar")
+        .exact_size(64.0)
+        .show_separator_line(false)
         .frame(
             egui::Frame::NONE
                 .fill(chrome(palette.surface))
@@ -57,22 +60,23 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
                 // bar, so the transport stays on the panel centre line.
                 .inner_margin(Margin::symmetric(16, 0)),
         )
-        .show(ctx, |ui| {
-            player_bar(app, ctx, ui, &palette, compact);
+        .show(ui, |ui| {
+            player_bar(app, &ctx, ui, &palette, compact);
         });
 
-    egui::SidePanel::left("sidebar")
+    egui::Panel::left("sidebar")
         // Density changes spacing inside the page, but the navigation column
         // stays put across theme packs so switching themes never shifts the
         // content area sideways.
-        .exact_width(if compact { 68.0 } else { 208.0 })
+        .exact_size(if compact { 68.0 } else { 208.0 })
         .resizable(false)
+        .show_separator_line(false)
         .frame(
             egui::Frame::NONE
                 .fill(chrome(palette.sidebar))
                 .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
         )
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             sidebar(app, ui, &palette, compact);
             let rect = ui.max_rect();
             ui.painter().line_segment(
@@ -85,7 +89,7 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
         });
 
     if !app.now_playing {
-        queue_overlay(app, ctx, &palette, palette.surface, 62);
+        queue_overlay(app, &ctx, &palette, palette.surface, 62);
     }
 
     // Fade the new page contents in without covering them with a full-screen
@@ -117,23 +121,23 @@ pub fn render(app: &mut LiltApp, ctx: &egui::Context) {
                     16,
                 )),
         )
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             ui.set_opacity(page_opacity);
             crate::ui::skin::paint_content(ui, &palette);
             crate::ui::pages::render_page(app, ui, &palette, compact);
         });
 
     if app.now_playing {
-        crate::ui::dialogs::now_playing(app, ctx);
-        if ctx.screen_rect().width() <= 980.0 {
-            full_player_volume(app, ctx, &palette);
+        crate::ui::dialogs::now_playing(app, &ctx);
+        if ctx.content_rect().width() <= 980.0 {
+            full_player_volume(app, &ctx, &palette);
         }
     }
     if app.modal.is_some() {
-        crate::ui::dialogs::modals(app, ctx);
+        crate::ui::dialogs::modals(app, &ctx);
     }
-    draw_toast(app, ctx, &palette);
-    crate::ui::title_bar::handle_resize_edges(ctx);
+    draw_toast(app, &ctx, &palette);
+    crate::ui::title_bar::handle_resize_edges(&ctx);
 }
 
 fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
@@ -167,7 +171,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut app.search)
                             .hint_text(hint)
-                            .frame(false)
+                            .frame(egui::Frame::NONE)
                             .desired_width((search_width - 72.0).max(60.0))
                             .text_color(palette.text),
                     );
@@ -343,21 +347,20 @@ fn theme_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) 
     #[cfg(debug_assertions)]
     if std::env::var_os("LILT_THEME_MENU").is_some() {
         // Screenshot automation: open the skin picker without a click. The
-        // ComboBox wraps the id salt in an `Id` before deriving its popup id.
-        let popup_id = ui
-            .make_persistent_id(egui::Id::new("top_bar_theme"))
-            .with("popup");
-        ui.memory_mut(|memory| memory.open_popup(popup_id));
+        // ComboBox stores its id as an `IdSalt` and hashes that salt again
+        // when it creates the button id.
+        let button_id = ui.make_persistent_id(egui::IdSalt::new("top_bar_theme"));
+        egui::Popup::open_id(ui.ctx(), button_id.with("popup"));
     }
     if let Some(pack) = chosen_pack {
         app.state.settings.theme_pack = pack;
         app.mark_dirty();
-        ui.memory_mut(|memory| memory.close_popup());
+        egui::Popup::close_all(ui.ctx());
     } else if let Some(mode) = chosen_mode {
         app.state.settings.theme_pack = ThemePack::Classic;
         app.state.settings.theme = mode;
         app.mark_dirty();
-        ui.memory_mut(|memory| memory.close_popup());
+        egui::Popup::close_all(ui.ctx());
     }
 }
 
@@ -799,7 +802,7 @@ fn player_bar_seek(app: &mut LiltApp, ctx: &egui::Context, ui: &mut Ui, palette:
     let duration = app.duration();
     let seekable = app.current_song().is_some() && duration > 0.05;
     let hit = Rect::from_min_max(strip.min, egui::pos2(strip.right(), strip.top() + 9.0));
-    let id = ui.id().with("player_bar_seek");
+    let id = ui.scope_id().with("player_bar_seek");
     let response = ui.interact(
         hit,
         id,
@@ -910,11 +913,11 @@ fn player_bar_seek(app: &mut LiltApp, ctx: &egui::Context, ui: &mut Ui, palette:
     if let Some((fraction, label)) = bubble {
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("player_bar_seek_bubble"),
+            egui::Id::unique("player_bar_seek_bubble"),
         ));
         let galley = painter.layout_no_wrap(label, FontId::monospace(10.5), palette.text);
         let bubble_w = galley.size().x + 18.0;
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let anchor_x = rail.left() + rail.width() * fraction as f32;
         let bubble = Rect::from_min_size(
             egui::pos2(
@@ -954,23 +957,19 @@ fn volume_popup_button(
     };
     let response = icons::icon_button(ui, icon, 26.0, fg, bg, app.t("Volume", "音量"));
     let popup_id = ui.make_persistent_id(id_salt);
-    if response.clicked() {
-        ui.memory_mut(|memory| memory.toggle_popup(popup_id));
-    }
     #[cfg(debug_assertions)]
     if std::env::var_os("LILT_VOLUME_POPUP").is_some() {
         // Screenshot automation: show the compact volume slider without a click.
-        ui.memory_mut(|memory| memory.open_popup(popup_id));
+        egui::Popup::open_id(ui.ctx(), popup_id);
     }
     let mut changed = None;
-    egui::popup_above_or_below_widget(
-        ui,
-        popup_id,
-        &response,
-        egui::AboveOrBelow::Above,
-        egui::PopupCloseBehavior::CloseOnClickOutside,
-        |ui| {
-            ui.set_min_width(154.0);
+    egui::Popup::from_response(&response)
+        .id(popup_id)
+        .open_memory(response.clicked().then_some(egui::SetOpenCommand::Toggle))
+        .align(egui::RectAlign::TOP_START)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(154.0);
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(app.t("Volume", "音量"))
@@ -994,8 +993,7 @@ fn volume_popup_button(
             if let Some(value) = response.inner {
                 changed = Some(value);
             }
-        },
-    );
+        });
     if let Some(value) = changed {
         app.set_volume(value);
     }
@@ -1016,7 +1014,7 @@ fn full_player_volume(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette)
     let ink = player_theme.ink;
     let screen = crate::ui::title_bar::content_rect(ctx);
     let position = egui::pos2(screen.right() - 96.0, screen.top() + 11.0);
-    egui::Area::new(egui::Id::new("full_player_volume"))
+    egui::Area::new(egui::Id::unique("full_player_volume"))
         .fixed_pos(position)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
@@ -1271,7 +1269,7 @@ fn player_bar(
                     // The threshold is the window width, not the inner row
                     // width, so a 980 px window gets the compact entry and a
                     // 981 px window keeps the inline slider.
-                    let narrow = ctx.screen_rect().width() <= 980.0;
+                    let narrow = ctx.content_rect().width() <= 980.0;
                     if !narrow {
                         ui.add_space(4.0);
                         let volume = app.state.settings.volume;
@@ -1339,7 +1337,7 @@ pub(crate) fn queue_overlay(
         egui::pos2(left, screen.top() + top_margin),
         egui::pos2(left + panel_w, screen.bottom() - bottom_margin),
     );
-    egui::Area::new(egui::Id::new("queue_drawer_overlay"))
+    egui::Area::new(egui::Id::unique("queue_drawer_overlay"))
         .fixed_pos(screen.min)
         .order(egui::Order::Tooltip)
         .fade_in(false)
@@ -1547,7 +1545,7 @@ fn draw_toast(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette) {
     let alpha = crate::ui::motion::ease_out_cubic(enter.min(exit));
     let rise = (1.0 - crate::ui::motion::ease_out_cubic(enter)) * 10.0;
     let fill = mix(palette.surface, palette.text, 0.04);
-    egui::Area::new(egui::Id::new("toast"))
+    egui::Area::new(egui::Id::unique("toast"))
         .anchor(Align2::CENTER_BOTTOM, [0.0, -116.0 + rise])
         .order(egui::Order::Tooltip)
         .fade_in(false)

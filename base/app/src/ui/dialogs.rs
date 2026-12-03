@@ -67,7 +67,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
     let mut close = false;
     let mut action: Option<ModalAction> = None;
 
-    let modal_response = egui::Modal::new(egui::Id::new("modal_window"))
+    let modal_response = egui::Modal::new(egui::Id::unique("modal_window"))
         .backdrop_color(Color32::from_black_alpha(150))
         .frame(
             egui::Frame::NONE
@@ -209,7 +209,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 // long queue list can never push the footer
                                 // buttons below the screen edge.
                                 let list_height =
-                                    (ui.ctx().screen_rect().height() * 0.28).clamp(96.0, 240.0);
+                                    (ui.ctx().content_rect().height() * 0.28).clamp(96.0, 240.0);
                                 egui::ScrollArea::vertical()
                                     .id_salt("add_to_queue_scroll")
                                     .max_height(list_height)
@@ -555,7 +555,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 // own scroll region instead of a modal taller
                                 // than the screen.
                                 let list_height =
-                                    (ui.ctx().screen_rect().height() * 0.45).clamp(140.0, 340.0);
+                                    (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 340.0);
                                 egui::ScrollArea::vertical()
                                     .id_salt("load_queue_playlist_scroll")
                                     .max_height(list_height)

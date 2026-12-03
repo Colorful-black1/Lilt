@@ -2,11 +2,23 @@
 name = "lilt"
 version = "0.2.3"
 edition = "2021"
+rust-version = "1.95"
 description = "Lilt - an offline local music player"
 
 [dependencies]
-eframe = "0.31.1"
-egui = "0.31.1"
+# 0.37 defaults to wgpu. Lilt keeps the glow renderer so the Windows custom
+# chrome, transparent companions and screenshot path stay on the backend they
+# were built and tested against.
+eframe = { version = "0.37", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "wayland",
+    "x11",
+] }
+egui = "0.37"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

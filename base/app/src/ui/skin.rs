@@ -39,7 +39,7 @@ pub fn paint_window(
     let Some(texture) = wallpaper else {
         return false;
     };
-    let rect = ctx.screen_rect();
+    let rect = ctx.content_rect();
     ctx.layer_painter(egui::LayerId::background()).image(
         texture.id(),
         rect,

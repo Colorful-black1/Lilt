@@ -612,7 +612,7 @@ pub fn icon_button_scaled(
         );
     }
     let press = ui.ctx().animate_bool_with_time(
-        ui.id().with("icon-press"),
+        ui.scope_id().with("icon-press"),
         response.is_pointer_button_down_on(),
         0.09,
     );
@@ -648,8 +648,8 @@ mod tests {
 
     fn painted_shapes(icon: Icon) -> Vec<Shape> {
         let ctx = egui::Context::default();
-        let output = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 paint(
                     ui.painter(),
                     Rect::from_min_size(Pos2::ZERO, Vec2::splat(32.0)),
@@ -659,6 +659,10 @@ mod tests {
                 );
             });
         });
+        // This test only inspects shapes. The default font texture delta is
+        // still pending because no painter applied it, and epaint 0.37 asserts
+        // that a dropped TexturesDelta was explicitly cleared.
+        output.textures_delta.clear();
         output
             .shapes
             .into_iter()

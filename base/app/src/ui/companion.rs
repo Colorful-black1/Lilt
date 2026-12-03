@@ -8,7 +8,7 @@ use crate::desktop::{CompanionWindowKind, LYRICS_DESIGN_HEIGHT};
 use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, Language, PlaybackMode, RepeatMode};
-use crate::theme::{self, display_font, with_alpha, Palette};
+use crate::theme::{display_font, with_alpha, Palette};
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
@@ -187,6 +187,13 @@ impl CompanionWindows {
             .unwrap_or_default()
     }
 
+    /// Whether the last sync kept either floating window on screen. Used by
+    /// the root window when it is hidden to the tray: a new companion can only
+    /// be created from a root UI pass, so the logic tick asks eframe for one.
+    pub fn any_visible(&self) -> bool {
+        self.lyrics_visible_last || self.mini_visible_last
+    }
+
     pub fn take_actions(&self) -> Vec<CompanionAction> {
         self.actions
             .lock()
@@ -286,8 +293,8 @@ impl CompanionWindows {
             let memory = self.memory.clone();
             let main_window = self.main_window.clone();
             let viewport_id = egui::ViewportId::from_hash_of(LYRICS_VIEWPORT);
-            ctx.show_viewport_deferred(viewport_id, builder, move |ctx, _class| {
-                render_lyrics(ctx, &snapshot, &actions, &memory, &main_window);
+            ctx.show_viewport_deferred(viewport_id, builder, move |ui, _class| {
+                render_lyrics(ui, &snapshot, &actions, &memory, &main_window);
             });
             let refresh = if playing {
                 Duration::from_millis(16)
@@ -322,8 +329,8 @@ impl CompanionWindows {
                 let actions = self.actions.clone();
                 let main_window = self.main_window.clone();
                 let viewport_id = egui::ViewportId::from_hash_of(LYRICS_UNLOCK_VIEWPORT);
-                ctx.show_viewport_deferred(viewport_id, builder, move |ctx, _class| {
-                    render_lyrics_unlock(ctx, &snapshot, &actions, &main_window);
+                ctx.show_viewport_deferred(viewport_id, builder, move |ui, _class| {
+                    render_lyrics_unlock(ui, &snapshot, &actions, &main_window);
                 });
                 ctx.request_repaint_of(viewport_id);
             }
@@ -360,8 +367,8 @@ impl CompanionWindows {
             let memory = self.memory.clone();
             let main_window = self.main_window.clone();
             let viewport_id = egui::ViewportId::from_hash_of(MINI_VIEWPORT);
-            ctx.show_viewport_deferred(viewport_id, builder, move |ctx, _class| {
-                render_mini(ctx, &snapshot, &actions, &memory, &main_window);
+            ctx.show_viewport_deferred(viewport_id, builder, move |ui, _class| {
+                render_mini(ui, &snapshot, &actions, &memory, &main_window);
             });
             let refresh = if playing {
                 Duration::from_millis(33)
@@ -861,16 +868,16 @@ fn lyrics_toolbar(
 }
 
 fn render_lyrics(
-    ctx: &egui::Context,
+    ui: &mut egui::Ui,
     shared: &Arc<Mutex<Option<CompanionSnapshot>>>,
     actions: &Arc<Mutex<Vec<CompanionAction>>>,
     memory: &Arc<Mutex<ViewportMemory>>,
     main_window: &Arc<AtomicIsize>,
 ) {
+    let ctx = ui.ctx().clone();
     let Some(snapshot) = shared.lock().map(|slot| slot.clone()).unwrap_or_default() else {
         return;
     };
-    theme::apply_style(ctx, snapshot.palette);
     let window_scale = lyrics_scale(ctx.input(|input| {
         input
             .viewport()
@@ -885,8 +892,8 @@ fn render_lyrics(
         snapshot.lyrics_locked,
         window_scale,
     );
-    handle_close(ctx, actions, main_window, CompanionAction::CloseLyrics);
-    remember_viewport(ctx, memory, true);
+    handle_close(&ctx, actions, main_window, CompanionAction::CloseLyrics);
+    remember_viewport(&ctx, memory, true);
 
     let palette = snapshot.palette;
     let ink = Color32::from_rgb(0xF8, 0xF3, 0xEA);
@@ -897,7 +904,7 @@ fn render_lyrics(
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             let viewport = ui.max_rect();
             let scale = lyrics_scale(viewport.height());
             if !locked {
@@ -973,17 +980,21 @@ fn render_lyrics(
                     Stroke::new((1.0 * unit).max(0.5), with_alpha(palette.accent, 90)),
                     StrokeKind::Inside,
                 );
-                ui.allocate_ui_at_rect(pill.shrink2(Vec2::new(10.0 * unit, 2.0 * unit)), |ui| {
-                    lyrics_toolbar(
-                        ui,
-                        &snapshot,
-                        actions,
-                        main_window,
-                        palette,
-                        toolbar_button,
-                        unit,
-                    );
-                });
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(pill.shrink2(Vec2::new(10.0 * unit, 2.0 * unit))),
+                    |ui| {
+                        lyrics_toolbar(
+                            ui,
+                            &snapshot,
+                            actions,
+                            main_window,
+                            palette,
+                            toolbar_button,
+                            unit,
+                        );
+                    },
+                );
                 body.min.y = header.bottom() + 8.0 * unit;
             } else {
                 // The separate unlock puck sits in this strip; keep the lyric
@@ -1173,7 +1184,7 @@ fn render_lyrics(
 }
 
 fn render_lyrics_unlock(
-    ctx: &egui::Context,
+    ui: &mut egui::Ui,
     shared: &Arc<Mutex<Option<CompanionSnapshot>>>,
     actions: &Arc<Mutex<Vec<CompanionAction>>>,
     main_window: &Arc<AtomicIsize>,
@@ -1181,7 +1192,6 @@ fn render_lyrics_unlock(
     let Some(snapshot) = shared.lock().map(|slot| slot.clone()).unwrap_or_default() else {
         return;
     };
-    theme::apply_style(ctx, snapshot.palette);
     crate::desktop::configure_companion_window(
         LYRICS_UNLOCK_TITLE,
         crate::desktop::CompanionWindowKind::Unlock,
@@ -1190,7 +1200,7 @@ fn render_lyrics_unlock(
     );
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             let scale = (ui.max_rect().height() / UNLOCK_PUCK_HEIGHT).max(0.01);
             let rect = ui
                 .max_rect()
@@ -1253,35 +1263,35 @@ fn render_lyrics_unlock(
 }
 
 fn render_mini(
-    ctx: &egui::Context,
+    ui: &mut egui::Ui,
     shared: &Arc<Mutex<Option<CompanionSnapshot>>>,
     actions: &Arc<Mutex<Vec<CompanionAction>>>,
     memory: &Arc<Mutex<ViewportMemory>>,
     main_window: &Arc<AtomicIsize>,
 ) {
+    let ctx = ui.ctx().clone();
     let Some(snapshot) = shared.lock().map(|slot| slot.clone()).unwrap_or_default() else {
         return;
     };
-    theme::apply_style(ctx, snapshot.palette);
     crate::desktop::configure_companion_window(
         MINI_TITLE,
         crate::desktop::CompanionWindowKind::Mini,
         false,
         1.0,
     );
-    handle_close(ctx, actions, main_window, CompanionAction::CloseMini);
-    remember_viewport(ctx, memory, false);
+    handle_close(&ctx, actions, main_window, CompanionAction::CloseMini);
+    remember_viewport(&ctx, memory, false);
 
     let palette = snapshot.palette;
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
-        .show(ctx, |ui| {
+        .show(ui, |ui| {
             let card = ui.max_rect().shrink2(Vec2::new(6.0, 5.0));
             draw_card(ui, card, &palette);
             let inner = card.shrink2(Vec2::new(14.0, 9.0));
 
             let header = Rect::from_min_size(inner.min, Vec2::new(inner.width(), 20.0));
-            ui.allocate_ui_at_rect(header, |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
                 ui.horizontal(|ui| {
                     let drag_width = (ui.available_width() - 58.0).max(80.0);
                     let (drag_rect, drag) =
@@ -1342,7 +1352,7 @@ fn render_mini(
                 egui::pos2(inner.left(), header.bottom() + 5.0),
                 egui::pos2(inner.right(), header.bottom() + 69.0),
             );
-            ui.allocate_ui_at_rect(body, |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.horizontal(|ui| {
                     draw_cover(ui, &snapshot, 62.0, &palette);
                     ui.add_space(2.0);
@@ -1387,7 +1397,7 @@ fn render_mini(
                 egui::pos2(inner.left(), controls_top),
                 Vec2::new(inner.width(), 34.0),
             );
-            ui.allocate_ui_at_rect(controls, |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(controls), |ui| {
                 ui.horizontal(|ui| {
                     let group = 158.0;
                     ui.add_space(((ui.available_width() - group) * 0.5).max(0.0));
@@ -1485,7 +1495,7 @@ fn render_mini(
                 egui::pos2(inner.left(), controls.bottom() + 1.0),
                 Vec2::new(inner.width(), 18.0),
             );
-            ui.allocate_ui_at_rect(progress, |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(progress), |ui| {
                 let position = snapshot.position.min(snapshot.duration);
                 let fraction = if snapshot.duration > 0.0 {
                     position / snapshot.duration
