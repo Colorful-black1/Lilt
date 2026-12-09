@@ -196,7 +196,7 @@ fun PlayerScreen(
     // a second, so the seek rail and the karaoke fill read this instead.
     val playhead = rememberPlayhead(state.positionMs, state.isPlaying, state.durationMs)
     Box(Modifier.fillMaxSize()) {
-        ImmersiveBackdrop(colors, dim = 1f, energy = lowEnergy)
+        ImmersiveBackdrop(colors, playing = state.isPlaying, dim = 1f, energy = lowEnergy)
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -214,8 +214,8 @@ fun PlayerScreen(
                 onBack = onBack,
                 containerColor = Color.Transparent,
                 actions = {
-                    IconButton(onClick = { showQueue = true }) {
-                        Icon(Icons.Rounded.QueueMusic, t("Queues", "队列"))
+                    IconButton(onClick = { showSaveQueue = true }) {
+                        Icon(Icons.Rounded.PlaylistAdd, t("Save queue", "存为队列"))
                     }
                     Box {
                         IconButton(onClick = { menu = true }) {
@@ -540,19 +540,19 @@ fun PlayerScreen(
                             modifier = Modifier.weight(1f),
                         ) { showSpeed = true }
                         QuickAction(
-                            t("Bookmark", "书签"),
-                            Icons.Rounded.BookmarkAdd,
+                            t("Add to", "添加到"),
+                            Icons.Rounded.PlaylistAdd,
                             modifier = Modifier.weight(1f),
                         ) {
-                            bookmarkPosition = state.positionMs
-                            showBookmark = true
+                            if (current != null) showPlaylistPicker = true
                         }
                         QuickAction(
-                            t("Queues", "队列"),
+                            t("Queue", "队列"),
                             Icons.Rounded.QueueMusic,
                             modifier = Modifier.weight(1f),
-                            onClick = onOpenQueues,
-                        )
+                        ) {
+                            showQueue = true
+                        }
                         QuickAction(
                             label = t("Overlay", "词"),
                             icon = Icons.Rounded.Lyrics,

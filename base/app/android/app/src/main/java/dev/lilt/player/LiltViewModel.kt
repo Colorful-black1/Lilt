@@ -298,6 +298,15 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             if (SystemClock.elapsedRealtime() >= queueSaveGuardUntil) {
                 saveActiveQueuePosition(force = true)
             }
+            if (playNextRestoresShuffle) {
+                // The queued-up song has started; put shuffle back the way the
+                // user had it.
+                playNextRestoresShuffle = false
+                controller?.let {
+                    it.shuffleModeEnabled = true
+                    publish(it)
+                }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -424,7 +433,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             isPlaying = player.isPlaying,
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeIf { it > 0 } ?: 0,
-            shuffle = player.shuffleModeEnabled,
+            shuffle = shuffleState(player),
             repeatMode = player.repeatMode,
             hasNext = player.hasNextMediaItem(),
             hasPrevious = player.hasPreviousMediaItem(),
@@ -525,13 +534,38 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.removeQueueSong(queueId, mediaId) }
     }
 
+    /**
+     * True while a "play next" insert has temporarily turned shuffle off so the
+     * requested song really is next. Media3's default shuffle order places a
+     * newly added item at a random position, so the mode is dropped for exactly
+     * one transition and restored when that transition happens.
+     */
+    private var playNextRestoresShuffle = false
+
     fun enqueueNext(song: SongEntity) {
         val player = controller ?: return
+        val item = songMediaItem(song)
         val index = player.currentMediaItemIndex
-        player.addMediaItem(index + 1, songMediaItem(song))
+        if (player.mediaItemCount == 0 || index < 0) {
+            player.setMediaItem(item)
+            player.prepare()
+            player.play()
+            queueIdsDirty = true
+            publish(player)
+            return
+        }
+        player.addMediaItem(index + 1, item)
+        if (player.shuffleModeEnabled) {
+            playNextRestoresShuffle = true
+            player.shuffleModeEnabled = false
+        }
         queueIdsDirty = true
         publish(player)
     }
+
+    /** Shuffle as the user sees it, including a pending one-transition override. */
+    private fun shuffleState(player: Player): Boolean =
+        playNextRestoresShuffle || player.shuffleModeEnabled
 
     fun addToQueue(song: SongEntity) {
         val player = controller ?: return
@@ -748,7 +782,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun cyclePlaybackMode() {
         val player = controller ?: return
-        val next = playbackMode(player.shuffleModeEnabled, player.repeatMode).next()
+        val next = playbackMode(shuffleState(player), player.repeatMode).next()
+        playNextRestoresShuffle = false
         player.shuffleModeEnabled = next.shuffleEnabled
         player.repeatMode = next.effectiveRepeatMode
         settings.setShuffle(next.shuffleEnabled)

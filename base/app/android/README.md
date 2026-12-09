@@ -149,8 +149,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The seek bar, transport and
   quick-action row are pinned to the bottom; the cover stays large and the upper content
   scrolls on short screens or large font scales instead of pushing the controls away.
-  The top-bar queue button now opens the live queue sheet (with its own **Manage queues**
-  entry) instead of leaving the player.
+  The top-bar queue button saves the current queue as a named queue, and the bottom **队列**
+  quick action opens the live queue sheet (with its own **Manage queues** entry) instead of
+  leaving the player; the third quick action is a **添加到** playlist picker, while the
+  bookmark entry moved to the overflow menu. **Play next** from any song menu queues a song
+  right behind the current one and works in shuffle too.
 - **Immersive player motion and real spectrum.** The player and full-screen lyrics keep
   the current cover's colours for Classic, while the named theme packs supply their own
   light parchment / white paper / hazard / neon backdrop so the player reads as part of
@@ -244,12 +247,23 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Frame-accurate lyric wipe.** The media controller only publishes the position twice a
   second, which used to make the karaoke fill and the seek thumb jump in half-second bursts.
   `Playhead` keeps the last sample and projects it with the frame clock, snapping on every
-  new sample, and every surface reads it in a draw scope instead of composition: the wipe
-  derives only the character boundary, the seek rail and mini-player bar draw straight from
-  it, and the lock-screen slider samples it in 100 ms steps. The full-screen lyrics page no
-  longer restarts its composition on each sample or on the 20 Hz visualiser pulse — the
-  backdrop, cover halo and analyser energy are read in the draw phase. A released seek is
-  held until the controller confirms it, so the thumb no longer jumps back first.
+  new sample, and every surface reads it in a draw scope instead of composition. The wipe
+  itself is painted rather than re-laid out: the line is measured once, painted in the muted
+  colour, then painted again in the accent colour clipped at a fractional pixel of the filled
+  part. Wrapped lines share the visible characters in reading order (`lyricLineFill`), so the
+  first line finishes before the second starts. Nothing recomposes or re-measures as the fill
+  advances, so it glides at display rate on the player strip, the full-screen page and the
+  lock screen instead of stepping from one character to the next. The seek rail and
+  mini-player bar draw straight from the playhead, the lock-screen slider samples it in
+  100 ms steps, and a released seek is held until the controller confirms it. The full-screen
+  lyrics page no longer restarts its composition on each sample or on the 20 Hz visualiser
+  pulse — the backdrop, cover halo and analyser energy are read in the draw phase.
+- **An idle page is really idle.** The full-screen backdrop used to drift from an infinite
+  transition, so the player and lyrics pages repainted four full-screen gradients on every
+  display frame, even while paused, leaving no headroom for the lyric wipe on phones. The
+  drift is now sampled ten times a second while playing and stops completely when paused:
+  both pages render zero frames while paused (checked with `dumpsys gfxinfo`) and hold 60 fps
+  with no missed vsync at 1080×2400 while playing.
 - **Floating lyrics.** A compact always-on-top lyric outside the app. It shows only the
   current LRC line with the same per-song offset and opacity, plus a separate 18–44 sp
   maximum size; the line auto-shrinks so it fits on one row. The line is filled from left
@@ -369,13 +383,13 @@ Android Keystore AES key and is excluded from backups. Media3 also declares
 ## Verification in this workspace
 
 - `./gradlew assembleDebug` passes and produces the APK above.
-- `./gradlew testDebugUnitTest` passes 94 unit tests for M3U round trips, path imports,
+- `./gradlew testDebugUnitTest` passes 99 unit tests for M3U round trips, path imports,
   include/exclude filtering, album/artist grouping, sorting, search grouping, the letter
   index, filename tag fallback and track-prefix handling, LRC parsing, lyric offsets,
-  floating lyric line windows and font clamping, widget progress/time formatting, backup
-  JSON round trips, platform/format rejection, song reference resolution, A-B loop bounds,
-  stop-after bounds, playhead projection between controller samples, duplicate grouping,
-  missing-reference grouping, EQ curves/profiles,
+  wrapped-line karaoke fill fractions, floating lyric line windows and font clamping, widget
+  progress/time formatting, backup JSON round trips, platform/format rejection, song
+  reference resolution, A-B loop bounds, stop-after bounds, playhead projection between
+  controller samples, duplicate grouping, missing-reference grouping, EQ curves/profiles,
   queue resume positions, list reordering, virtual tag merging, online lyric
   matching/cleanup, draft AI prompt/refusal handling, base URL normalization, the
   OpenAI-compatible HTTP client and playback-session JSON round trips.

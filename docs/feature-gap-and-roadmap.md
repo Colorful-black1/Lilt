@@ -1031,30 +1031,32 @@
 
 未纳入：真正的全局高斯模糊背景（当前为封面取色渐变加径向光斑）、逐词时间轴、滚动时折叠标题。
 
-### Android 歌词进度平滑渲染与整页背景降耗（计划）
+### Android 歌词进度平滑渲染与整页背景降耗（已完成）
 
 实机反馈（2026-12-09）：手机上「正在播放」页与全屏歌词页的**当前行进度填充明显卡顿**，而歌词上下滚动正常；PC 端同款进度连续平滑。
 
-问题定位（只测量、未改代码，详见 `base/app/checks/android-lyrics-immersive/PERF-DIAGNOSIS.md`）：
+问题定位（详见 `base/app/checks/android-lyrics-immersive/PERF-DIAGNOSIS.md`）：
 
 - 进度填充按「整字符切分 Span」实现：`ProgressLyricText` 用 `(text.length * progress).roundToInt()` 决定着色边界，每跨过一个字才跳一格（26 字 / 3.3 s ≈ 127 ms 一格，10 字 / 3 s ≈ 300 ms 一格），每次跳格还要重建 `AnnotatedString` 并整段重新排版。桌面端是「同一段文本再画一遍 + 按像素比例裁剪」（`now_playing.rs` 的 `played_galley` + clip），文本只排版一次、边界是浮点像素，所以逐帧连续。
 - 滚动是弹簧动画、逐帧推进，与填充无关，因此滚动看起来正常；同工程的悬浮歌词已用 `LinearGradient` shader 做双色填充（`FloatingLyricsOverlay.kt`），逐帧连续、零重排，可作为参照实现。
-- 整页背景由 28 s 无限漂移驱动，每帧全屏重绘 4 层渐变，页面从不止息（暂停实测仍 60 fps 重绘）；歌词视口还叠了一层 `CompositingStrategy.Offscreen` 边缘渐隐。这层本底开销吃掉了帧预算，让逐字重排更容易掉帧，也让低端机/高刷机没有余量。
+- 整页背景由 28 s 无限漂移驱动，每帧全屏重绘 4 层渐变，页面从不止息（暂停实测仍以 60 fps 重绘）。这层本底开销吃掉了帧预算，让逐字重排更容易掉帧，也让低端机/高刷机没有余量。
 
 交付：
 
-1. 进度填充改为绘制期实现：`TextMeasurer` 只排版一次（按字号/宽度/换行缓存），底字画一遍，进度色再画一遍并按 `progress × 行宽` 裁剪；多行按每行字数累计分段，保持阅读顺序。组合零重建、排版零重做，任何刷新率下逐帧平滑。
-2. 四个界面共用同一实现：播放页三行歌词条、全屏歌词页、锁屏歌词，以及悬浮歌词（改为同一套绘制约定）。
-3. 背景降耗：漂移改为静态层 + 位移/透明度动画，暂停时不请求新帧；歌词视口边缘淡出改为覆盖渐变，去掉 Offscreen 合成层。
-4. 单元测试：进度裁剪的字符↔像素换算、多行分段边界、空行与纯文本歌词。
+1. `ProgressLyricText` 改为绘制期实现：文本用 `TextMeasurer` 只排版一次（按文字、字号、宽度、行数缓存），先画底字，再按 `progress × 行宽` 的**浮点像素**裁剪画出进度色。换行歌词按每行可见字符份额分段（`library/LyricFill.kt` 的 `lyricLineFill`），填充保持阅读顺序，不会像竖直幕布一样同时扫过两行。填充推进时组合不重建、排版不重做。
+2. 三处 Compose 界面共用同一实现：播放页三行歌词条、全屏歌词页、锁屏歌词；悬浮歌词已经是 shader 填充，保持一致。
+3. 背景降耗：漂移从无限动画改为**每秒 10 次采样**，暂停时完全停止（值不再变化，页面不再请求新帧）；颜色渐变与能量脉冲仍按原来的节奏。实测歌词视口加不加几乎不影响帧率，所以没有去掉 `CompositingStrategy.Offscreen` 边缘渐隐，只把真正的预算消耗点（整屏背景重绘）降下来。
+4. 单元测试：新增 `LyricFillTest` 覆盖单行线性、换行阅读顺序、省略号只算可见字符、进度夹取和空排版。
 
 验收：
 
-- 1080×2400 实机录屏逐帧检查进度填充连续、无跳格。
-- `dumpsys gfxinfo` 12 s：歌词页 janky 帧占比低于 5%，暂停时帧数为 0。
-- 现有 Android 94 项单元测试 + 新增裁剪测试通过。
+- Android 单元测试 99 项通过（94 + 5 项填充换算），`assembleDebug` 通过。
+- 模拟器 1080×2400：全屏歌词页播放中 729 帧 / 12 s（61 fps），janky 0（此前 470 帧 / 39 fps / 47%）；播放页 729 帧，janky 0.14%（此前 427 帧 / 36 fps / 66%）。
+- 暂停时播放页与歌词页均 **0 帧 / 12 s**（此前 729 帧），页面真正静止。
+- 截帧检查：填充边界落在字母中间（`checks/android-lyrics-immersive/e4-crop.png`、`e5-crop.png`），不再是整字跳格。
+- 证据见 `base/app/checks/android-lyrics-immersive/`。
 
-### Android 播放页交互修正：插队播放、队列入口与「添加到」（计划）
+### Android 播放页交互修正：插队播放、队列入口与「添加到」（已完成）
 
 问题（2026-12-09 实机反馈）：
 
@@ -1064,15 +1066,14 @@
 
 交付：
 
-1. 修复「下一首播放」：列表 ⋯ 菜单走 `vm.enqueueNext`（`LiltViewModel.kt` 在 `currentMediaItemIndex + 1` 插入）。先复现顺序 / 列表循环 / 单曲循环 / 随机四种模式；随机模式下 Media3 的默认重排顺序会把新插入项放到随机位置，需要显式的“下一首”槽位（例如在 shuffle 顺序里把新项排到当前项之后，或临时关闭再恢复 shuffle 以重建顺序），并保证播放队列里能看到插入项紧跟当前项。
-2. 两个队列入口互换：工具栏的队列图标（现为「当前播放队列」）改为「存为队列」，复用现有 `showSaveQueue` 对话框；底部快捷「队列」（现为命名队列页）改为打开当前播放队列，复用现有 `QueueSheet`；图标随功能调整。
-3. 底部快捷「书签」改为「添加到」（加入歌单），复用现有歌单选择器与 `showPlaylistPicker`；书签仍保留在工具栏 ⋯ 菜单中。
+1. `enqueueNext` 在 `currentMediaItemIndex + 1` 插入歌曲；随机模式下 Media3 的默认重排顺序会把新项放到随机位置，所以插入时临时关闭 shuffle，等这次切歌发生后再恢复，并用一个只影响显示的状态位让模式按钮继续显示「随机」，切换过程没有闪烁；没有当前项时退回为直接播放该曲。
+2. 两个队列入口互换：工具栏图标改为「存为队列」（打开现有保存队列对话框），底部快捷「队列」改为打开当前播放队列（复用现有 `QueueSheet`），图标随功能换成 playlist-add 与队列。
+3. 底部快捷「书签」改为「添加到」（加入现有歌单选择器）；书签仍保留在工具栏 ⋯ 菜单中。
 
 验收：
 
-- 四种播放模式下「下一首播放」都成为真正的下一首，并在队列弹层中紧跟当前项。
-- 播放页快捷入口与工具栏不再重复功能；底部五个快捷入口为 定时 / 速度 / 添加到 / 当前队列 / 词。
-- 现有单元测试 + 新增插队排序测试通过。
+- 顺序模式下把 Afterglow 插到 Hello 之后，按下一首直接播放 Afterglow；随机模式下插入 Bei Fang，模式标签保持「随机」，下一首播放 Bei Fang，切歌后 shuffle 已恢复。
+- 工具栏图标打开「保存当前队列」，底部「队列」打开「播放队列 8 首」弹层，「添加到」打开歌单选择器；截图见 `base/app/checks/android-lyrics-immersive/e8-save-queue.png`、`e9-queue-sheet.png`、`f0-add-to.png`、`f2-queue-after-insert.png`。
 
 ### 第 9 轮：Android 系统集成
 
@@ -1167,8 +1168,8 @@
 | 2026-11-25 | Android 通知栏收藏/歌词与锁屏播放器 | 完成 | 通知栏新增收藏/词按钮、播放控制居中、锁屏全屏播放器、上滑回系统解锁、设置与备份、版本 0.2.1 |
 | 2026-12-08 | Android 歌词页沉浸式与逐帧进度 | 完成 | 单行无底色标题、歌词上下真渐隐、`Playhead` 帧时钟外推、绘制阶段读取、Android 94 项测试 |
 | 2026-11-23 | Bugfix | 完成 | PC M4A/MP4 解码崩溃修复、内容探测标签/时长、损坏文件错误提示、PC 41 项测试 |
-| 待办 | Android 歌词进度平滑与背景降耗 | 计划 | 像素级进度裁剪替代逐字 Span、多行分段裁剪、背景静态化与暂停不重绘、去掉歌词视口 Offscreen 层 |
-| 待办 | Android 播放页交互修正 | 计划 | 「下一首播放」插队在随机/顺序模式生效、工具栏与底部队列入口互换、底部书签改为「添加到」歌单 |
+| 2026-12-09 | Android 歌词进度平滑与背景降耗 | 完成 | 像素级裁剪填充替代逐字 Span、换行按阅读顺序、背景漂移降频且暂停完全静止、99 项单元测试 |
+| 2026-12-09 | Android 播放页交互修正 | 完成 | 「下一首播放」在随机/顺序模式均生效、工具栏存队列、底部队列弹层、底部书签改为「添加到」歌单 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1307,3 +1308,4 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 | v0.18.0 | 2026-11-25 | Android 播放模式合并：顺序/列表循环/单曲循环/随机共用一个带标签按钮，收藏移至播放控制左侧，播放页/全屏歌词/锁屏统一，版本保持 0.2.2 |
 | v0.19.0 | 2026-11-25 | 两端拼音排序与文件夹排序、Android 底部播放队列弹层、两端设置分类；版本保持 0.2.2 |
 | v0.20.0 | 2026-11-26 | 国内歌词源与双语：网易云 → QQ → LRCLIB、繁转简、多版本选择器、已保存歌词可重新获取与切换、翻译行折叠显示、Room v10 |
+| v0.21.0 | 2026-12-09 | 歌词进度改为像素级裁剪（零重组零重排）、背景漂移降频且暂停静止、插队播放兼容随机/顺序、队列入口互换、底部快捷改为「添加到」歌单，Android 99 项测试 |

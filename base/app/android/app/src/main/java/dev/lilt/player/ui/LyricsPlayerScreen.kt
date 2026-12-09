@@ -208,7 +208,7 @@ fun LyricsPlayerScreen(
         LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
         Box(Modifier.fillMaxSize()) {
-            ImmersiveBackdrop(colors, dim = 0.72f, energy = lowEnergy)
+            ImmersiveBackdrop(colors, playing = playback.isPlaying, dim = 0.72f, energy = lowEnergy)
             Column(
                 modifier = Modifier
                     .fillMaxSize()

@@ -3,10 +3,6 @@ package dev.lilt.player.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -38,15 +34,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.os.SystemClock
 import dev.lilt.player.playback.AudioSpectrum
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.max
 
 /**
+ * Backdrop drift is sampled ten times a second instead of on every display
+ * frame: the backdrop is a stack of full-screen gradients, and repainting it at
+ * refresh rate (even while paused) was the largest per-frame cost on phones.
+ */
+private const val BACKDROP_DRIFT_TICK_MS = 100L
+
+/** One full out-and-back cycle of the light drift, matching the old 2×28 s tween. */
+private const val BACKDROP_DRIFT_PERIOD_MS = 56_000f
+
+/**
  * The cover-derived atmosphere behind the player and lyric sheet. The colour
  * change is slow and the light drift stops when the platform requests reduced
  * motion.
+ *
+ * [playing] gates the drift: while paused the drift value stops changing, so no
+ * frame is requested and the page can go completely idle.
  *
  * [energy] is a lambda-owned state read in the draw phase only: the analyser
  * updates it twenty times a second and the surface behind the lyrics must not
@@ -55,6 +65,7 @@ import kotlin.math.max
 @Composable
 fun ImmersiveBackdrop(
     colors: CoverColors,
+    playing: Boolean,
     modifier: Modifier = Modifier,
     dim: Float = 1f,
     energy: State<Float> = remember { mutableStateOf(0f) },
@@ -115,21 +126,7 @@ fun ImmersiveBackdrop(
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-glow",
     )
-    // State, not a value: the drift changes on every frame and is read in the
-    // draw phase below, so the backdrop never recomposes while it breathes.
-    val driftState = if (reduceMotion) {
-        null
-    } else {
-        rememberInfiniteTransition(label = "backdrop-drift").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(28_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "backdrop-drift-value",
-        )
-    }
+    val driftState = rememberBackdropDrift(playing = playing, reduceMotion = reduceMotion)
 
     Canvas(modifier.fillMaxSize()) {
         val pulse = if (reduceMotion) 0f else energy.value.coerceIn(0f, 1f)
@@ -414,4 +411,33 @@ fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): St
         }
     }
     return energy
+}
+
+/**
+ * Slow out-and-back drift for the backdrop light sources.
+ *
+ * The value is produced away from the frame clock on purpose: the drift moves a
+ * couple of pixels per second, so ten samples per second look continuous while
+ * costing a fraction of a full-screen repaint at display refresh rate. While
+ * [playing] is false the value is left untouched, so nothing invalidates and the
+ * page can idle.
+ */
+@Composable
+private fun rememberBackdropDrift(playing: Boolean, reduceMotion: Boolean): State<Float>? {
+    if (reduceMotion) return null
+    val currentPlaying = rememberUpdatedState(playing)
+    return produceState(0f) {
+        var phase = 0f
+        var lastTick = 0L
+        while (isActive) {
+            val now = SystemClock.elapsedRealtime()
+            if (currentPlaying.value && lastTick != 0L) {
+                phase = (phase + (now - lastTick) / BACKDROP_DRIFT_PERIOD_MS) % 1f
+                val triangle = if (phase < 0.5f) phase * 2f else (1f - phase) * 2f
+                if (triangle != value) value = triangle
+            }
+            lastTick = now
+            delay(BACKDROP_DRIFT_TICK_MS)
+        }
+    }
 }
