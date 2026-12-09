@@ -15,7 +15,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -83,6 +82,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +129,7 @@ import dev.lilt.player.library.inspectLyrics
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerScreen(
@@ -190,6 +192,9 @@ fun PlayerScreen(
         mediaId = state.mediaId,
         enabled = visualizer,
     )
+    // One interpolated playhead per surface: the controller only samples twice
+    // a second, so the seek rail and the karaoke fill read this instead.
+    val playhead = rememberPlayhead(state.positionMs, state.isPlaying, state.durationMs)
     Box(Modifier.fillMaxSize()) {
         ImmersiveBackdrop(colors, dim = 1f, energy = lowEnergy)
         Scaffold(
@@ -434,7 +439,7 @@ fun PlayerScreen(
                         CompactLyrics(
                             text = lyrics?.text,
                             fetchState = lyricsFetch,
-                            positionMs = state.positionMs,
+                            playhead = playhead,
                             offsetMs = lyrics?.offsetMs ?: 0,
                             fontSize = lyricsFontSize,
                             opacity = lyricsOpacity,
@@ -466,7 +471,12 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    SeekBar(state = state, onSeek = vm::seekTo)
+                    SeekBar(
+                        mediaId = state.mediaId,
+                        durationMs = state.durationMs,
+                        playhead = playhead,
+                        onSeek = vm::seekTo,
+                    )
                     Spacer(Modifier.height(2.dp))
                     CenteredTransport(
                         isPlaying = state.isPlaying,
@@ -696,18 +706,23 @@ fun PlayerScreen(
 }
 
 @Composable
-internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
-    var dragging by remember(state.mediaId) { mutableStateOf<Float?>(null) }
-    val duration = state.durationMs.coerceAtLeast(1L)
-    val target = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-    val smooth by animateFloatAsState(
-        targetValue = dragging ?: target,
-        animationSpec = tween(
-            durationMillis = if (dragging == null) 280 else 0,
-            easing = LinearEasing,
-        ),
-        label = "seek-progress",
-    )
+internal fun SeekBar(
+    mediaId: Long,
+    durationMs: Long,
+    playhead: Playhead,
+    onSeek: (Long) -> Unit,
+) {
+    var dragging by remember(mediaId) { mutableStateOf<Float?>(null) }
+    // A seek only lands in the controller sample a moment later; holding the
+    // released position for that moment keeps the thumb from snapping back.
+    var committed by remember(mediaId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(committed) {
+        if (committed == null) return@LaunchedEffect
+        delay(SEEK_HOLD_MS)
+        committed = null
+    }
+    val duration = durationMs.coerceAtLeast(1L)
+    val durationKnown = durationMs > 0L
     val draggingNow = dragging != null
     val railHeight by animateDpAsState(
         targetValue = if (draggingNow) 6.dp else 3.dp,
@@ -719,7 +734,14 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
         animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
         label = "seek-thumb",
     )
-    val position = dragging ?: target
+    // Whole seconds only: this read happens in composition, so it must not
+    // change on every frame like the playhead itself does.
+    val elapsedSeconds by remember(playhead) {
+        derivedStateOf { (playhead.position / 1_000L).coerceAtLeast(0L) }
+    }
+    val position = dragging?.let { (it * duration).toLong() }
+        ?: committed
+        ?: (elapsedSeconds * 1_000L)
     val seekDescription = t("Playback position", "播放进度")
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
@@ -736,13 +758,20 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
                     .fillMaxSize()
                     .semantics {
                         contentDescription = seekDescription
-                        progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            if (durationKnown) {
+                                (position.toFloat() / duration).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            },
+                            0f..1f,
+                        )
                         setProgress { next ->
                             onSeek((next.coerceIn(0f, 1f) * duration).toLong())
                             true
                         }
                     }
-                    .pointerInput(state.mediaId, duration) {
+                    .pointerInput(mediaId, duration) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             fun fractionAt(x: Float): Float =
@@ -753,11 +782,27 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
                                 dragging = fractionAt(change.position.x)
                                 change.consume()
                             }
-                            dragging?.let { onSeek((it * duration).toLong()) }
+                            dragging?.let {
+                                val target = (it * duration).toLong()
+                                committed = target
+                                onSeek(target)
+                            }
                             dragging = null
                         }
                     },
             ) {
+                // Draw-phase read: the rail and the thumb follow the
+                // frame-driven playhead without recomposing the bar at all.
+                val shownMs = dragging?.let { (it * duration).toLong() }
+                    ?: committed
+                    ?: playhead.position
+                // An unknown duration (right after a cold start or a theme
+                // change) must not read as a full rail.
+                val fraction = if (durationKnown) {
+                    (shownMs.toFloat() / duration).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
                 val centerY = size.height / 2f
                 val railPx = railHeight.toPx()
                 val rail = Size(size.width, railPx)
@@ -778,7 +823,7 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
                         )
                     }
                 }
-                val progressWidth = size.width * smooth
+                val progressWidth = size.width * fraction
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
@@ -835,7 +880,7 @@ internal fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                formatDuration((position * duration).toLong()),
+                formatDuration(position),
                 style = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
                 color = if (dragging != null) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -883,7 +928,7 @@ private fun compactLyricsHeight(fontSize: Float): Dp {
 private fun CompactLyrics(
     text: String?,
     fetchState: dev.lilt.player.data.LyricsFetchEntity?,
-    positionMs: Long,
+    playhead: Playhead,
     offsetMs: Int,
     fontSize: Float,
     opacity: Float,
@@ -891,18 +936,13 @@ private fun CompactLyrics(
     onOpen: () -> Unit,
 ) {
     val document = remember(text) { parseLrc(text.orEmpty()) }
-    val lines = floatingLyricLines(document, positionMs, offsetMs)
-    val activeProgress = when {
-        document.isEmpty -> 0f
-        !document.timed -> 1f
-        lines.activeIndex >= 0 -> lyricLineProgress(
-            document,
-            lines.activeIndex,
-            positionMs,
-            offsetMs,
-        )
-        else -> 0f
+    // Derived from the playhead: the strip switches lines on the frame the LRC
+    // line changes, and the equality check keeps composition to one pass per
+    // line instead of one per frame.
+    val lines by remember(document, offsetMs, playhead) {
+        derivedStateOf { floatingLyricLines(document, playhead.position, offsetMs) }
     }
+    val activeIndex = lines.activeIndex
     val alpha = opacity.coerceIn(0.35f, 1f)
     val activeSize = (fontSize + 3f).coerceIn(18f, 24f)
     val sideSize = (fontSize - 1f).coerceIn(12f, 16f)
@@ -956,7 +996,9 @@ private fun CompactLyrics(
                     text = lines.active.ifBlank { "♪" },
                     baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                     progressColor = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
-                    progress = activeProgress,
+                    progress = {
+                        lyricLineProgress(document, activeIndex, playhead.position, offsetMs)
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(

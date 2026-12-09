@@ -19,13 +19,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -44,16 +47,19 @@ import kotlin.math.max
  * The cover-derived atmosphere behind the player and lyric sheet. The colour
  * change is slow and the light drift stops when the platform requests reduced
  * motion.
+ *
+ * [energy] is a lambda-owned state read in the draw phase only: the analyser
+ * updates it twenty times a second and the surface behind the lyrics must not
+ * recompose at that rate.
  */
 @Composable
 fun ImmersiveBackdrop(
     colors: CoverColors,
     modifier: Modifier = Modifier,
     dim: Float = 1f,
-    energy: Float = 0f,
+    energy: State<Float> = remember { mutableStateOf(0f) },
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val pulse = if (reduceMotion) 0f else energy.coerceIn(0f, 1f)
     val pack = LocalThemePack.current
     val lightPack = pack == ThemePack.Genshin || pack == ThemePack.Soft
     // Classic remains album-art driven. Named packs own their backdrop so the
@@ -109,8 +115,10 @@ fun ImmersiveBackdrop(
         animationSpec = tween(LiltMotion.BackdropMs, easing = LiltMotion.EaseInOut),
         label = "backdrop-glow",
     )
-    val drift = if (reduceMotion) {
-        0f
+    // State, not a value: the drift changes on every frame and is read in the
+    // draw phase below, so the backdrop never recomposes while it breathes.
+    val driftState = if (reduceMotion) {
+        null
     } else {
         rememberInfiniteTransition(label = "backdrop-drift").animateFloat(
             initialValue = 0f,
@@ -120,10 +128,12 @@ fun ImmersiveBackdrop(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "backdrop-drift-value",
-        ).value
+        )
     }
 
     Canvas(modifier.fillMaxSize()) {
+        val pulse = if (reduceMotion) 0f else energy.value.coerceIn(0f, 1f)
+        val drift = driftState?.value ?: 0f
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
@@ -195,10 +205,9 @@ fun ArtworkStage(
     playing: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
-    energy: Float = 0f,
+    energy: State<Float> = remember { mutableStateOf(0f) },
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val pulse = if (reduceMotion) 0f else energy.coerceIn(0f, 1f)
     val scale = remember { Animatable(1f) }
     LaunchedEffect(playing, reduceMotion) {
         if (reduceMotion) {
@@ -218,23 +227,28 @@ fun ArtworkStage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val pulse = if (reduceMotion) 0f else energy.value.coerceIn(0f, 1f)
                     scaleX = scale.value * (0.94f + pulse * 0.06f)
                     scaleY = scale.value * (0.94f + pulse * 0.06f)
                 }
                 // A radial gradient gives the same soft halo as the old 42 dp
                 // RenderEffect blur without asking the GPU to allocate a
                 // full-size blur layer every time the cover breathes or the
-                // player page slides in.
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            colors.tint.copy(alpha = 0.36f + pulse * 0.22f),
-                            colors.glow.copy(alpha = 0.14f + pulse * 0.08f),
-                            Color.Transparent,
+                // player page slides in. The analyser-driven alpha is read in
+                // the draw phase, so the halo pulses without recomposition.
+                .drawBehind {
+                    val pulse = if (reduceMotion) 0f else energy.value.coerceIn(0f, 1f)
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.tint.copy(alpha = 0.36f + pulse * 0.22f),
+                                colors.glow.copy(alpha = 0.14f + pulse * 0.08f),
+                                Color.Transparent,
+                            ),
                         ),
-                    ),
-                    RoundedCornerShape(42.dp),
-                ),
+                        cornerRadius = CornerRadius(42.dp.toPx()),
+                    )
+                },
         )
         Box(
             modifier = Modifier
@@ -376,12 +390,15 @@ fun SpectrumVisualizer(
  * the backdrop, while silence decays instead of freezing. The visualizer
  * setting switches the sampler off entirely, so no analyser work runs when the
  * user has turned the feature off.
+ *
+ * The result is a [State] on purpose: it changes twenty times a second and must
+ * only be read from a draw phase, never from composition.
  */
 @Composable
-fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): Float {
+fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): State<Float> {
     val currentPlaying by rememberUpdatedState(playing)
     val currentEnabled by rememberUpdatedState(enabled)
-    val energy by produceState(0f, mediaId, enabled) {
+    val energy = produceState(0f, mediaId, enabled) {
         if (!currentEnabled) {
             value = 0f
             return@produceState
@@ -396,5 +413,5 @@ fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): Fl
             delay(50)
         }
     }
-    return if (enabled) energy else 0f
+    return energy
 }

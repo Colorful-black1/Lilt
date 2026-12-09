@@ -47,6 +47,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -164,6 +166,10 @@ fun LockScreenScreen(
                 .padding(horizontal = 26.dp),
         ) {
             val compact = maxHeight < 700.dp
+            // The lock surface re-reads the player four times a second; the
+            // karaoke wipe and the slider read this instead so they move once
+            // per frame.
+            val playhead = rememberPlayhead(state.positionMs, state.isPlaying, state.durationMs)
             val coverSize = if (compact) {
                 minOf(maxWidth * 0.42f, maxHeight * 0.20f).coerceIn(92.dp, 148.dp)
             } else {
@@ -243,7 +249,7 @@ fun LockScreenScreen(
                 LockScreenLyrics(
                     lyrics = lyrics,
                     hasTrack = state.hasTrack,
-                    positionMs = state.positionMs,
+                    playhead = playhead,
                     compact = compact,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -252,6 +258,7 @@ fun LockScreenScreen(
                 Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
                 LockScreenProgress(
                     state = state,
+                    playhead = playhead,
                     onSeek = onSeek,
                     compact = compact,
                 )
@@ -286,7 +293,7 @@ fun LockScreenScreen(
 private fun LockScreenLyrics(
     lyrics: LyricsEntity?,
     hasTrack: Boolean,
-    positionMs: Long,
+    playhead: Playhead,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -307,7 +314,11 @@ private fun LockScreenLyrics(
     }
     val timed = document.timed
     val offsetMs = lyrics?.offsetMs ?: 0
-    val active = if (timed) activeLrcLine(document, positionMs, offsetMs) else -1
+    val active by remember(document, offsetMs, timed, playhead) {
+        derivedStateOf {
+            if (timed) activeLrcLine(document, playhead.position, offsetMs) else -1
+        }
+    }
     val focus = if (timed) active.coerceAtLeast(0) else 0
     val highlighted = timed && active >= 0
     BoxWithConstraints(
@@ -390,11 +401,6 @@ private fun LockScreenLyrics(
                     val line = document.lines[lineIndex]
                     val activeLine = highlighted && lineIndex == index
                     val distance = abs(lineIndex - index)
-                    val progress = if (activeLine) {
-                        lyricLineProgress(document, lineIndex, positionMs, offsetMs)
-                    } else {
-                        0f
-                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -406,7 +412,14 @@ private fun LockScreenLyrics(
                                 text = line.text,
                                 baseColor = Color.White,
                                 progressColor = MaterialTheme.colorScheme.primary,
-                                progress = progress,
+                                progress = {
+                                    lyricLineProgress(
+                                        document,
+                                        lineIndex,
+                                        playhead.position,
+                                        offsetMs,
+                                    )
+                                },
                                 style = activeStyle,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
@@ -443,13 +456,31 @@ private fun LockScreenLyrics(
 @Composable
 private fun LockScreenProgress(
     state: LockScreenState,
+    playhead: Playhead,
     onSeek: (Long) -> Unit,
     compact: Boolean,
 ) {
     val duration = state.durationMs.coerceAtLeast(0L)
     var dragging by remember(state.mediaId) { mutableStateOf(false) }
     var dragPosition by remember(state.mediaId) { mutableFloatStateOf(0f) }
-    val position = if (dragging) dragPosition.toLong() else state.positionMs
+    // A seek reaches the controller sample a moment later; the released thumb
+    // is held until then instead of jumping back first.
+    var committed by remember(state.mediaId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(committed) {
+        if (committed == null) return@LaunchedEffect
+        delay(SEEK_HOLD_MS)
+        committed = null
+    }
+    // A 100 ms step is about a pixel on a phone-width track: smooth to the eye
+    // and only ten recompositions of the slider instead of sixty.
+    val playheadTickMs by remember(playhead) {
+        derivedStateOf { (playhead.position / 100L) * 100L }
+    }
+    val position = when {
+        dragging -> dragPosition.toLong()
+        committed != null -> committed!!
+        else -> playheadTickMs
+    }
     val colors = SliderDefaults.colors(
         thumbColor = Color.White,
         activeTrackColor = Color.White,
@@ -470,7 +501,10 @@ private fun LockScreenProgress(
                 dragPosition = it
             },
             onValueChangeFinished = {
-                if (duration > 0L) onSeek(dragPosition.toLong())
+                if (duration > 0L) {
+                    committed = dragPosition.toLong()
+                    onSeek(dragPosition.toLong())
+                }
                 dragging = false
             },
             valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),

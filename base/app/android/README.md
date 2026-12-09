@@ -134,9 +134,13 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   strip, then the pinned seek bar and transport. The title and lyric strip are left aligned;
   the active lyric fills from left to right with the accent colour as it is sung, while the
   previous/next lines stay muted. Tapping
-  the strip opens the immersive full-screen lyrics sheet with centred, auto-scrolling lines,
-  tap-to-seek, source label, offset controls, seek bar and transport; the pencil opens the
-  editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
+  the strip opens the immersive full-screen lyrics page: one borderless header (back arrow,
+  cover, a wrapping title, artist · album, the source chip and the versions/edit actions)
+  painted straight onto the same cover-derived backdrop as the lyrics, so there is no title
+  bar, divider or second background; the lyric viewport is erased to transparent at its top
+  and bottom edges, so lines dissolve into the backdrop instead of being cut off by a scrim
+  rectangle. The page keeps centred auto-scrolling lines, tap-to-seek, offset controls, seek
+  bar and transport; the pencil opens the editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
   `current / remaining` bubble, and returns on release. The transport keeps play/pause at
   70 dp, previous/next at 48 dp and one playback-mode button on the right; the mode button
   cycles in-order, list loop, single loop and shuffle and now prints its short label
@@ -237,6 +241,15 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The player, full-screen lyrics and lock screen all fill the active line by its elapsed
   time. The editor shows the adjusted timestamps and saves the offset with the text. Settings has
   lyric font size (12–24 sp) and opacity (35–100%) sliders with a live preview.
+- **Frame-accurate lyric wipe.** The media controller only publishes the position twice a
+  second, which used to make the karaoke fill and the seek thumb jump in half-second bursts.
+  `Playhead` keeps the last sample and projects it with the frame clock, snapping on every
+  new sample, and every surface reads it in a draw scope instead of composition: the wipe
+  derives only the character boundary, the seek rail and mini-player bar draw straight from
+  it, and the lock-screen slider samples it in 100 ms steps. The full-screen lyrics page no
+  longer restarts its composition on each sample or on the 20 Hz visualiser pulse — the
+  backdrop, cover halo and analyser energy are read in the draw phase. A released seek is
+  held until the controller confirms it, so the thumb no longer jumps back first.
 - **Floating lyrics.** A compact always-on-top lyric outside the app. It shows only the
   current LRC line with the same per-song offset and opacity, plus a separate 18–44 sp
   maximum size; the line auto-shrinks so it fits on one row. The line is filled from left
@@ -356,12 +369,13 @@ Android Keystore AES key and is excluded from backups. Media3 also declares
 ## Verification in this workspace
 
 - `./gradlew assembleDebug` passes and produces the APK above.
-- `./gradlew testDebugUnitTest` passes 68 unit tests for M3U round trips, path imports,
+- `./gradlew testDebugUnitTest` passes 94 unit tests for M3U round trips, path imports,
   include/exclude filtering, album/artist grouping, sorting, search grouping, the letter
   index, filename tag fallback and track-prefix handling, LRC parsing, lyric offsets,
   floating lyric line windows and font clamping, widget progress/time formatting, backup
   JSON round trips, platform/format rejection, song reference resolution, A-B loop bounds,
-  stop-after bounds, duplicate grouping, missing-reference grouping, EQ curves/profiles,
+  stop-after bounds, playhead projection between controller samples, duplicate grouping,
+  missing-reference grouping, EQ curves/profiles,
   queue resume positions, list reordering, virtual tag merging, online lyric
   matching/cleanup, draft AI prompt/refusal handling, base URL normalization, the
   OpenAI-compatible HTTP client and playback-session JSON round trips.

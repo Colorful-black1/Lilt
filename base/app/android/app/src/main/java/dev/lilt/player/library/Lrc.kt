@@ -98,8 +98,10 @@ fun activeLrcLine(document: LrcDocument, positionMs: Long, offsetMs: Int = 0): I
     if (!document.timed) return -1
     val adjusted = lyricsPositionMs(positionMs, offsetMs)
     var active = -1
-    document.lines.forEachIndexed { index, line ->
-        if (line.timeMs <= adjusted) active = index else return@forEachIndexed
+    // Stops at the first later line: this runs once per frame on the surfaces
+    // that follow the playhead, so it must not scan the whole document.
+    for (index in document.lines.indices) {
+        if (document.lines[index].timeMs <= adjusted) active = index else break
     }
     return active
 }
@@ -120,10 +122,17 @@ fun lyricLineProgress(
     if (!document.timed) return 1f
     val line = document.lines.getOrNull(index) ?: return 0f
     if (line.text.isBlank()) return 0f
-    val next = document.lines
-        .drop(index + 1)
-        .firstOrNull { it.text.isNotBlank() }
-        ?.timeMs
+    // Scanned with an index instead of `drop`: the surfaces that follow the
+    // playhead call this on every frame and a sublist copy per frame showed up
+    // as allocation churn.
+    var next: Long? = null
+    for (later in index + 1 until document.lines.size) {
+        val candidate = document.lines[later]
+        if (candidate.text.isNotBlank()) {
+            next = candidate.timeMs
+            break
+        }
+    }
     val span = ((next ?: (line.timeMs + 6_000L)) - line.timeMs).coerceIn(500L, 8_000L)
     val adjusted = lyricsPositionMs(positionMs, offsetMs)
     return ((adjusted - line.timeMs).toFloat() / span).coerceIn(0f, 1f)

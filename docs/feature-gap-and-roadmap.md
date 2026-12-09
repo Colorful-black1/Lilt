@@ -1012,6 +1012,68 @@
 - PC 截图验证文件夹排序菜单、设置分类条和关于页检查更新入口。
 - 证据见 `base/app/checks/sorting-queue-settings/`。
 
+### Android 全屏歌词沉浸式改版与逐帧进度（已完成）
+
+交付：
+
+- 全屏歌词页去掉 `Scaffold` + `AppBar` + 独立“封面 / 歌手 / 来源”行的两段式结构，改为单行无底色标题（返回、封面、歌名、歌手 · 专辑、来源标签、版本、编辑），与歌词共用同一张按封面取色的背景，不再有标题栏底色、分割线或第二层背景。
+- 旧版在 20 dp 内边距里用 `colors.deep` 86% 不透明度铺 34 dp 渐变带，四周留下生硬直角，页面像拼凑的；改为对歌词视口做 `CompositingStrategy.Offscreen` + `BlendMode.DstOut` 的上下渐变清除，让歌词自身淡出到背景，任何宽度都没有可见矩形，视口过矮时不做淡出。
+- 逐字进度与进度条改为帧驱动：新增 `ui/Playhead.kt`，保留控制器最近一次位置采样并用帧时钟外推，遇到新采样、暂停、拖动或切歌立即对齐；纯函数 `projectPlaybackPosition`（`library/PlaybackTools.kt`）带单元测试。
+- 使用处只在绘制阶段读取位置：`ProgressLyricText` 通过 `derivedStateOf` 只暴露字符边界，播放页进度条与迷你播放器进度条在绘制 lambda 里读取，锁屏进度按 100 ms 量化；拖动结束后的位置保持 650 ms，进度点不再先回跳。
+- 全屏歌词页改为窄状态读取（`HeaderTrack` / `PlaybackFlags` / `durationMs` 三个 `derivedStateOf`），位置采样不再重建整页；可视化能量与背景漂移改为绘制阶段读取（`rememberLowBandEnergy` 返回 `State<Float>`），20 Hz 脉冲不再重组界面。
+- 播放页三行歌词条与锁屏歌词行也改为跟随 `Playhead`，不再等下一次 500 ms 采样；`activeLrcLine` / `lyricLineProgress` 改为索引循环，避免每帧复制子列表。
+
+验收：
+
+- Android 单元测试 94 项通过（新增 `projectPlaybackPosition` 3 项）；`assembleDebug` 通过。
+- API 35 模拟器 1080×1920 实测：全屏歌词页无条带与边框、底部歌词渐隐淡出、逐字进度按帧推进；同页 12 s 帧统计对比修改前无回退（janky 30.29% → 29.03%，50 分位帧耗时持平，Missed Vsync 53 → 27）。
+- 证据见 `base/app/checks/android-lyrics-immersive/`。
+
+未纳入：真正的全局高斯模糊背景（当前为封面取色渐变加径向光斑）、逐词时间轴、滚动时折叠标题。
+
+### Android 歌词进度平滑渲染与整页背景降耗（计划）
+
+实机反馈（2026-12-09）：手机上「正在播放」页与全屏歌词页的**当前行进度填充明显卡顿**，而歌词上下滚动正常；PC 端同款进度连续平滑。
+
+问题定位（只测量、未改代码，详见 `base/app/checks/android-lyrics-immersive/PERF-DIAGNOSIS.md`）：
+
+- 进度填充按「整字符切分 Span」实现：`ProgressLyricText` 用 `(text.length * progress).roundToInt()` 决定着色边界，每跨过一个字才跳一格（26 字 / 3.3 s ≈ 127 ms 一格，10 字 / 3 s ≈ 300 ms 一格），每次跳格还要重建 `AnnotatedString` 并整段重新排版。桌面端是「同一段文本再画一遍 + 按像素比例裁剪」（`now_playing.rs` 的 `played_galley` + clip），文本只排版一次、边界是浮点像素，所以逐帧连续。
+- 滚动是弹簧动画、逐帧推进，与填充无关，因此滚动看起来正常；同工程的悬浮歌词已用 `LinearGradient` shader 做双色填充（`FloatingLyricsOverlay.kt`），逐帧连续、零重排，可作为参照实现。
+- 整页背景由 28 s 无限漂移驱动，每帧全屏重绘 4 层渐变，页面从不止息（暂停实测仍 60 fps 重绘）；歌词视口还叠了一层 `CompositingStrategy.Offscreen` 边缘渐隐。这层本底开销吃掉了帧预算，让逐字重排更容易掉帧，也让低端机/高刷机没有余量。
+
+交付：
+
+1. 进度填充改为绘制期实现：`TextMeasurer` 只排版一次（按字号/宽度/换行缓存），底字画一遍，进度色再画一遍并按 `progress × 行宽` 裁剪；多行按每行字数累计分段，保持阅读顺序。组合零重建、排版零重做，任何刷新率下逐帧平滑。
+2. 四个界面共用同一实现：播放页三行歌词条、全屏歌词页、锁屏歌词，以及悬浮歌词（改为同一套绘制约定）。
+3. 背景降耗：漂移改为静态层 + 位移/透明度动画，暂停时不请求新帧；歌词视口边缘淡出改为覆盖渐变，去掉 Offscreen 合成层。
+4. 单元测试：进度裁剪的字符↔像素换算、多行分段边界、空行与纯文本歌词。
+
+验收：
+
+- 1080×2400 实机录屏逐帧检查进度填充连续、无跳格。
+- `dumpsys gfxinfo` 12 s：歌词页 janky 帧占比低于 5%，暂停时帧数为 0。
+- 现有 Android 94 项单元测试 + 新增裁剪测试通过。
+
+### Android 播放页交互修正：插队播放、队列入口与「添加到」（计划）
+
+问题（2026-12-09 实机反馈）：
+
+- 「下一首播放」（插队）不生效，随机与顺序播放都一样。
+- 播放页有两个队列入口，功能与位置不符合预期，需要互换。
+- 底部快捷「书签」与工具栏 ⋯ 菜单里的「添加书签」重复，且不常用。
+
+交付：
+
+1. 修复「下一首播放」：列表 ⋯ 菜单走 `vm.enqueueNext`（`LiltViewModel.kt` 在 `currentMediaItemIndex + 1` 插入）。先复现顺序 / 列表循环 / 单曲循环 / 随机四种模式；随机模式下 Media3 的默认重排顺序会把新插入项放到随机位置，需要显式的“下一首”槽位（例如在 shuffle 顺序里把新项排到当前项之后，或临时关闭再恢复 shuffle 以重建顺序），并保证播放队列里能看到插入项紧跟当前项。
+2. 两个队列入口互换：工具栏的队列图标（现为「当前播放队列」）改为「存为队列」，复用现有 `showSaveQueue` 对话框；底部快捷「队列」（现为命名队列页）改为打开当前播放队列，复用现有 `QueueSheet`；图标随功能调整。
+3. 底部快捷「书签」改为「添加到」（加入歌单），复用现有歌单选择器与 `showPlaylistPicker`；书签仍保留在工具栏 ⋯ 菜单中。
+
+验收：
+
+- 四种播放模式下「下一首播放」都成为真正的下一首，并在队列弹层中紧跟当前项。
+- 播放页快捷入口与工具栏不再重复功能；底部五个快捷入口为 定时 / 速度 / 添加到 / 当前队列 / 词。
+- 现有单元测试 + 新增插队排序测试通过。
+
 ### 第 9 轮：Android 系统集成
 
 交付：
@@ -1103,7 +1165,10 @@
 | 2026-11-25 | PC 播放页队列抽屉 | 完成 | 播放页队列按钮改为当前页右侧抽屉，播放页保持打开；列表页与播放页共用队列抽屉 |
 | 2026-11-25 | 更新检查 0.2.0 | 完成 | PC/Android 手动检查 GitHub Releases、自动下载安装包、直接显示 GitHub 链接、版本统一 0.2.0、Android 固定调试签名 |
 | 2026-11-25 | Android 通知栏收藏/歌词与锁屏播放器 | 完成 | 通知栏新增收藏/词按钮、播放控制居中、锁屏全屏播放器、上滑回系统解锁、设置与备份、版本 0.2.1 |
+| 2026-12-08 | Android 歌词页沉浸式与逐帧进度 | 完成 | 单行无底色标题、歌词上下真渐隐、`Playhead` 帧时钟外推、绘制阶段读取、Android 94 项测试 |
 | 2026-11-23 | Bugfix | 完成 | PC M4A/MP4 解码崩溃修复、内容探测标签/时长、损坏文件错误提示、PC 41 项测试 |
+| 待办 | Android 歌词进度平滑与背景降耗 | 计划 | 像素级进度裁剪替代逐字 Span、多行分段裁剪、背景静态化与暂停不重绘、去掉歌词视口 Offscreen 层 |
+| 待办 | Android 播放页交互修正 | 计划 | 「下一首播放」插队在随机/顺序模式生效、工具栏与底部队列入口互换、底部书签改为「添加到」歌单 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1156,7 +1221,8 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 - `base/app/android/app/src/main/java/dev/lilt/player/ui/SettingsScreen.kt`：Android 设置页
 - `base/app/android/app/src/main/java/dev/lilt/player/ui/PlayerScreen.kt`：Android 播放页、居中当前/下一行歌词与睡眠对话
 - `base/app/android/app/src/main/java/dev/lilt/player/ui/Components.kt`：Android 公共组件，含避让系统导航栏的迷你播放器
-- `base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsPlayerScreen.kt`：Android 全屏歌词、自动居中滚动、偏移与播放控制框
+- `base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsPlayerScreen.kt`：Android 全屏歌词：沉浸式单行标题、逐字进度与上下渐隐
+- `base/app/android/app/src/main/java/dev/lilt/player/ui/Playhead.kt`：Android 帧时钟外推的播放位置，逐字进度、进度条与锁屏共用
 - `base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsScreen.kt`：Android 歌词编辑页
 - `base/app/android/app/src/main/java/dev/lilt/player/library/Lrc.kt`：LRC 解析、偏移高亮、时间格式
 - `base/app/android/app/src/main/java/dev/lilt/player/library/FloatingLyrics.kt`：悬浮歌词行窗口、字号夹取与时间格式

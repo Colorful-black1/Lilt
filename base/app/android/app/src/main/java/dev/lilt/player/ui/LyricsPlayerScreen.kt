@@ -10,40 +10,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -64,15 +68,41 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
+import dev.lilt.player.data.LyricsFetchStatus
+import dev.lilt.player.library.LrcDocument
 import dev.lilt.player.library.activeLrcLine
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.lyricsSeekMs
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
 
+/** Track identity for the header; only changes when the song changes. */
+private data class HeaderTrack(
+    val mediaId: Long = -1L,
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val albumId: Long = -1L,
+)
+
+/** Transport flags; only changes when playback state changes. */
+private data class PlaybackFlags(
+    val isPlaying: Boolean = false,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = 0,
+    val hasTrack: Boolean = false,
+)
+
 /**
  * Immersive playback lyrics. The current line stays in the middle and each
  * timed line can be tapped to seek; editing still happens in [LyricsScreen].
+ *
+ * The whole surface shares one cover-derived backdrop: the header is painted
+ * straight onto it and the lyric viewport dissolves into it at both edges
+ * instead of sitting in its own tinted box. Everything frame-paced (the wipe,
+ * the seek rail, the backdrop pulse) is read in a draw scope from [Playhead]
+ * and the analyser energy, so the composition only restarts when the song, the
+ * playback state or the highlighted line actually changes.
  */
 @Composable
 fun LyricsPlayerScreen(
@@ -81,10 +111,38 @@ fun LyricsPlayerScreen(
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
 ) {
-    val player by vm.player.collectAsStateWithLifecycle()
+    // One state for the whole player, narrowed through derived states so a
+    // position-only sample never restarts this screen.
+    val playerState = vm.player.collectAsStateWithLifecycle()
+    val playhead = rememberPlayhead(playerState)
+    val track by remember {
+        derivedStateOf {
+            val state = playerState.value
+            HeaderTrack(
+                mediaId = state.mediaId,
+                title = state.title,
+                artist = state.artist,
+                album = state.album,
+                albumId = state.albumId,
+            )
+        }
+    }
+    val playback by remember {
+        derivedStateOf {
+            val state = playerState.value
+            PlaybackFlags(
+                isPlaying = state.isPlaying,
+                shuffle = state.shuffle,
+                repeatMode = state.repeatMode,
+                hasTrack = state.mediaId > 0L,
+            )
+        }
+    }
+    val durationMs by remember { derivedStateOf { playerState.value.durationMs } }
+
     val songs by vm.allSongs.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
-    val activeMediaId = if (player.mediaId > 0) player.mediaId else mediaId
+    val activeMediaId = if (track.mediaId > 0L) track.mediaId else mediaId
     val stored by remember(activeMediaId) { vm.lyricsFor(activeMediaId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val fetchState by remember(activeMediaId) { vm.lyricsFetchFor(activeMediaId) }
@@ -106,355 +164,136 @@ fun LyricsPlayerScreen(
         stored?.let { offsetMs = it.offsetMs }
     }
     val document = remember(stored?.text) { parseLrc(stored?.text.orEmpty()) }
-    val active = activeLrcLine(document, player.positionMs, offsetMs)
     val listState = rememberLazyListState()
     val alpha = lyricsOpacity.coerceIn(0.35f, 1f)
-    val colors = rememberCoverColors(song?.albumId ?: -1L)
+    val albumId = song?.albumId ?: track.albumId
+    val colors = rememberCoverColors(albumId)
     val lowEnergy = rememberLowBandEnergy(
-        playing = player.isPlaying,
+        playing = playback.isPlaying,
         mediaId = activeMediaId,
         enabled = visualizer,
     )
-
-    Box(Modifier.fillMaxSize()) {
-        ImmersiveBackdrop(colors, dim = 0.72f, energy = lowEnergy)
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            topBar = {
-            AppBar(
-                title = song?.title ?: t("Lyrics", "歌词"),
-                onBack = onBack,
-                containerColor = Color.Transparent,
-                actions = {
-                    if (onlineLyrics && !document.isEmpty) {
-                        IconButton(onClick = { vm.openLyricsSearch(activeMediaId) }) {
-                            Icon(Icons.Rounded.QueueMusic, t("Lyrics versions", "歌词版本"))
-                        }
-                    }
-                    IconButton(onClick = { onEdit(activeMediaId) }) {
-                        Icon(Icons.Rounded.Edit, t("Edit lyrics", "编辑歌词"))
-                    }
-                },
-            )
-        },
-    ) { inner ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(inner)
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AlbumArt(
-                    albumId = song?.albumId ?: -1L,
-                    modifier = Modifier.size(38.dp),
-                    corner = 10.dp,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    listOf(song?.artist.orEmpty(), song?.album.orEmpty())
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                val storedProvider = stored?.provider.orEmpty()
-                val sourceChip = if (storedProvider.isNotBlank()) {
-                    val (sourceEn, sourceZh) = providerLabel(storedProvider)
-                    t(sourceEn, sourceZh)
-                } else if (!stored?.source.isNullOrBlank()) {
-                    lyricsSourceLabel(stored?.source)
-                } else {
-                    ""
-                }
-                if (sourceChip.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        sourceChip,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-                val ambiguousCount =
-                    if (fetchState?.status == dev.lilt.player.data.LyricsFetchStatus.AMBIGUOUS) {
-                        fetchState?.candidateCount ?: 0
-                    } else {
-                        0
-                    }
-                if (!document.isEmpty && ambiguousCount > 1) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "$ambiguousCount ${t("versions", "个版本")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            )
-                            .clickable { vm.openLyricsSearch(activeMediaId) }
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-
-            if (document.isEmpty) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        modifier = Modifier.widthIn(max = 430.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Lyrics,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            t("No lyrics yet", "还没有歌词"),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t(
-                                "Tap a timed line to seek. Lyrics stay on this phone.",
-                                "点击带时间的歌词可以跳转。歌词只保存在本机。",
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        LyricsEmptyState(
-                            fetchState = fetchState,
-                            onlineLyrics = onlineLyrics,
-                            aiKeySaved = aiKeySaved,
-                            onRetry = { vm.retryOnlineLyrics(activeMediaId) },
-                            onAi = { vm.startAiLyrics(activeMediaId) },
-                            onCandidates = { vm.openLyricsSearch(activeMediaId) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            t("Edit or import lyrics", "编辑或导入歌词"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onEdit(activeMediaId) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            } else {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val density = LocalDensity.current
-                    val viewportPx = with(density) { maxHeight.toPx() }
-                    val centerOffset =
-                        (-(viewportPx * 0.5f) + with(density) { 16.dp.toPx() }).toInt()
-                    LaunchedEffect(active, viewportPx) {
-                        if (active >= 0) {
-                            listState.animateScrollToItem(
-                                active + if (document.timed) 1 else 0,
-                                centerOffset,
-                            )
-                        }
-                    }
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 0.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        if (document.timed) {
-                            item { Spacer(Modifier.height(maxHeight / 2)) }
-                        }
-                        itemsIndexed(document.lines) { index, line ->
-                            val isActive = index == active
-                            val played = active >= 0 && index < active
-                            val targetSize = if (isActive) {
-                                (lyricsFontSize + 7f).coerceIn(20f, 32f)
-                            } else {
-                                (lyricsFontSize + 2f).coerceIn(15f, 24f)
-                            }
-                            val size by animateFloatAsState(
-                                targetValue = targetSize,
-                                animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
-                                label = "lyric-size",
-                            )
-                            val emphasis by animateFloatAsState(
-                                targetValue = when {
-                                    isActive -> 1f
-                                    played -> 0.46f
-                                    else -> 0.76f
-                                },
-                                animationSpec = tween(210, easing = LiltMotion.EaseOut),
-                                label = "lyric-emphasis",
-                            )
-                            val lineScale by animateFloatAsState(
-                                targetValue = if (isActive) 1.035f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.90f,
-                                    stiffness = 420f,
-                                ),
-                                label = "lyric-scale",
-                            )
-                            val activeBackground by animateColorAsState(
-                                targetValue = if (isActive) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                animationSpec = tween(220, easing = LiltMotion.EaseOut),
-                                label = "lyric-background",
-                            )
-                            val color = when {
-                                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = alpha * emphasis)
-                                played -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    .copy(alpha = alpha * emphasis)
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    .copy(alpha = alpha * emphasis)
-                            }
-                            val activeProgress = if (isActive) {
-                                lyricLineProgress(
-                                    document,
-                                    index,
-                                    player.positionMs,
-                                    offsetMs,
-                                )
-                            } else {
-                                0f
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(activeBackground, RoundedCornerShape(14.dp))
-                                    .graphicsLayer {
-                                        scaleX = lineScale
-                                        scaleY = lineScale
-                                    }
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = document.timed) {
-                                        vm.seekTo(lyricsSeekMs(line.timeMs, offsetMs))
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                if (isActive) {
-                                    ProgressLyricText(
-                                        text = line.text,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        baseColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                            .copy(alpha = alpha),
-                                        progressColor = MaterialTheme.colorScheme.primary
-                                            .copy(alpha = alpha),
-                                        progress = activeProgress,
-                                        style = TextStyle(
-                                            fontSize = size.sp,
-                                            lineHeight = (size * 1.45f).sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    )
-                                } else {
-                                    Text(
-                                        line.text,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = TextStyle(
-                                            fontSize = size.sp,
-                                            lineHeight = (size * 1.45f).sp,
-                                            fontWeight = FontWeight.Normal,
-                                        ),
-                                        color = color,
-                                    )
-                                }
-                                val translation = line.translation
-                                if (showTranslation && !translation.isNullOrBlank()) {
-                                    Text(
-                                        translation,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = TextStyle(
-                                            fontSize = (size * 0.72f).sp,
-                                            lineHeight = (size * 1.18f).sp,
-                                        ),
-                                        color = color.copy(alpha = color.alpha * 0.72f),
-                                    )
-                                }
-                            }
-                        }
-                        if (document.timed) {
-                            item { Spacer(Modifier.height(maxHeight / 2)) }
-                        }
-                    }
-                    val flatBackground = colors.deep.copy(alpha = 0.86f)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(flatBackground, Color.Transparent),
-                                ),
-                            ),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, flatBackground),
-                                ),
-                            ),
-                    )
-                }
-            }
-
-            if (document.timed) {
-                LyricsOffsetControls(
-                    offsetMs = offsetMs,
-                    onOffsetChange = {
-                        offsetMs = it
-                        vm.setLyricsOffset(activeMediaId, it)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            SeekBar(state = player, onSeek = vm::seekTo)
-            Spacer(Modifier.height(4.dp))
-            LyricsTransport(
-                player = player,
-                isFavorite = song != null && song.mediaId in favoriteIds,
-                onToggleFavorite = { song?.let { vm.toggleFavorite(it.mediaId) } },
-                vm = vm,
-            )
-            Spacer(Modifier.height(12.dp))
+    val favorite = song != null && song.mediaId in favoriteIds
+    val title = song?.title?.takeIf { it.isNotBlank() }
+        ?: track.title.ifBlank { t("Lyrics", "歌词") }
+    val subtitle = listOf(
+        song?.artist?.takeIf { it.isNotBlank() } ?: track.artist,
+        song?.album?.takeIf { it.isNotBlank() } ?: track.album,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val storedProvider = stored?.provider.orEmpty()
+    val sourceChip = when {
+        storedProvider.isNotBlank() -> {
+            val (sourceEn, sourceZh) = providerLabel(storedProvider)
+            t(sourceEn, sourceZh)
         }
+        !stored?.source.isNullOrBlank() -> lyricsSourceLabel(stored?.source)
+        else -> ""
+    }
+    val ambiguousCount = if (fetchState?.status == LyricsFetchStatus.AMBIGUOUS) {
+        fetchState?.candidateCount ?: 0
+    } else {
+        0
+    }
+    val versionChip = if (!document.isEmpty && ambiguousCount > 1) {
+        "$ambiguousCount ${t("versions", "个版本")}"
+    } else {
+        null
+    }
+
+    // This page paints its own chrome instead of using a Scaffold, so it has to
+    // provide the content colour itself: without it the untinted icons
+    // (previous, next, back, versions, edit) fall back to Compose's black
+    // default and disappear on the dark backdrop.
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            ImmersiveBackdrop(colors, dim = 0.72f, energy = lowEnergy)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LyricsHeader(
+                    title = title,
+                    subtitle = subtitle,
+                    albumId = albumId,
+                    sourceChip = sourceChip,
+                    versionChip = versionChip,
+                    onBack = onBack,
+                    onVersions = if (onlineLyrics && !document.isEmpty) {
+                        { vm.openLyricsSearch(activeMediaId) }
+                    } else {
+                        null
+                    },
+                    onEdit = { onEdit(activeMediaId) },
+                )
+
+                if (document.isEmpty) {
+                    LyricsMissingBlock(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        fetchState = fetchState,
+                        onlineLyrics = onlineLyrics,
+                        aiKeySaved = aiKeySaved,
+                        onRetry = { vm.retryOnlineLyrics(activeMediaId) },
+                        onAi = { vm.startAiLyrics(activeMediaId) },
+                        onCandidates = { vm.openLyricsSearch(activeMediaId) },
+                        onEdit = { onEdit(activeMediaId) },
+                    )
+                } else {
+                    LyricsLines(
+                        document = document,
+                        playhead = playhead,
+                        offsetMs = offsetMs,
+                        listState = listState,
+                        lyricsFontSize = lyricsFontSize,
+                        alpha = alpha,
+                        showTranslation = showTranslation,
+                        onSeekLine = { lineTimeMs ->
+                            vm.seekTo(lyricsSeekMs(lineTimeMs, offsetMs))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 20.dp)
+                            .lyricEdgeFade(),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (document.timed) {
+                        LyricsOffsetControls(
+                            offsetMs = offsetMs,
+                            onOffsetChange = {
+                                offsetMs = it
+                                vm.setLyricsOffset(activeMediaId, it)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    SeekBar(
+                        mediaId = track.mediaId,
+                        durationMs = durationMs,
+                        playhead = playhead,
+                        onSeek = vm::seekTo,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    LyricsTransport(
+                        player = playerState,
+                        favorite = favorite,
+                        vm = vm,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
         }
     }
 
@@ -477,15 +316,379 @@ fun LyricsPlayerScreen(
     }
 }
 
+/**
+ * One continuous header block instead of a page title bar plus a separate
+ * info row: cover, title, artist and the lyric source all sit on the shared
+ * backdrop with no surface or divider of their own.
+ */
+@Composable
+private fun LyricsHeader(
+    title: String,
+    subtitle: String,
+    albumId: Long,
+    sourceChip: String,
+    versionChip: String?,
+    onBack: () -> Unit,
+    onVersions: (() -> Unit)?,
+    onEdit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            Icon(
+                Icons.Rounded.ArrowBack,
+                contentDescription = t("Back", "返回"),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        AlbumArt(albumId = albumId, modifier = Modifier.size(42.dp), corner = 12.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            if (subtitle.isNotBlank() || sourceChip.isNotBlank() || versionChip != null) {
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (sourceChip.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        HeaderChip(sourceChip, MaterialTheme.colorScheme.primary)
+                    }
+                    versionChip?.let { label ->
+                        Spacer(Modifier.width(4.dp))
+                        HeaderChip(
+                            label = label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = onVersions,
+                        )
+                    }
+                }
+            }
+        }
+        if (onVersions != null) {
+            IconButton(onClick = onVersions, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Rounded.QueueMusic,
+                    contentDescription = t("Lyrics versions", "歌词版本"),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+            Icon(
+                Icons.Rounded.Edit,
+                contentDescription = t("Edit lyrics", "编辑歌词"),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeaderChip(
+    label: String,
+    color: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
+/**
+ * Soft top and bottom edges for the lyric viewport. The old version painted a
+ * dark scrim rectangle over the list, which left a visible box inside the
+ * padded content column; this erases the lyric layer itself to transparent, so
+ * lines dissolve into the backdrop at any width.
+ */
+private fun Modifier.lyricEdgeFade(): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithContent {
+    drawContent()
+    val top = 26.dp.toPx()
+    val bottom = 42.dp.toPx()
+    // A viewport shorter than both bands keeps its content: fading there would
+    // erase the whole list instead of its edges.
+    if (size.height > top + bottom) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black,
+                1f to Color.Transparent,
+                startY = 0f,
+                endY = top,
+            ),
+            size = Size(size.width, top),
+            blendMode = BlendMode.DstOut,
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Transparent,
+                1f to Color.Black,
+                startY = size.height - bottom,
+                endY = size.height,
+            ),
+            topLeft = Offset(0f, size.height - bottom),
+            size = Size(size.width, bottom),
+            blendMode = BlendMode.DstOut,
+        )
+    }
+}
+
+@Composable
+private fun LyricsLines(
+    document: LrcDocument,
+    playhead: Playhead,
+    offsetMs: Int,
+    listState: LazyListState,
+    lyricsFontSize: Float,
+    alpha: Float,
+    showTranslation: Boolean,
+    onSeekLine: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Only the highlighted index depends on playback here; deriving it keeps
+    // the frame-driven playhead out of composition.
+    val active by remember(document, offsetMs, playhead) {
+        derivedStateOf { activeLrcLine(document, playhead.position, offsetMs) }
+    }
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val viewportPx = with(density) { maxHeight.toPx() }
+        val centerOffset =
+            (-(viewportPx * 0.5f) + with(density) { 16.dp.toPx() }).toInt()
+        LaunchedEffect(active, viewportPx) {
+            if (active >= 0) {
+                listState.animateScrollToItem(
+                    active + if (document.timed) 1 else 0,
+                    centerOffset,
+                )
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (document.timed) {
+                item { Spacer(Modifier.height(maxHeight / 2)) }
+            }
+            itemsIndexed(document.lines) { index, line ->
+                val isActive = index == active
+                val played = active >= 0 && index < active
+                val targetSize = if (isActive) {
+                    (lyricsFontSize + 7f).coerceIn(20f, 32f)
+                } else {
+                    (lyricsFontSize + 2f).coerceIn(15f, 24f)
+                }
+                val size by animateFloatAsState(
+                    targetValue = targetSize,
+                    animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+                    label = "lyric-size",
+                )
+                val emphasis by animateFloatAsState(
+                    targetValue = when {
+                        isActive -> 1f
+                        played -> 0.46f
+                        else -> 0.76f
+                    },
+                    animationSpec = tween(210, easing = LiltMotion.EaseOut),
+                    label = "lyric-emphasis",
+                )
+                val lineScale by animateFloatAsState(
+                    targetValue = if (isActive) 1.035f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.90f,
+                        stiffness = 420f,
+                    ),
+                    label = "lyric-scale",
+                )
+                val activeBackground by animateColorAsState(
+                    targetValue = if (isActive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(220, easing = LiltMotion.EaseOut),
+                    label = "lyric-background",
+                )
+                val color = when {
+                    isActive -> MaterialTheme.colorScheme.primary.copy(alpha = alpha * emphasis)
+                    played -> MaterialTheme.colorScheme.onSurfaceVariant
+                        .copy(alpha = alpha * emphasis)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        .copy(alpha = alpha * emphasis)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(activeBackground, RoundedCornerShape(14.dp))
+                        .graphicsLayer {
+                            scaleX = lineScale
+                            scaleY = lineScale
+                        }
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = document.timed) { onSeekLine(line.timeMs) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (isActive) {
+                        ProgressLyricText(
+                            text = line.text,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            baseColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                .copy(alpha = alpha),
+                            progressColor = MaterialTheme.colorScheme.primary
+                                .copy(alpha = alpha),
+                            progress = {
+                                lyricLineProgress(document, index, playhead.position, offsetMs)
+                            },
+                            style = TextStyle(
+                                fontSize = size.sp,
+                                lineHeight = (size * 1.45f).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                    } else {
+                        Text(
+                            line.text,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                fontSize = size.sp,
+                                lineHeight = (size * 1.45f).sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                            color = color,
+                        )
+                    }
+                    val translation = line.translation
+                    if (showTranslation && !translation.isNullOrBlank()) {
+                        Text(
+                            translation,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                fontSize = (size * 0.72f).sp,
+                                lineHeight = (size * 1.18f).sp,
+                            ),
+                            color = color.copy(alpha = color.alpha * 0.72f),
+                        )
+                    }
+                }
+            }
+            if (document.timed) {
+                item { Spacer(Modifier.height(maxHeight / 2)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsMissingBlock(
+    fetchState: dev.lilt.player.data.LyricsFetchEntity?,
+    onlineLyrics: Boolean,
+    aiKeySaved: Boolean,
+    onRetry: () -> Unit,
+    onAi: () -> Unit,
+    onCandidates: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 430.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                Icons.Rounded.Lyrics,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(34.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t("No lyrics yet", "还没有歌词"),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                t(
+                    "Tap a timed line to seek. Lyrics stay on this phone.",
+                    "点击带时间的歌词可以跳转。歌词只保存在本机。",
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            LyricsEmptyState(
+                fetchState = fetchState,
+                onlineLyrics = onlineLyrics,
+                aiKeySaved = aiKeySaved,
+                onRetry = onRetry,
+                onAi = onAi,
+                onCandidates = onCandidates,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                t("Edit or import lyrics", "编辑或导入歌词"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onEdit)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun LyricsTransport(
-    player: PlayerUiState,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    player: State<PlayerUiState>,
+    favorite: Boolean,
     vm: LiltViewModel,
 ) {
+    val state = player.value
+    val hasTrack = state.mediaId > 0L
     CenteredTransport(
-        isPlaying = player.isPlaying,
+        isPlaying = state.isPlaying,
         onPrevious = vm::previous,
         onPlayPause = vm::togglePlayPause,
         onNext = vm::next,
@@ -494,16 +697,16 @@ private fun LyricsTransport(
         iconSize = 34.dp,
         leading = {
             FavoriteButton(
-                favorite = isFavorite,
-                enabled = player.mediaId > 0L,
-                onClick = onToggleFavorite,
+                favorite = favorite,
+                enabled = hasTrack,
+                onClick = { if (hasTrack) vm.toggleFavorite(state.mediaId) },
             )
         },
         trailing = {
             PlaybackModeButton(
-                shuffle = player.shuffle,
-                repeatMode = player.repeatMode,
-                enabled = player.mediaId > 0L,
+                shuffle = state.shuffle,
+                repeatMode = state.repeatMode,
+                enabled = hasTrack,
                 onClick = vm::cyclePlaybackMode,
             )
         },

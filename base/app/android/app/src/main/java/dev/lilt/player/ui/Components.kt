@@ -894,18 +894,21 @@ fun MiniPlayer(
                 .clickable(onClick = onOpen),
         ) {
             Column {
-                val target = if (state.durationMs > 0) {
-                    (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                val progress by animateFloatAsState(
-                    targetValue = target,
-                    animationSpec = tween(520, easing = LinearEasing),
-                    label = "mini-progress",
+                // The bar is a deferred read: the playhead moves every frame,
+                // and only the indicator's draw phase should notice.
+                val playhead = rememberPlayhead(
+                    positionMs = state.positionMs,
+                    isPlaying = state.isPlaying,
+                    durationMs = state.durationMs,
                 )
                 LinearProgressIndicator(
-                    progress = { progress },
+                    progress = {
+                        if (state.durationMs > 0) {
+                            (playhead.position.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
