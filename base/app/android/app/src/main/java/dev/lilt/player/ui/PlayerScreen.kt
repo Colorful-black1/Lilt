@@ -237,7 +237,10 @@ fun PlayerScreen(
                 onBack = onBack,
                 containerColor = Color.Transparent,
                 actions = {
-                    IconButton(onClick = { showSaveQueue = true }) {
+                    IconButton(
+                        onClick = { showSaveQueue = true },
+                        enabled = state.itemCount > 0,
+                    ) {
                         Icon(Icons.Rounded.PlaylistAdd, t("Save queue", "存为队列"))
                     }
                     Box {

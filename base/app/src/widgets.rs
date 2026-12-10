@@ -155,6 +155,31 @@ pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pale
     ghost_button_active(ui, label, icon, palette, false)
 }
 
+/// A frameless text button that still answers the pointer.
+///
+/// The app used `egui::Button::frame(false)` (or a transparent fill) for
+/// breadcrumbs, the search clear glyph, the language switch and the search
+/// result rows; egui paints no background for a frameless button in any state,
+/// so those labels looked like static text. This paints a hover pill and sets
+/// the pointing hand instead.
+pub fn text_button(ui: &mut Ui, label: &str, palette: &Palette, emphasized: bool) -> Response {
+    let font = FontId::proportional(12.0);
+    let probe = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), palette.text);
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(probe.size().x + 14.0, 24.0), Sense::click());
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.07));
+    }
+    let color = if emphasized { palette.text } else { palette.muted };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, color);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A [`ghost_button`] that stands for a state: when `active` it fills with the
 /// accent tint and paints the label in the accent colour, so toggles such as
 /// A-B loop, stop-after-this-song and desktop lyrics no longer have to append a
@@ -287,7 +312,10 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, palette: &Palette) -> Respo
 }
 
 pub fn toggle_switch(ui: &mut Ui, value: &mut bool, palette: &Palette) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(34.0, 19.0), Sense::click());
+    // The settings row's title area is not clickable, so the switch needs a
+    // comfortable target: allocate 44×30 and paint the 34×19 pill inside it.
+    let (outer, response) = ui.allocate_exact_size(Vec2::new(44.0, 30.0), Sense::click());
+    let rect = Rect::from_center_size(outer.center(), Vec2::new(34.0, 19.0));
     if response.clicked() {
         *value = !*value;
     }

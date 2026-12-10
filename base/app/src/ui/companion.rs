@@ -736,7 +736,6 @@ fn lyrics_toolbar(
     snapshot: &CompanionSnapshot,
     actions: &Arc<Mutex<Vec<CompanionAction>>>,
     main_window: &Arc<AtomicIsize>,
-    palette: Palette,
     toolbar_button: f32,
     unit: f32,
 ) {
@@ -990,7 +989,6 @@ fn render_lyrics(
                             &snapshot,
                             actions,
                             main_window,
-                            palette,
                             toolbar_button,
                             unit,
                         );

@@ -10,12 +10,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,6 +68,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -118,7 +124,19 @@ fun LockScreenScreen(
     }
     val timeText = "%02d:%02d".format(now.hour, now.minute)
     var dragDistance by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
     val unlockThreshold = with(LocalDensity.current) { 104.dp.toPx() }
+    // Feedback for the swipe: the whole lock surface follows the finger and
+    // springs back when the drag stops short, so the gesture never feels dead.
+    val contentOffset by animateFloatAsState(
+        targetValue = dragDistance,
+        animationSpec = if (dragging) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.62f, stiffness = 480f)
+        },
+        label = "lock-drag-offset",
+    )
 
     Box(
         modifier = Modifier
@@ -126,16 +144,26 @@ fun LockScreenScreen(
             .background(Color.Black)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragStart = { dragDistance = 0f },
+                    onDragStart = {
+                        dragDistance = 0f
+                        dragging = true
+                    },
                     onVerticalDrag = { change, amount ->
                         change.consume()
-                        dragDistance += amount
+                        // Only upward drags count, with a hard stop a little
+                        // past the threshold so the surface cannot fly away.
+                        dragDistance = (dragDistance + amount)
+                            .coerceIn(-unlockThreshold * 1.6f, 0f)
                     },
                     onDragEnd = {
+                        dragging = false
                         if (dragDistance <= -unlockThreshold) onUnlock()
                         dragDistance = 0f
                     },
-                    onDragCancel = { dragDistance = 0f },
+                    onDragCancel = {
+                        dragging = false
+                        dragDistance = 0f
+                    },
                 )
             },
     ) {
@@ -161,6 +189,7 @@ fun LockScreenScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { translationY = contentOffset }
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 26.dp),
@@ -572,12 +601,19 @@ private fun LockScreenTransport(
                     modifier = Modifier.size(transportIcon),
                 )
             }
+            val playInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(playSize)
+                    .pressScale(playInteraction, pressedScale = 0.94f, enabled = state.hasTrack)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.18f))
-                    .clickable(enabled = state.hasTrack, onClick = onPlayPause),
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = LocalIndication.current,
+                        enabled = state.hasTrack,
+                        onClick = onPlayPause,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

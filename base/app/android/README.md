@@ -107,7 +107,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **List tools** on the song views and folder pages: title, artist, album, duration, date
   added, play count, last played, track number and file name sorting with an
   ascending/descending toggle that survives restarts. Chinese titles, artists, albums and
-  folders use pinyin collation, and the A–Z strip uses the pinyin initial. Multi-select
+  folders use pinyin collation, and the A–Z strip uses the pinyin initial (each letter is a
+  22 × 18 dp target with a press scale, so the narrow rail can be used with a thumb). Multi-select
   supports batch favourite, queue and playlist actions; the batch heart reflects the real
   selection state (outline until every selected song is liked, then filled red) and the tap
   toggles in the direction the icon shows, so on the Favorites page it removes the selection
@@ -221,7 +222,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   right as it is sung, then slides as playback advances; the line wraps
   to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
   (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern screen; it
-  never bypasses the secure keyguard.
+  never bypasses the secure keyguard. The surface follows the finger while you drag (the whole
+  clock/cover/lyrics block moves, clamped a little past the threshold) and springs back when
+  the drag stops short, so the gesture answers before the screen changes; the large play
+  button takes the shared press scale.
   The setting defaults on and can be turned off or previewed in **Settings → Playback → Lock screen**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
   With the system animator scale at 0 the unlock hint stops pulsing and lyric changes become
@@ -307,7 +311,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   elapsed/total time, progress and previous/play-pause/next buttons; tapping the card opens
   Lilt. The playback service pushes state to it on changes and once a second while playing,
   and the transport buttons use a short-lived MediaController, so widget, app and
-  notification stay in step. Add it from **Settings → Lyrics → Floating lyrics → Add home screen
+  notification stay in step; after a button press the receiver redraws the widget from the
+  cached snapshot immediately, so the play/pause glyph does not wait for the next service
+  push. Add it from **Settings → Lyrics → Floating lyrics → Add home screen
   widget**. The launcher's pin support varies; a fallback instruction is shown when pinning
   is unavailable.
 - **A-B loop.** The now-playing screen has A, B and Clear controls. A marker uses the

@@ -57,19 +57,7 @@ pub fn breadcrumb(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 ui.label(RichText::new("/").size(11.0).color(palette.faint));
             }
             let selected = index + 1 == chain.len();
-            let text = RichText::new(name).size(12.0).color(if selected {
-                palette.text
-            } else {
-                palette.muted
-            });
-            if ui
-                .add(
-                    egui::Button::new(text)
-                        .frame(false)
-                        .min_size(Vec2::new(0.0, 24.0)),
-                )
-                .clicked()
-            {
+            if widgets::text_button(ui, name, palette, selected).clicked() {
                 if index == 0 {
                     target = Some(None);
                 } else {
@@ -790,6 +778,19 @@ pub fn album_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, indices: &[
                         with_alpha(palette.accent, 12),
                     );
                 }
+                // A card is one big target; 2 % shrink on press is the only
+                // in-place acknowledgement it can give while the page stays put.
+                let press = if crate::ui::motion::reduce_motion() {
+                    0.0
+                } else {
+                    ui.ctx().animate_bool_with_time(
+                        response.id.with("album-press"),
+                        response.is_pointer_button_down_on(),
+                        crate::ui::motion::PRESS_SECONDS,
+                    )
+                };
+                let rect =
+                    Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.02));
                 let art = Rect::from_min_size(rect.min, Vec2::splat(card_w));
                 widgets::draw_cover(ui.painter(), art, &album.name, palette);
                 let clip = ui.painter().with_clip_rect(Rect::from_min_size(
@@ -1391,26 +1392,21 @@ pub fn segmented(ui: &mut Ui, palette: &Palette, labels: &[(&str, bool)]) -> Opt
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (index, (label, selected)) in labels.iter().enumerate() {
-                    let text = RichText::new(*label).size(12.0).color(if *selected {
-                        palette.text
-                    } else {
-                        palette.muted
-                    });
-                    let response = ui.add(
-                        egui::Button::new(text)
-                            .fill(if *selected {
-                                palette.surface
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .stroke(if *selected {
-                                Stroke::new(1.0, palette.border)
-                            } else {
-                                Stroke::NONE
-                            })
+                    // The selected segment keeps its plate; the others use the
+                    // shared text button so they finally answer hover.
+                    let response = if *selected {
+                        ui.add(
+                            egui::Button::new(
+                                RichText::new(*label).size(12.0).color(palette.text),
+                            )
+                            .fill(palette.surface)
+                            .stroke(Stroke::new(1.0, palette.border))
                             .corner_radius(8.0)
                             .min_size(Vec2::new(0.0, 26.0)),
-                    );
+                        )
+                    } else {
+                        widgets::text_button(ui, label, palette, false)
+                    };
                     if response.clicked() {
                         clicked = Some(index);
                     }

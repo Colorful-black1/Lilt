@@ -520,6 +520,12 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                     == Some(letter);
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(18.0, step), Sense::click());
+                // A 6.5–9 px letter is a small target; the hover pill and the
+                // hand cursor tell you where the hit area is before you click.
+                if response.hovered() {
+                    ui.painter()
+                        .rect_filled(rect, step * 0.5, with_alpha(palette.accent, 40));
+                }
                 let color = if active || response.hovered() {
                     palette.accent
                 } else {
@@ -532,6 +538,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                     FontId::proportional(font_size),
                     color,
                 );
+                let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 if response.clicked() {
                     app.jump_letter = Some(letter);
                 }
@@ -2333,7 +2340,10 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                                         Stroke::new(1.5, palette.text),
                                     );
                                 }
-                                ui.painter().circle_filled(rect.center(), 8.0, color);
+                                // 24 px targets with an 8 px dot barely answered
+                                // the pointer; the dot grows on hover.
+                                let dot = if response.hovered() { 9.5 } else { 8.0 };
+                                ui.painter().circle_filled(rect.center(), dot, color);
                                 if response.clicked() {
                                     app.state.settings.accent = accent;
                                     app.mark_dirty();
@@ -3640,22 +3650,12 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 let artists = app.artists.clone();
                 for index in results.artists.iter().take(8) {
                     let artist = &artists[*index];
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(format!(
-                                    "{}  ·  {}",
-                                    artist.name,
-                                    tracks(app.lang(), artist.songs.len())
-                                ))
-                                .size(11.5)
-                                .color(palette.text),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .frame(false),
-                        )
-                        .clicked()
-                    {
+                    let artist_label = format!(
+                        "{}  ·  {}",
+                        artist.name,
+                        tracks(app.lang(), artist.songs.len())
+                    );
+                    if crate::widgets::text_button(ui, &artist_label, palette, true).clicked() {
                         app.page = Page::Artists;
                         app.open_artist(artist.name.clone());
                         app.search.clear();
@@ -3672,14 +3672,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.to_string_lossy().to_string());
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(name).size(11.5).color(palette.text))
-                                .fill(Color32::TRANSPARENT)
-                                .frame(false),
-                        )
-                        .clicked()
-                    {
+                    if crate::widgets::text_button(ui, &name, palette, true).clicked() {
                         app.open_folder(path.clone());
                         app.search.clear();
                     }
@@ -3692,22 +3685,12 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 let playlists = app.state.playlists.clone();
                 for id in &results.playlists {
                     if let Some(playlist) = playlists.iter().find(|p| p.id == *id) {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(format!(
-                                        "{}  ·  {}",
-                                        playlist.name,
-                                        tracks(app.lang(), playlist.songs.len())
-                                    ))
-                                    .size(11.5)
-                                    .color(palette.text),
-                                )
-                                .fill(Color32::TRANSPARENT)
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
+                        let playlist_label = format!(
+                            "{}  ·  {}",
+                            playlist.name,
+                            tracks(app.lang(), playlist.songs.len())
+                        );
+                        if crate::widgets::text_button(ui, &playlist_label, palette, true).clicked() {
                             app.page = Page::Playlists;
                             app.open_playlist(playlist.id);
                             app.search.clear();

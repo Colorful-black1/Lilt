@@ -55,6 +55,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     }
                     controller.release()
                 }
+                // RemoteViews cannot show a pressed state, so the widget should
+                // at least redraw its play/pause glyph as soon as the controller
+                // knows the new state instead of waiting for the service tick.
+                WidgetRenderer.restore(context)
                 pending.finish()
             },
             ContextCompat.getMainExecutor(app),

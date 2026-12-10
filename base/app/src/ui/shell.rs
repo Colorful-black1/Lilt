@@ -180,16 +180,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                         app.search_focus = false;
                     }
                     if !app.search.is_empty() {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("×").size(14.0).color(palette.muted),
-                                )
-                                .frame(false)
-                                .min_size(Vec2::splat(18.0)),
-                            )
-                            .clicked()
-                        {
+                        if crate::widgets::text_button(ui, "×", palette, false).clicked() {
                             app.search.clear();
                         }
                     }
@@ -217,19 +208,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     Language::En => "中文",
                     Language::Zh => "EN",
                 };
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(language_label)
-                                .size(11.0)
-                                .color(palette.muted),
-                        )
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .min_size(Vec2::new(30.0, 26.0)),
-                    )
-                    .clicked()
-                {
+                if crate::widgets::text_button(ui, language_label, palette, false).clicked() {
                     app.state.settings.language = match app.lang() {
                         Language::En => Language::Zh,
                         Language::Zh => Language::En,
@@ -1085,6 +1064,19 @@ fn player_bar(
                             palette,
                         );
                     }
+                    if cover_response.hovered() {
+                        // A bare picture silently doubling as a button: give it
+                        // a ring, the hand cursor and a tooltip.
+                        ui.painter().rect_stroke(
+                            cover_rect,
+                            7.0,
+                            Stroke::new(1.0, with_alpha(palette.accent, 150)),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    let cover_response = cover_response
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(app.t("Open player", "打开播放页"));
                     if cover_response.clicked() {
                         app.now_playing = true;
                     }
@@ -1109,6 +1101,24 @@ fn player_bar(
                                 .truncate()
                                 .sense(Sense::click()),
                             );
+                            if title_response.hovered() {
+                                ui.painter().line_segment(
+                                    [
+                                        egui::pos2(
+                                            title_response.rect.left(),
+                                            title_response.rect.bottom() + 1.0,
+                                        ),
+                                        egui::pos2(
+                                            title_response.rect.right(),
+                                            title_response.rect.bottom() + 1.0,
+                                        ),
+                                    ],
+                                    Stroke::new(1.0, with_alpha(palette.accent, 180)),
+                                );
+                            }
+                            let title_response = title_response
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text(app.t("Open player", "打开播放页"));
                             if title_response.clicked() {
                                 app.now_playing = true;
                             }
@@ -1502,6 +1512,21 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, pa
                         }
                     }
                 }
+                // The right 30 px removes the song. Paint the zone's own state
+                // so the destructive hit area is visible before it is pressed.
+                let over_close = response
+                    .hover_pos()
+                    .is_some_and(|pos| pos.x > rect.right() - 30.0);
+                if over_close {
+                    ui.painter().rect_filled(
+                        Rect::from_center_size(
+                            egui::pos2(rect.right() - 16.0, rect.center().y),
+                            Vec2::splat(20.0),
+                        ),
+                        6.0,
+                        with_alpha(palette.accent, 34),
+                    );
+                }
                 icons::paint(
                     ui.painter(),
                     Rect::from_center_size(
@@ -1509,7 +1534,11 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, pa
                         Vec2::splat(11.0),
                     ),
                     Icon::Close,
-                    with_alpha(palette.muted, 110),
+                    if over_close {
+                        palette.accent
+                    } else {
+                        with_alpha(palette.muted, 110)
+                    },
                     1.2,
                 );
             }

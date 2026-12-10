@@ -1651,7 +1651,7 @@ fn lyric_line(
         ui.painter().rect_filled(
             rect.shrink2(Vec2::new(8.0, 2.0)),
             9.0,
-            with_alpha(Color32::WHITE, 5),
+            with_alpha(theme.ink, 16),
         );
     }
     let mut y = rect.center().y - text_height * 0.5;
