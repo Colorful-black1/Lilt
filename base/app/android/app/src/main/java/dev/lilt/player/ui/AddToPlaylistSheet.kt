@@ -107,7 +107,7 @@ fun AddToPlaylistSheet(
                         Icon(
                             Icons.Rounded.Favorite,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = FavoriteRed,
                         )
                     },
                     onClick = { favorite = !favorite },

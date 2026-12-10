@@ -482,15 +482,13 @@ fun SongRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (onToggleFavorite != null) {
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (isFavorite) t("Remove favorite", "取消收藏")
-                    else t("Favorite", "收藏"),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // Same control as the player page so a row tap pops and turns red
+            // instead of only swapping a tint.
+            FavoriteButton(
+                favorite = isFavorite,
+                enabled = true,
+                onClick = onToggleFavorite,
+            )
         }
         if (onMoveUp != null || onMoveDown != null) {
             IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null) {
@@ -1165,7 +1163,7 @@ fun FavoriteButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    activeTint: Color = MaterialTheme.colorScheme.primary,
+    activeTint: Color = FavoriteRed,
     inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 24.dp,
 ) {

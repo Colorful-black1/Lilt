@@ -419,6 +419,12 @@ impl Palette {
     }
 }
 
+/// The one colour the favourite heart uses when a song is liked. It sits
+/// outside the accent system on purpose: a heart reads as "liked" by its red
+/// fill, the same way the emoji does, so the state is legible whatever accent
+/// or theme pack the user picked.
+pub const FAVORITE_RED: Color32 = Color32::from_rgb(0xE8, 0x32, 0x3C);
+
 pub fn with_alpha(color: Color32, alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
 }

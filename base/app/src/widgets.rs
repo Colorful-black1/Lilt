@@ -1,6 +1,6 @@
 use crate::icons::{self, Icon};
 use crate::model::{initials, PlaybackMode, Song, ThemePack};
-use crate::theme::{cover_palette, mix, with_alpha, Palette};
+use crate::theme::{cover_palette, mix, with_alpha, Palette, FAVORITE_RED};
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, Response, RichText, Sense, Shape, Stroke,
     StrokeKind, Ui, UiBuilder, Vec2,
@@ -457,7 +457,7 @@ pub fn transport_controls(
             Icon::Heart,
             edge,
             if favorite {
-                palette.accent
+                FAVORITE_RED
             } else {
                 palette.muted
             },

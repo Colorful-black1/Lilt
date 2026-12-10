@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -37,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -130,11 +132,21 @@ fun PlaylistScreen(
                 },
                 actions = {
                     if (selecting) {
+                        val allFavorite = selectedSongs.isNotEmpty() &&
+                            selectedSongs.all { it.mediaId in favoriteIds }
                         IconButton(
-                            onClick = { vm.setFavorite(selectedIds, true) },
+                            onClick = { vm.setFavorite(selectedSongs.map { it.mediaId }, !allFavorite) },
                             enabled = selectedSongs.isNotEmpty(),
                         ) {
-                            Icon(Icons.Rounded.Favorite, t("Favorite", "收藏"))
+                            Icon(
+                                if (allFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (allFavorite) {
+                                    t("Remove favorite", "取消收藏")
+                                } else {
+                                    t("Favorite", "收藏")
+                                },
+                                tint = if (allFavorite) FavoriteRed else LocalContentColor.current,
+                            )
                         }
                         IconButton(
                             onClick = { vm.addSongsToQueue(selectedSongs) },

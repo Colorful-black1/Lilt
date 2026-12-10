@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -208,6 +209,7 @@ fun QuickEntryRow(
             count = favoriteCount,
             label = t("Favorites", "我喜欢"),
             onClick = onFavorites,
+            tint = FavoriteRed,
             modifier = Modifier.weight(1f),
         )
         QuickEntry(
@@ -241,6 +243,7 @@ private fun QuickEntry(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -254,7 +257,7 @@ private fun QuickEntry(
         Icon(
             icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = tint,
             modifier = Modifier.size(19.dp),
         )
         Spacer(Modifier.height(2.dp))

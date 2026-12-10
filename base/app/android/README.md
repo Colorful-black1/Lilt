@@ -95,7 +95,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   is no longer a filter inside Library. Library keeps songs, albums, artists, recently
   added, the play-count Leaderboard, history and bookmarks. Album and artist detail
   pages support play all, shuffle, queue and playlist actions. Favourite hearts appear
-  in the library, folder, playlist, search and now-playing screens. An empty Favorites page
+  in the library, folder, playlist, search and now-playing screens; a liked song shows a
+  filled **red** heart (the one colour that leaves the accent palette, so the state reads
+  the same way as the emoji under any theme and accent). An empty Favorites page
   offers a **Browse songs** button that jumps straight to Library → Songs instead of
   dead-ending.
 - **Listening time.** The playback service records the time actually played into a
@@ -106,9 +108,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   added, play count, last played, track number and file name sorting with an
   ascending/descending toggle that survives restarts. Chinese titles, artists, albums and
   folders use pinyin collation, and the A–Z strip uses the pinyin initial. Multi-select
-  supports batch favourite, queue and playlist actions; on the Favorites page the batch
-  heart removes the selection from favourites instead of re-adding it, and rows that leave
-  the list drop out of the selection count. Per-playlist multi-select removal
+  supports batch favourite, queue and playlist actions; the batch heart reflects the real
+  selection state (outline until every selected song is liked, then filled red) and the tap
+  toggles in the direction the icon shows, so on the Favorites page it removes the selection
+  from favourites instead of re-adding it, and rows that leave the list drop out of the
+  selection count. Per-playlist multi-select removal
   and a **locate current song** button remain in the app bar and song-list header.
 - **Playlist building and undo.** Playlist detail has an **Add songs** action in the app bar
   and in the empty state. It opens a searchable, multi-select sheet that lists only tracks

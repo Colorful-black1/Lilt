@@ -10,7 +10,7 @@ use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, LyricsSource, Page, PlaybackMode, Song};
 use crate::spectrum::BANDS;
-use crate::theme::{cover_palette, mix, with_alpha, CoverPalette, Palette};
+use crate::theme::{cover_palette, mix, with_alpha, CoverPalette, Palette, FAVORITE_RED};
 use crate::ui::motion;
 use crate::ui::player_theme::{paint_gradient_text, player_spectrum, PlayerTheme};
 use crate::widgets;
@@ -869,7 +869,7 @@ fn left_column(
                 Icon::Heart,
                 30.0 * text_scale,
                 if song.favorite {
-                    theme.accent
+                    FAVORITE_RED
                 } else {
                     with_alpha(ink, 150)
                 },
@@ -1225,7 +1225,7 @@ fn compact_header(
                 Icon::Heart,
                 action,
                 if song.favorite {
-                    theme.accent
+                    FAVORITE_RED
                 } else {
                     with_alpha(ink, 150)
                 },

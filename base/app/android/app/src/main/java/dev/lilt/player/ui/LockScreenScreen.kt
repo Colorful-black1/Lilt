@@ -554,7 +554,7 @@ private fun LockScreenTransport(
                 favorite = isFavorite,
                 enabled = state.hasTrack,
                 onClick = onToggleFavorite,
-                activeTint = MaterialTheme.colorScheme.primary,
+                activeTint = FavoriteRed,
                 inactiveTint = Color.White.copy(alpha = 0.82f),
                 iconSize = if (compact) 24.dp else 26.dp,
             )

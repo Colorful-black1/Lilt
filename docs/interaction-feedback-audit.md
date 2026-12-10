@@ -4,6 +4,8 @@
 > 方法：读代码逐处核对（PC：`base/app/src`，Android：`base/app/android/.../dev/lilt/player`），并在 `lilt35` 模拟器上用 `input motionevent` 按住截帧 + 逐像素对比实测（脚本 `base/app/checks/interaction-feedback/pixel_diff.py`）。
 > 结论只包含能在代码行或截图上指认的现象；文末列出「已经做得好的」清单，避免下一轮误改。
 
+> **更新（2026-12-10）**：本文档 §4.1 的 P0（批量收藏心形不随选中项变化）与「我喜欢」相关的颜色问题已修复——两端新增跨主题的**收藏红**（Android `ui/Theme.kt: FavoriteRed`，PC `theme.rs: FAVORITE_RED`），Android 歌曲行心形统一改用 `FavoriteButton`，批量选择条心形按选中项推导并可双向切换，全屏歌词页心形改为按播放曲 id 判断。其余条目**均未改动**，仍是待办。
+
 ---
 
 ## 0. 结论摘要

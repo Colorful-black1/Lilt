@@ -35,6 +35,14 @@ val accents = listOf(
 
 fun accentColor(id: String): Color = accents.firstOrNull { it.id == id }?.color ?: accents[0].color
 
+/**
+ * The one colour the favourite heart uses when a song is liked. It is
+ * deliberately outside the accent system: a heart reads as "liked" by its red
+ * fill, the same way the emoji does, so the state is legible whatever accent
+ * or theme the user picked.
+ */
+val FavoriteRed = Color(0xFFE8323C)
+
 private fun scheme(theme: String, accent: Color) = when (theme) {
     "light" -> lightColorScheme(
         primary = accent,

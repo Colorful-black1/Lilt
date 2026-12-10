@@ -8,7 +8,7 @@ use crate::desktop::{CompanionWindowKind, LYRICS_DESIGN_HEIGHT};
 use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, Language, PlaybackMode, RepeatMode};
-use crate::theme::{display_font, with_alpha, Palette};
+use crate::theme::{display_font, with_alpha, Palette, FAVORITE_RED};
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
@@ -839,7 +839,7 @@ fn lyrics_toolbar(
             push_action(actions, main_window, CompanionAction::Previous);
         }
         let heart_color = if snapshot.favorite {
-            palette.accent
+            FAVORITE_RED
         } else if snapshot.has_song {
             with_alpha(Color32::WHITE, 220)
         } else {
@@ -1464,7 +1464,7 @@ fn render_mini(
                         push_action(actions, main_window, CompanionAction::Next);
                     }
                     let heart_color = if snapshot.favorite {
-                        palette.accent
+                        FAVORITE_RED
                     } else if snapshot.has_song {
                         palette.text
                     } else {

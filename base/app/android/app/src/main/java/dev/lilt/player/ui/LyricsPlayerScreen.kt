@@ -173,7 +173,10 @@ fun LyricsPlayerScreen(
         mediaId = activeMediaId,
         enabled = visualizer,
     )
-    val favorite = song != null && song.mediaId in favoriteIds
+    // The heart follows the playing track even when that track is missing from
+    // the filtered library list, otherwise a tap writes the database and the
+    // icon never fills.
+    val favorite = activeMediaId > 0L && activeMediaId in favoriteIds
     val title = song?.title?.takeIf { it.isNotBlank() }
         ?: track.title.ifBlank { t("Lyrics", "歌词") }
     val subtitle = listOf(

@@ -2,7 +2,7 @@ use crate::app::{AlbumEntry, LiltApp};
 use crate::i18n::{tr, tracks};
 use crate::icons::{self, Icon};
 use crate::model::*;
-use crate::theme::{display_font, mix, with_alpha, Palette};
+use crate::theme::{display_font, mix, with_alpha, Palette, FAVORITE_RED};
 use crate::widgets::{self, ghost_button, primary_button};
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
@@ -395,7 +395,7 @@ impl SongTable {
                         Vec2::splat(10.0),
                     ),
                     Icon::Heart,
-                    palette.accent,
+                    FAVORITE_RED,
                     1.2,
                 );
             }

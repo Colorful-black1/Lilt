@@ -1090,6 +1090,24 @@
 - 曲库点 Afterglow、歌单点 Glass Horizon、专辑页「全部播放」、队列详情点行、搜索结果点歌，页面均停在原地，底栏立即显示当前曲，`dumpsys media_session` 为 `state=PLAYING`；点迷你播放器仍能进入播放页。
 - 截图见 `base/app/checks/android-list-tap-play/g0`–`g4`。
 
+### 收藏心形改为红色状态（已完成）
+
+问题（2026-12-10 实机反馈）：点「我喜欢」后颜色变化不明显（强调色与文字色接近，且歌曲行心形只有瞬时换色）；批量选择条的心形恒为实心，点完逐像素无变化。
+
+交付：
+
+1. 新增跨主题、跨两端的**收藏红**（Android `ui/Theme.kt` 的 `FavoriteRed = #E8323C`，PC `theme.rs` 的 `FAVORITE_RED`）：已收藏心形统一用红色，未收藏保持中性色，与 ❤️ 的语义一致，不随主题强调色漂移。
+2. Android 的歌曲行心形改用 `FavoriteButton`，与播放页、迷你播放器、锁屏一致（弹簧弹跳 + 220 ms 颜色过渡）。
+3. 批量选择条（曲库 / 我喜欢 / 历史与歌单多选）的心形按选中项推导：未全收藏为空心，点按后全部收藏并变红，再点取消收藏；「我喜欢」页的批量移除行为由这个双向状态自然得到。
+4. 全屏歌词页心形改为按播放曲 id 判断，播放曲不在曲库列表（文件夹规则过滤、恢复会话后重扫）时也能正确点亮。
+5. 首页「我喜欢」快捷入口与「添加到」弹层里的收藏图标统一为红心，状态语言两端一致。
+
+验收：
+
+- PC `cargo test` 113 项通过；Android 99 项单元测试与 `assembleDebug` 通过。
+- 模拟器：列表（`r2`）、播放页（`r6`）、迷你播放器（`r8`）的已收藏心形为红色；批量选择条 `收藏 → 取消收藏 → 收藏` 双向切换（`r3`/`r4`/`r5`），歌单多选条同样（`r9`/`r10`）；首页「我喜欢」入口红心（`r7`）。
+- 截图见 `base/app/checks/interaction-feedback/`。
+
 ### 第 9 轮：Android 系统集成
 
 交付：
@@ -1186,6 +1204,7 @@
 | 2026-12-09 | Android 歌词进度平滑与背景降耗 | 完成 | 像素级裁剪填充替代逐字 Span、换行按阅读顺序、背景漂移降频且暂停完全静止、99 项单元测试 |
 | 2026-12-09 | Android 播放页交互修正 | 完成 | 「下一首播放」在随机/顺序模式均生效、工具栏存队列、底部队列弹层、底部书签改为「添加到」歌单 |
 | 2026-12-10 | Android 列表点歌就地播放 | 完成 | 点歌不再跳转播放页、停在原列表；搜索页与队列详情页补队列条 + 迷你播放器；与 PC 行为一致 |
+| 2026-12-10 | 收藏心红色与批量心形 | 完成 | 两端跨主题收藏红、歌曲行心形统一为 FavoriteButton、批量心形按选中项推导并可双向切换、全屏歌词页心形状态修正 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1326,3 +1345,4 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 | v0.20.0 | 2026-11-26 | 国内歌词源与双语：网易云 → QQ → LRCLIB、繁转简、多版本选择器、已保存歌词可重新获取与切换、翻译行折叠显示、Room v10 |
 | v0.21.0 | 2026-12-09 | 歌词进度改为像素级裁剪（零重组零重排）、背景漂移降频且暂停静止、插队播放兼容随机/顺序、队列入口互换、底部快捷改为「添加到」歌单，Android 99 项测试 |
 | v0.21.1 | 2026-12-10 | Android 列表点歌就地播放、不再跳转播放页；搜索与队列详情补「播放队列 + 迷你播放器」底栏 |
+| v0.21.2 | 2026-12-10 | 收藏心形改为红色（两端）、歌曲行心形统一为 FavoriteButton、批量选择条心形按选中项推导并双向切换、全屏歌词页心形状态修正；PC 113 项 + Android 99 项测试 |

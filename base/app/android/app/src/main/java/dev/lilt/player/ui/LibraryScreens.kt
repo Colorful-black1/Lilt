@@ -51,6 +51,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -243,17 +244,16 @@ fun LibraryBrowser(
             }
         }
 
-        val favoritesPage = section == LibrarySection.Favorites
         val commonSelection = SelectionCallbacks(
             mode = selectionMode,
             ids = selectedIds,
             onChange = { selectedIds = it },
             onModeChange = { selectionMode = it },
-            // On the Favorites page the batch heart removes instead of adding.
-            onFavorite = { selected ->
-                vm.setFavorite(selected.map { it.mediaId }, !favoritesPage)
+            // The batch heart passes the state it wants, so the button can show
+            // the real answer and the tap always means what it looks like.
+            onSetFavorite = { selected, favorite ->
+                vm.setFavorite(selected.map { it.mediaId }, favorite)
             },
-            favoriteRemoval = favoritesPage,
             onQueue = vm::addSongsToQueue,
             onPlaylist = { playlistTarget = it },
         )
@@ -397,8 +397,7 @@ private data class SelectionCallbacks(
     val ids: Set<Long>,
     val onChange: (Set<Long>) -> Unit,
     val onModeChange: (Boolean) -> Unit,
-    val onFavorite: (List<SongEntity>) -> Unit,
-    val favoriteRemoval: Boolean,
+    val onSetFavorite: (List<SongEntity>, Boolean) -> Unit,
     val onQueue: (List<SongEntity>) -> Unit,
     val onPlaylist: (List<SongEntity>) -> Unit,
 )
@@ -481,8 +480,8 @@ private fun SongListSection(
                     SelectionBar(
                         selected = selected,
                         all = ordered,
-                        onFavorite = selection.onFavorite,
-                        favoriteRemoval = selection.favoriteRemoval,
+                        favoriteIds = favoriteIds,
+                        onSetFavorite = selection.onSetFavorite,
                         onQueue = selection.onQueue,
                         onPlaylist = selection.onPlaylist,
                         onChange = selection.onChange,
@@ -609,13 +608,14 @@ private fun SongListSection(
 private fun SelectionBar(
     selected: List<SongEntity>,
     all: List<SongEntity>,
-    onFavorite: (List<SongEntity>) -> Unit,
-    favoriteRemoval: Boolean,
+    favoriteIds: Set<Long>,
+    onSetFavorite: (List<SongEntity>, Boolean) -> Unit,
     onQueue: (List<SongEntity>) -> Unit,
     onPlaylist: (List<SongEntity>) -> Unit,
     onChange: (Set<Long>) -> Unit,
     onClose: () -> Unit,
 ) {
+    val allFavorite = selected.isNotEmpty() && selected.all { it.mediaId in favoriteIds }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -629,16 +629,17 @@ private fun SelectionBar(
             modifier = Modifier.weight(1f),
         )
         IconButton(
-            onClick = { if (selected.isNotEmpty()) onFavorite(selected) },
+            onClick = { if (selected.isNotEmpty()) onSetFavorite(selected, !allFavorite) },
             enabled = selected.isNotEmpty(),
         ) {
             Icon(
-                if (favoriteRemoval) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
-                contentDescription = if (favoriteRemoval) {
+                if (allFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (allFavorite) {
                     t("Remove favorite", "取消收藏")
                 } else {
                     t("Favorite", "收藏")
                 },
+                tint = if (allFavorite) FavoriteRed else LocalContentColor.current,
             )
         }
         IconButton(
