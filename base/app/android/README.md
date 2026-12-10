@@ -178,6 +178,15 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The first three bands also drive a cover halo and background pulse. The lyric and title blocks
   reserve their tallest normal height, so a wrapping lyric does not move the seek bar or
   transport. System animator scale 0 disables the continuous motion.
+- **One press vocabulary.** Every custom tap surface goes through `Modifier.liltClickable`:
+  the Material ripple plus a short press scale, and a light haptic tick on controls that
+  flip a state (favourite, playback mode, the floating-lyrics 词 toggle). The player quick
+  actions show their on state as a filled pill plus an animated tint instead of a hue swap
+  on a 21 dp glyph, controls that cannot act are dimmed to 38 % (the transport with no
+  track, "Add to" without a current song, the queue button on an empty queue, playlist
+  action pills), song rows and the mini player answer a press with a scale, and the row
+  tint is drawn under the ripple so a re-tap is still visible. Haptics follow the system
+  touch-feedback setting; the emulator has no motor, so this is device-verified only.
 - **Add to playlist.** The player overflow, song menus, search results and batch
   selection open one KuGou-style “Add to” sheet. It lists favourites, a new-playlist
   action and every existing playlist with cover and count; several playlists can be

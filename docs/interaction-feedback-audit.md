@@ -6,6 +6,11 @@
 
 > **更新（2026-12-10）**：本文档 §4.1 的 P0（批量收藏心形不随选中项变化）与「我喜欢」相关的颜色问题已修复——两端新增跨主题的**收藏红**（Android `ui/Theme.kt: FavoriteRed`，PC `theme.rs: FAVORITE_RED`），Android 歌曲行心形统一改用 `FavoriteButton`，批量选择条心形按选中项推导并可双向切换，全屏歌词页心形改为按播放曲 id 判断。其余条目**均未改动**，仍是待办。
 
+> **批次 1 已落地（2026-12-10 第二轮）**：§6 批次 1 的原语修复全部完成——
+> PC：按压动画改为按 `response.id` 取动画 Id（`icons.rs` / `widgets.rs`，同一容器里每个按钮都能自己响应），新增 `icon_button_toggle(_scaled)` 与 `ghost_button_active` 的「开启」外观，`theme.rs` 打开 `interact_cursor`，按钮时长统一走 `motion::PRESS_SECONDS`；已用到心形、桌面歌词心形、A-B / 单曲停止 / 桌面歌词 / 倍速、播放条队列与迷你播放器开关。
+> Android：新增统一的 `Modifier.liltClickable`（涟漪 + 按压缩放 + 可选触觉，取代名不副实的 `clickableNoRipple`）；`QuickAction` 开启态改为填充胶囊 + 颜色动画 + 触觉；歌曲行、迷你播放器、上一首/下一首、`RoundAction`、`AddChip`、最近播放卡都接入按压缩放；`CenteredTransport` 增加 `enabled` 并在无曲目时整体置灰，`RoundAction` 与播放页「添加到 / 队列」补禁用态；`FavoriteButton`、`PlaybackModeButton`、`词` 开关加轻触觉。
+> 验收：PC `cargo test` 113 项通过；Android 99 项单元测试与 `assembleDebug` 通过；模拟器实测「词」按下时快捷栏区域 10.6% 像素变化（基线 0）、开启后显示填充胶囊，歌曲行按下 78.9% 像素变化，行内的心形与多选在悬浮窗关闭后均正常。证据见 `base/app/checks/interaction-feedback/qa*`、`ra0/ra1`。
+
 ---
 
 ## 0. 结论摘要

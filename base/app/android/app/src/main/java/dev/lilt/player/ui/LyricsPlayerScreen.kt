@@ -695,6 +695,7 @@ private fun LyricsTransport(
         onPrevious = vm::previous,
         onPlayPause = vm::togglePlayPause,
         onNext = vm::next,
+        enabled = hasTrack,
         playSize = 68.dp,
         sideSize = 50.dp,
         iconSize = 34.dp,

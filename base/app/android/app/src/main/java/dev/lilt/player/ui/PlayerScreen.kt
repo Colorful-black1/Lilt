@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -483,6 +484,7 @@ fun PlayerScreen(
                         onPrevious = vm::previous,
                         onPlayPause = vm::togglePlayPause,
                         onNext = vm::next,
+                        enabled = current != null,
                         playSize = 70.dp,
                         sideSize = 48.dp,
                         iconSize = 30.dp,
@@ -542,6 +544,7 @@ fun PlayerScreen(
                         QuickAction(
                             t("Add to", "添加到"),
                             Icons.Rounded.PlaylistAdd,
+                            enabled = current != null,
                             modifier = Modifier.weight(1f),
                         ) {
                             if (current != null) showPlaylistPicker = true
@@ -549,6 +552,7 @@ fun PlayerScreen(
                         QuickAction(
                             t("Queue", "队列"),
                             Icons.Rounded.QueueMusic,
+                            enabled = state.itemCount > 0,
                             modifier = Modifier.weight(1f),
                         ) {
                             showQueue = true
@@ -557,6 +561,7 @@ fun PlayerScreen(
                             label = t("Overlay", "词"),
                             icon = Icons.Rounded.Lyrics,
                             active = floatingLyrics,
+                            toggle = true,
                             modifier = Modifier.weight(1f),
                         ) {
                             val enabled = !floatingLyrics
@@ -1241,19 +1246,42 @@ private fun QuickAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean = false,
+    toggle: Boolean = false,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val tint = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    // The on state is a filled pill plus an animated tint, not a hue swap on a
+    // 21 dp glyph: a toggle has to be readable at arm's length without hovering.
+    val tint by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            active -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
+        label = "quick-action-tint",
+    )
+    val plate by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
+        label = "quick-action-plate",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .background(plate)
+            .liltClickable(
+                pressedScale = 0.94f,
+                enabled = enabled,
+                haptic = if (toggle) ToggleHaptic else null,
+                onClick = onClick,
+            )
             .padding(horizontal = 3.dp, vertical = 7.dp),
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))

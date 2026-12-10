@@ -864,7 +864,7 @@ fn left_column(
     ui.add_space(if compact { 4.0 } else { 9.0 });
     ui.horizontal(|ui| {
         if let Some(song) = current {
-            if icons::icon_button(
+            if icons::icon_button_toggle(
                 ui,
                 Icon::Heart,
                 30.0 * text_scale,
@@ -875,6 +875,7 @@ fn left_column(
                 },
                 with_alpha(ink, 18),
                 app.t("Favorite", "收藏"),
+                song.favorite,
             )
             .clicked()
             {
@@ -1220,7 +1221,7 @@ fn compact_header(
             {
                 actions.playlist = true;
             }
-            if icons::icon_button(
+            if icons::icon_button_toggle(
                 ui,
                 Icon::Heart,
                 action,
@@ -1231,6 +1232,7 @@ fn compact_header(
                 },
                 with_alpha(ink, 18),
                 app.t("Favorite", "收藏"),
+                song.favorite,
             )
             .clicked()
             {
@@ -2049,36 +2051,18 @@ fn transport_bar(
             ),
             None => app.t("A-B loop", "A-B 循环").to_owned(),
         };
-        let stop_label = if app.stop_after_current {
-            format!("{} ✓", app.t("Stop after this song", "本曲结束后停止"))
-        } else {
-            app.t("Stop after this song", "本曲结束后停止").to_owned()
-        };
-        let desktop_label = if app.state.settings.desktop_lyrics {
-            app.t("Desktop lyrics ✓", "桌面歌词 ✓")
-        } else {
-            app.t("Desktop lyrics", "桌面歌词")
-        };
+        // Toggles show their state in the button styling now, so the labels no
+        // longer carry a "✓" that reflowed the row on every click.
+        let stop_label = app.t("Stop after this song", "本曲结束后停止").to_owned();
+        let desktop_label = app.t("Desktop lyrics", "桌面歌词").to_owned();
         let speed_label = format!(
             "{} {:.2}×",
             app.t("Speed", "速度"),
             app.state.settings.playback_speed
         );
-        let compact_ab = if app.ab_loop.is_some() {
-            "A-B ✓".to_owned()
-        } else {
-            "A-B".to_owned()
-        };
-        let compact_stop = if app.stop_after_current {
-            format!("{} ✓", app.t("Stop after", "本曲后停止"))
-        } else {
-            app.t("Stop after", "本曲后停止").to_owned()
-        };
-        let compact_desktop = if app.state.settings.desktop_lyrics {
-            format!("{} ✓", app.t("Desktop", "桌面"))
-        } else {
-            app.t("Desktop", "桌面").to_owned()
-        };
+        let compact_ab = "A-B".to_owned();
+        let compact_stop = app.t("Stop after", "本曲后停止").to_owned();
+        let compact_desktop = app.t("Desktop", "桌面").to_owned();
         let compact_speed = format!("{:.2}×", app.state.settings.playback_speed);
 
         // Anchor the visual 44 px play/pause button to the same screen-bottom
@@ -2102,21 +2086,33 @@ fn transport_bar(
                         ui.set_min_size(Vec2::new(side_w, row_h));
                         ui.spacing_mut().item_spacing.x = 4.0;
                         if full {
-                            if widgets::ghost_button(ui, &ab_label, Some(Icon::Repeat), op)
-                                .on_hover_text(app.t(
-                                    "Tap once for A, again for B, once more to clear.",
-                                    "按一次设 A，再按设 B，再按关闭。",
-                                ))
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &ab_label,
+                                Some(Icon::Repeat),
+                                op,
+                                app.ab_loop.is_some(),
+                            )
+                            .on_hover_text(app.t(
+                                "Tap once for A, again for B, once more to clear.",
+                                "按一次设 A，再按设 B，再按关闭。",
+                            ))
+                            .clicked()
                             {
                                 *toggle_ab = true;
                             }
-                            if widgets::ghost_button(ui, &stop_label, Some(Icon::Pause), op)
-                                .on_hover_text(app.t(
-                                    "Pause when the current track ends instead of playing the next one.",
-                                    "当前歌曲播完后暂停，不播放下一首。",
-                                ))
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &stop_label,
+                                Some(Icon::Pause),
+                                op,
+                                app.stop_after_current,
+                            )
+                            .on_hover_text(app.t(
+                                "Pause when the current track ends instead of playing the next one.",
+                                "当前歌曲播完后暂停，不播放下一首。",
+                            ))
+                            .clicked()
                             {
                                 *toggle_stop_after = true;
                             }
@@ -2131,15 +2127,27 @@ fn transport_bar(
                                 *open_eq = true;
                             }
                         } else if compact {
-                            if widgets::ghost_button(ui, &compact_ab, Some(Icon::Repeat), op)
-                                .on_hover_text(ab_label.as_str())
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &compact_ab,
+                                Some(Icon::Repeat),
+                                op,
+                                app.ab_loop.is_some(),
+                            )
+                            .on_hover_text(ab_label.as_str())
+                            .clicked()
                             {
                                 *toggle_ab = true;
                             }
-                            if widgets::ghost_button(ui, &compact_stop, Some(Icon::Pause), op)
-                                .on_hover_text(stop_label.as_str())
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &compact_stop,
+                                Some(Icon::Pause),
+                                op,
+                                app.stop_after_current,
+                            )
+                            .on_hover_text(stop_label.as_str())
+                            .clicked()
                             {
                                 *toggle_stop_after = true;
                             }
@@ -2155,7 +2163,7 @@ fn transport_bar(
                                 *open_eq = true;
                             }
                         } else {
-                            if icons::icon_button(
+                            if icons::icon_button_toggle(
                                 ui,
                                 Icon::Repeat,
                                 32.0,
@@ -2166,12 +2174,13 @@ fn transport_bar(
                                 },
                                 with_alpha(ink, 18),
                                 &ab_label,
+                                app.ab_loop.is_some(),
                             )
                             .clicked()
                             {
                                 *toggle_ab = true;
                             }
-                            if icons::icon_button(
+                            if icons::icon_button_toggle(
                                 ui,
                                 Icon::Pause,
                                 32.0,
@@ -2182,6 +2191,7 @@ fn transport_bar(
                                 },
                                 with_alpha(ink, 18),
                                 &stop_label,
+                                app.stop_after_current,
                             )
                             .clicked()
                             {
@@ -2249,8 +2259,14 @@ fn transport_bar(
                         ui.set_min_size(Vec2::new(side_w, row_h));
                         ui.spacing_mut().item_spacing.x = 4.0;
                         if full {
-                            if widgets::ghost_button(ui, &speed_label, Some(Icon::Gauge), op)
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &speed_label,
+                                Some(Icon::Gauge),
+                                op,
+                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
+                            )
+                            .clicked()
                             {
                                 *open_speed = true;
                             }
@@ -2264,11 +2280,12 @@ fn transport_bar(
                             {
                                 *open_tags = true;
                             }
-                            if widgets::ghost_button(
+                            if widgets::ghost_button_active(
                                 ui,
                                 &desktop_label,
                                 Some(Icon::DesktopLyrics),
                                 op,
+                                app.state.settings.desktop_lyrics,
                             )
                             .on_hover_text(app.t(
                                 "Show or hide desktop lyrics. Size, opacity and lock are in Settings.",
@@ -2289,9 +2306,15 @@ fn transport_bar(
                                 *open_sleep = true;
                             }
                         } else if compact {
-                            if widgets::ghost_button(ui, &compact_speed, Some(Icon::Gauge), op)
-                                .on_hover_text(speed_label.as_str())
-                                .clicked()
+                            if widgets::ghost_button_active(
+                                ui,
+                                &compact_speed,
+                                Some(Icon::Gauge),
+                                op,
+                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
+                            )
+                            .on_hover_text(speed_label.as_str())
+                            .clicked()
                             {
                                 *open_speed = true;
                             }
@@ -2300,11 +2323,12 @@ fn transport_bar(
                             {
                                 *open_tags = true;
                             }
-                            if widgets::ghost_button(
+                            if widgets::ghost_button_active(
                                 ui,
                                 &compact_desktop,
                                 Some(Icon::DesktopLyrics),
                                 op,
+                                app.state.settings.desktop_lyrics,
                             )
                             .on_hover_text(desktop_label)
                             .clicked()
@@ -2323,7 +2347,7 @@ fn transport_bar(
                                 *open_sleep = true;
                             }
                         } else {
-                            if icons::icon_button(
+                            if icons::icon_button_toggle(
                                 ui,
                                 Icon::Gauge,
                                 32.0,
@@ -2334,6 +2358,7 @@ fn transport_bar(
                                 },
                                 with_alpha(ink, 18),
                                 &speed_label,
+                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
                             )
                             .clicked()
                             {
@@ -2351,7 +2376,7 @@ fn transport_bar(
                             {
                                 *open_tags = true;
                             }
-                            if icons::icon_button(
+                            if icons::icon_button_toggle(
                                 ui,
                                 Icon::DesktopLyrics,
                                 32.0,
@@ -2362,6 +2387,7 @@ fn transport_bar(
                                 },
                                 with_alpha(ink, 18),
                                 &desktop_label,
+                                app.state.settings.desktop_lyrics,
                             )
                             .clicked()
                             {

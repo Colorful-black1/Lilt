@@ -850,7 +850,7 @@ fn lyrics_toolbar(
         } else {
             snapshot.t("Add to favorites", "添加到我喜欢")
         };
-        if icons::icon_button_scaled(
+        if icons::icon_button_toggle_scaled(
             ui,
             Icon::Heart,
             toolbar_button,
@@ -858,6 +858,7 @@ fn lyrics_toolbar(
             with_alpha(Color32::WHITE, 34),
             heart_label,
             unit,
+            snapshot.favorite,
         )
         .clicked()
             && snapshot.has_song
@@ -1475,13 +1476,14 @@ fn render_mini(
                     } else {
                         snapshot.t("Favorite", "添加到我喜欢")
                     };
-                    if icons::icon_button(
+                    if icons::icon_button_toggle(
                         ui,
                         Icon::Heart,
                         24.0,
                         heart_color,
                         palette.surface_hi,
                         heart_label,
+                        snapshot.favorite,
                     )
                     .clicked()
                         && snapshot.has_song

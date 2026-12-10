@@ -507,7 +507,7 @@ private fun RecentPlayCard(song: SongEntity, isCurrent: Boolean, onClick: () -> 
         modifier = Modifier
             .width(126.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .liltClickable(pressedScale = 0.96f, onClick = onClick)
             .padding(4.dp),
     ) {
         AlbumArt(
@@ -578,7 +578,7 @@ private fun FolderBrowser(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clickableNoRipple { onFolder("") },
+                            .liltClickable(pressedScale = 0.94f) { onFolder("") },
                     )
                     FolderTree.breadcrumb(folderPath).forEach { (path, label) ->
                         Text("  /  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -586,7 +586,7 @@ private fun FolderBrowser(
                             label,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .clickableNoRipple { onFolder(path) }
+                                .liltClickable(pressedScale = 0.94f) { onFolder(path) }
                                 .padding(horizontal = 4.dp, vertical = 4.dp),
                         )
                     }
@@ -606,7 +606,7 @@ private fun FolderBrowser(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickableNoRipple { vm.playSongs(allHere, 0) }
+                            .liltClickable(pressedScale = 0.95f) { vm.playSongs(allHere, 0) }
                             .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -618,7 +618,7 @@ private fun FolderBrowser(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickableNoRipple { vm.playSongs(allHere.shuffled(), 0) }
+                            .liltClickable(pressedScale = 0.95f) { vm.playSongs(allHere.shuffled(), 0) }
                             .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -695,7 +695,7 @@ private fun FolderBrowser(
                         Row(
                             modifier = Modifier.clip(RoundedCornerShape(20.dp))
                                 .background(MaterialTheme.colorScheme.primary)
-                                .clickableNoRipple(onRescan)
+                                .liltClickable(pressedScale = 0.95f, onClick = onRescan)
                                 .padding(horizontal = 18.dp, vertical = 10.dp)
                         ) { Text(t("Scan device", "扫描设备"), color = MaterialTheme.colorScheme.onPrimary) }
                     },
@@ -750,6 +750,3 @@ private fun PlaylistBrowser(
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
-
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.clickable(onClick = onClick)

@@ -586,7 +586,7 @@ pub fn icon_button(
     hover: Color32,
     tooltip: &str,
 ) -> egui::Response {
-    icon_button_scaled(ui, icon, size, color, hover, tooltip, 1.0)
+    icon_button_with(ui, icon, size, color, hover, tooltip, 1.0, false)
 }
 
 /// Same as [`icon_button`], but the hover inset, corner radius and icon stroke
@@ -601,20 +601,74 @@ pub fn icon_button_scaled(
     tooltip: &str,
     scale: f32,
 ) -> egui::Response {
+    icon_button_with(ui, icon, size, color, hover, tooltip, scale, false)
+}
+
+/// An icon button that stands for a state, not a one-shot action: when
+/// `active` it keeps a lit plate in the icon colour, so on/off is visible
+/// without hovering first.
+pub fn icon_button_toggle(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+    active: bool,
+) -> egui::Response {
+    icon_button_with(ui, icon, size, color, hover, tooltip, 1.0, active)
+}
+
+/// Same as [`icon_button_toggle`] with a scale factor, for the desktop-lyrics
+/// pill that zooms with the card.
+pub fn icon_button_toggle_scaled(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+    scale: f32,
+    active: bool,
+) -> egui::Response {
+    icon_button_with(ui, icon, size, color, hover, tooltip, scale, active)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn icon_button_with(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+    scale: f32,
+    active: bool,
+) -> egui::Response {
     let scale = scale.max(0.01);
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
-    let active = response.hovered() || response.has_focus();
-    if active {
+    let lit = active || response.hovered() || response.has_focus();
+    if lit {
+        // A toggle keeps a stronger plate than plain hover, tinted by the icon
+        // colour: red for a liked heart, white on the dark lyrics pill.
+        let plate = if active {
+            crate::theme::mix(hover, color, 0.42)
+        } else {
+            hover
+        };
         ui.painter().rect_filled(
             rect.shrink((1.0 * scale).min(size * 0.1)),
             7.0 * scale,
-            hover,
+            plate,
         );
     }
+    // Key the animation by the response, not the surrounding `Ui`: egui keeps
+    // one scalar per id and integrates it once per frame, so a shared id made
+    // only the first button of a row respond to a press.
     let press = ui.ctx().animate_bool_with_time(
-        ui.scope_id().with("icon-press"),
+        response.id.with("icon-press"),
         response.is_pointer_button_down_on(),
-        0.09,
+        crate::ui::motion::PRESS_SECONDS,
     );
     let icon_scale = 1.0 - press * 0.12;
     paint(

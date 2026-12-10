@@ -1186,7 +1186,7 @@ fn player_bar(
                     {
                         app.now_playing = true;
                     }
-                    if icons::icon_button(
+                    if icons::icon_button_toggle(
                         ui,
                         Icon::MiniPlayer,
                         26.0,
@@ -1197,13 +1197,14 @@ fn player_bar(
                         },
                         palette.surface_hi,
                         app.t("Mini player", "迷你播放器"),
+                        app.state.settings.mini_player,
                     )
                     .clicked()
                     {
                         app.toggle_mini_player();
                     }
                     let queue_count = app.active_queue().map(|q| q.songs.len()).unwrap_or(0);
-                    let queue_response = icons::icon_button(
+                    let queue_response = icons::icon_button_toggle(
                         ui,
                         Icon::Queue,
                         26.0,
@@ -1214,6 +1215,7 @@ fn player_bar(
                         },
                         palette.surface_hi,
                         app.t("Queue", "队列"),
+                        app.queue_drawer,
                     );
                     if queue_count > 0 {
                         let badge = Rect::from_center_size(

@@ -708,6 +708,9 @@ pub fn apply_style(ctx: &egui::Context, palette: Palette) {
     style.spacing.scroll.floating = true;
     style.visuals = Visuals::dark();
     style.visuals.dark_mode = palette.dark;
+    // Every custom-painted row, card, chip and icon button is clickable; a
+    // pointing hand is the one affineance signal egui does not add for us.
+    style.visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
     style.visuals.override_text_color = Some(palette.text);
     style.visuals.panel_fill = palette.bg;
     style.visuals.window_fill = palette.surface;

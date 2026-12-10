@@ -99,6 +99,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -109,6 +110,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -443,7 +445,9 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            // The fill goes before the tap surface so the ripple is not painted
+            // under the current-row tint; the press scale gives a row the same
+            // acknowledgement as every other control.
             .background(
                 when {
                     selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
@@ -451,6 +455,7 @@ fun SongRow(
                     else -> Color.Transparent
                 }
             )
+            .liltClickable(pressedScale = 0.99f, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -889,7 +894,7 @@ fun MiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .clickable(onClick = onOpen),
+                .liltClickable(pressedScale = 0.99f, onClick = onOpen),
         ) {
             Column {
                 // The bar is a deferred read: the playhead moves every frame,
@@ -1010,6 +1015,7 @@ fun CenteredTransport(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     playSize: Dp = 72.dp,
@@ -1027,12 +1033,20 @@ fun CenteredTransport(
             leading?.invoke()
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious, modifier = Modifier.size(sideSize)) {
-                Icon(
-                    Icons.Rounded.SkipPrevious,
-                    contentDescription = t("Previous", "上一首"),
-                    modifier = Modifier.size(iconSize),
-                )
+            val prevInteraction = remember { MutableInteractionSource() }
+            Box(Modifier.pressScale(prevInteraction, pressedScale = 0.92f, enabled = enabled)) {
+                IconButton(
+                    onClick = onPrevious,
+                    enabled = enabled,
+                    interactionSource = prevInteraction,
+                    modifier = Modifier.size(sideSize),
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipPrevious,
+                        contentDescription = t("Previous", "上一首"),
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
             }
             val playInteraction = remember { MutableInteractionSource() }
             Box(contentAlignment = Alignment.Center) {
@@ -1052,10 +1066,12 @@ fun CenteredTransport(
                                 listOf(primaryHi, primary, primaryLo),
                             ),
                         )
-                        .pressScale(playInteraction, pressedScale = 0.92f)
+                        .alpha(if (enabled) 1f else 0.38f)
+                        .pressScale(playInteraction, pressedScale = 0.92f, enabled = enabled)
                         .clickable(
                             interactionSource = playInteraction,
                             indication = LocalIndication.current,
+                            enabled = enabled,
                             onClick = onPlayPause,
                         ),
                     contentAlignment = Alignment.Center,
@@ -1078,12 +1094,20 @@ fun CenteredTransport(
                     }
                 }
             }
-            IconButton(onClick = onNext, modifier = Modifier.size(sideSize)) {
-                Icon(
-                    Icons.Rounded.SkipNext,
-                    contentDescription = t("Next", "下一首"),
-                    modifier = Modifier.size(iconSize),
-                )
+            val nextInteraction = remember { MutableInteractionSource() }
+            Box(Modifier.pressScale(nextInteraction, pressedScale = 0.92f, enabled = enabled)) {
+                IconButton(
+                    onClick = onNext,
+                    enabled = enabled,
+                    interactionSource = nextInteraction,
+                    modifier = Modifier.size(sideSize),
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipNext,
+                        contentDescription = t("Next", "下一首"),
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -1115,7 +1139,15 @@ fun PlaybackModeButton(
         PlaybackMode.RepeatOne -> Icons.Rounded.RepeatOne
         PlaybackMode.Shuffle -> Icons.Rounded.Shuffle
     }
-    IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+    val haptics = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptics.performHapticFeedback(ToggleHaptic)
+            onClick()
+        },
+        enabled = enabled,
+        modifier = modifier,
+    ) {
         val tint = when {
             !enabled -> inactiveTint.copy(alpha = 0.38f)
             mode == PlaybackMode.Sequential -> inactiveTint
@@ -1189,7 +1221,15 @@ fun FavoriteButton(
         animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
         label = "favorite-tint",
     )
-    IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+    val haptics = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptics.performHapticFeedback(ToggleHaptic)
+            onClick()
+        },
+        enabled = enabled,
+        modifier = modifier,
+    ) {
         Icon(
             if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             contentDescription = if (favorite) {
@@ -1405,7 +1445,7 @@ fun AddChip(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .liltClickable(pressedScale = 0.95f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

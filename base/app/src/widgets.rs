@@ -98,9 +98,9 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
     let size = Vec2::new(galley.size().x + icon_w + 24.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.scope_id().with("primary-press"),
+        response.id.with("primary-press"),
         response.is_pointer_button_down_on(),
-        0.09,
+        crate::ui::motion::PRESS_SECONDS,
     );
     let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.035));
     let hover = response.hovered();
@@ -152,27 +152,51 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
 }
 
 pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Palette) -> Response {
+    ghost_button_active(ui, label, icon, palette, false)
+}
+
+/// A [`ghost_button`] that stands for a state: when `active` it fills with the
+/// accent tint and paints the label in the accent colour, so toggles such as
+/// A-B loop, stop-after-this-song and desktop lyrics no longer have to append a
+/// "✓" to their label (which also made the row reflow on every click).
+pub fn ghost_button_active(
+    ui: &mut Ui,
+    label: &str,
+    icon: Option<Icon>,
+    palette: &Palette,
+    active: bool,
+) -> Response {
+    let ink = if active { palette.accent } else { palette.text };
     let font = FontId::proportional(12.0);
     let galley = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), font, palette.text);
+        .layout_no_wrap(label.to_owned(), font, ink);
     let icon_w = if icon.is_some() { 19.0 } else { 0.0 };
     let size = Vec2::new(galley.size().x + icon_w + 22.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.scope_id().with("ghost-press"),
+        response.id.with("ghost-press"),
         response.is_pointer_button_down_on(),
-        0.09,
+        crate::ui::motion::PRESS_SECONDS,
     );
     let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.035));
-    if response.hovered() {
+    if active {
+        ui.painter().rect_filled(draw, 8.0, palette.accent_soft);
+    } else if response.hovered() {
         ui.painter()
             .rect_filled(draw, 8.0, mix(palette.bg, palette.text, 0.06));
     }
     ui.painter().rect_stroke(
         draw,
         8.0,
-        Stroke::new(1.0, mix(palette.bg, palette.text, 0.13)),
+        Stroke::new(
+            1.0,
+            if active {
+                with_alpha(palette.accent, 160)
+            } else {
+                mix(palette.bg, palette.text, 0.13)
+            },
+        ),
         StrokeKind::Inside,
     );
     let text_pos = if icon.is_some() {
@@ -194,11 +218,11 @@ pub fn ghost_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pale
                 Vec2::splat(13.0),
             ),
             icon,
-            palette.muted,
+            if active { palette.accent } else { palette.muted },
             1.5,
         );
     }
-    ui.painter().galley(text_pos, galley, palette.text);
+    ui.painter().galley(text_pos, galley, ink);
     if response.has_focus() {
         ui.painter().rect_stroke(
             draw.expand(3.0),
@@ -223,9 +247,9 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, palette: &Palette) -> Respo
     let size = Vec2::new(galley.size().x + 26.0, 28.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let press = ui.ctx().animate_bool_with_time(
-        ui.scope_id().with("chip-press"),
+        response.id.with("chip-press"),
         response.is_pointer_button_down_on(),
-        0.09,
+        crate::ui::motion::PRESS_SECONDS,
     );
     let draw = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.03));
     let fill = if selected {
@@ -269,13 +293,21 @@ pub fn toggle_switch(ui: &mut Ui, value: &mut bool, palette: &Palette) -> Respon
     }
     let on = ui
         .ctx()
-        .animate_bool_with_time(ui.scope_id().with("switch-on"), *value, 0.16);
+        .animate_bool_with_time(response.id.with("switch-on"), *value, 0.16);
     let fill = mix(
         with_alpha(palette.text, 34),
         with_alpha(palette.accent, 170),
         on,
     );
     ui.painter().rect_filled(rect, 10.0, fill);
+    if response.hovered() {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            11.0,
+            Stroke::new(1.0, with_alpha(palette.accent, 120)),
+            StrokeKind::Inside,
+        );
+    }
     let knob_x = egui::lerp((rect.left() + 9.5)..=(rect.right() - 9.5), on);
     ui.painter().circle_filled(
         egui::pos2(knob_x, rect.center().y),
@@ -289,13 +321,13 @@ pub fn play_button(ui: &mut Ui, size: f32, playing: bool, palette: &Palette) -> 
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let hovered = response.hovered();
     let press = ui.ctx().animate_bool_with_time(
-        ui.scope_id().with("play-press"),
+        response.id.with("play-press"),
         response.is_pointer_button_down_on(),
-        0.09,
+        crate::ui::motion::PRESS_SECONDS,
     );
     let morph = ui
         .ctx()
-        .animate_bool_with_time(ui.scope_id().with("play-morph"), playing, 0.24);
+        .animate_bool_with_time(response.id.with("play-morph"), playing, 0.24);
     let radius = size * 0.5 * (1.0 - press * 0.08);
     let center = rect.center();
     let shadow = with_alpha(Color32::BLACK, 74 - (press * 24.0) as u8);
@@ -452,7 +484,7 @@ pub fn transport_controls(
         action.next = true;
     }
     if let Some(favorite) = favorite {
-        if icons::icon_button(
+        if icons::icon_button_toggle(
             &mut child,
             Icon::Heart,
             edge,
@@ -463,6 +495,7 @@ pub fn transport_controls(
             },
             with_alpha(palette.text, 16),
             labels[4],
+            favorite,
         )
         .clicked()
         {
