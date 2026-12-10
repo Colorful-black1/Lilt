@@ -83,6 +83,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -119,6 +120,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.AiLyricsUiState
 import dev.lilt.player.LyricsSearchUiState
@@ -177,6 +181,24 @@ fun PlayerScreen(
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showBookmark by remember { mutableStateOf(false) }
     var bookmarkPosition by remember { mutableStateOf(0L) }
+    // Turning floating lyrics on without the overlay permission used to Toast
+    // and throw the user into system settings. Now the request is answered in
+    // place, and the switch flips by itself once the permission is granted.
+    val overlayPermissionNeeded = remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                overlayPermissionNeeded.value &&
+                Settings.canDrawOverlays(context)
+            ) {
+                overlayPermissionNeeded.value = false
+                vm.setFloatingLyrics(true)
+            }
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
 
     val current = songs.firstOrNull { it.mediaId == state.mediaId }
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
@@ -564,22 +586,51 @@ fun PlayerScreen(
                             toggle = true,
                             modifier = Modifier.weight(1f),
                         ) {
-                            val enabled = !floatingLyrics
-                            vm.setFloatingLyrics(enabled)
-                            if (enabled && !Settings.canDrawOverlays(context)) {
-                                Toast.makeText(
-                                    context,
-                                    overlayPermissionHint,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}"),
-                                        ),
-                                    )
-                                }
+                            val enabling = !floatingLyrics
+                            if (enabling && !Settings.canDrawOverlays(context)) {
+                                overlayPermissionNeeded.value = true
+                            } else {
+                                overlayPermissionNeeded.value = false
+                                vm.setFloatingLyrics(enabling)
+                            }
+                        }
+                    }
+                    if (overlayPermissionNeeded.value && !floatingLyrics) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Lyrics,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                overlayPermissionHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}"),
+                                            ),
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(t("Allow", "去开启"), style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }

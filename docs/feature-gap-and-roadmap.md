@@ -1126,6 +1126,23 @@
 - 模拟器：「词」按下时底栏区域 14879/140400 像素变化（10.6%，基线 0 像素），开启后显示填充胶囊；歌曲行按下 78.9% 像素变化；行内收藏心与多选在关闭悬浮窗后正常（`qa0`–`qa3`、`ra0`/`ra1`，见 `base/app/checks/interaction-feedback/`）。
 - 触觉反馈需真机确认（模拟器无马达）。
 
+### 交互反馈修复（批次 2：悬浮歌词与通知栏，已完成）
+
+问题：点「词」但未授予悬浮窗权限时，应用直接跳系统设置页，应用内看不到任何变化；通知栏「词」按钮的开与关完全一样；悬浮窗的锁定/关闭按钮没有按下反馈、触摸区只有 26 dp；悬浮歌词本体是死点击（`openApp()` 声明并实现却从未调用）。
+
+交付：
+
+1. 播放页「词」缺权限时就地展开提示行（词图标 + 说明 + **去开启**），不再离开应用；Activity 恢复到前台且权限已授予时自动打开悬浮歌词并收起提示。
+2. 通知栏「词」新增开启态图标 `ic_notification_lyrics_on`（词字外套一圈，通知图标只能靠形状区分状态）与「关闭悬浮歌词」名称；`PlaybackService` 把悬浮歌词状态纳入 `updateMediaButtons` 的比较，开关变化时经 `setMediaButtonPreferences`（Android 13+）与通知重建（Android 12-）刷新。
+3. 悬浮窗锁定/关闭按钮改用系统 `selectableItemBackgroundBorderless` 涟漪 + 按下缩放，触摸区 26 → 30 dp；歌词本体可点（打开 Lilt），用 touch slop 区分点击与拖动，拖动行为不变。
+4. PC 桌面歌词锁定态的「解锁」胶囊补按压反馈（缩放 6% + 描边加亮，遵循减少动态设置）。锁定按钮本身仍无「已锁定」外观：锁定时标题栏与工具栏会整体隐藏，这是原有设计；解锁入口是悬停出现的胶囊与设置页。
+5. 更正：悬浮窗会接收其覆盖区域内的点击，这是覆盖窗口的正常行为（窗口只覆盖卡片范围），上一批记为缺陷有误。
+
+验收：
+
+- 模拟器：缺权限提示行出现且应用仍在前台（`b2`）、授权后恢复自动开启（`b3`）、通知栏图标开/关两态（`n1`/`n2` 裁剪为 `n12-words-icon-on-off.png`）、点击悬浮歌词把应用带回前台、悬浮窗按钮按下 31% 像素变化（`o0`/`o1`）、拖动仍生效（`o3`）。
+- PC `cargo test` 113 项、Android 99 项单元测试与 `assembleDebug` 通过。
+
 ### 第 9 轮：Android 系统集成
 
 交付：
@@ -1224,6 +1241,7 @@
 | 2026-12-10 | Android 列表点歌就地播放 | 完成 | 点歌不再跳转播放页、停在原列表；搜索页与队列详情页补队列条 + 迷你播放器；与 PC 行为一致 |
 | 2026-12-10 | 收藏心红色与批量心形 | 完成 | 两端跨主题收藏红、歌曲行心形统一为 FavoriteButton、批量心形按选中项推导并可双向切换、全屏歌词页心形状态修正 |
 | 2026-12-10 | 交互反馈原语（批次 1） | 完成 | PC 按压动画按按钮 Id、图标/幽灵按钮开启外观、手型光标；Android 统一 `liltClickable`（涟漪+缩放+触觉）、QuickAction 填充开启态、禁用态、播放键/行/迷你播放器/歌单按钮缩放 |
+| 2026-12-10 | 交互反馈：悬浮歌词与通知栏（批次 2） | 完成 | 词缺权限就地提示并可恢复后自动开启、通知栏词开/关图标、悬浮窗按钮涟漪与缩放、歌词点击打开应用、PC 解锁胶囊按压 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1366,3 +1384,4 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 | v0.21.1 | 2026-12-10 | Android 列表点歌就地播放、不再跳转播放页；搜索与队列详情补「播放队列 + 迷你播放器」底栏 |
 | v0.21.2 | 2026-12-10 | 收藏心形改为红色（两端）、歌曲行心形统一为 FavoriteButton、批量选择条心形按选中项推导并双向切换、全屏歌词页心形状态修正；PC 113 项 + Android 99 项测试 |
 | v0.21.3 | 2026-12-10 | 交互反馈批次 1：PC 按压动画按按钮 Id + 图标/幽灵按钮开启外观 + 手型光标；Android `liltClickable`（涟漪/缩放/触觉）、快捷动作填充开启态、禁用态、播放键与列表按压缩放 |
+| v0.21.4 | 2026-12-10 | 交互反馈批次 2：词缺权限就地提示并在授权后自动开启、通知栏词开/关图标、悬浮窗按钮涟漪与缩放、悬浮歌词点击打开应用、PC 解锁胶囊按压 |

@@ -266,7 +266,7 @@ class FloatingLyricsOverlay(
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(26),
+                dp(30),
             )
         }
         val drag = TextView(context).apply {
@@ -274,7 +274,7 @@ class FloatingLyricsOverlay(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(withAlpha(INK, 155))
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, dp(26), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f)
             isClickable = true
             isFocusable = false
             contentDescription = "Drag floating lyrics"
@@ -285,8 +285,8 @@ class FloatingLyricsOverlay(
         val lock = iconButton(
             dev.lilt.player.R.drawable.ic_float_lock,
             if (prefs.getString("language", "en") == "zh") "锁定悬浮歌词" else "Lock floating lyrics",
-            dp(26),
-            dp(6),
+            dp(30),
+            dp(7),
         ) {
             actions.lock()
             Toast.makeText(
@@ -302,14 +302,16 @@ class FloatingLyricsOverlay(
         val close = iconButton(
             dev.lilt.player.R.drawable.ic_float_close,
             if (prefs.getString("language", "en") == "zh") "关闭悬浮歌词" else "Close floating lyrics",
-            dp(26),
-            dp(6),
+            dp(30),
+            dp(7),
         ) { actions.close() }
         header.addView(lock)
         header.addView(close)
 
+        // Tapping the lyric opens the app; dragging it moves the window. The
+        // drag listener used to swallow every touch, so openApp() was dead.
         val active = lyricLine(26f)
-        attachDrag(active)
+        attachDrag(active) { actions.openApp() }
 
         root.addView(header)
         root.addView(active)
@@ -329,7 +331,9 @@ class FloatingLyricsOverlay(
         return root
     }
 
-    private fun attachDrag(target: View) {
+    private fun attachDrag(target: View, onTap: (() -> Unit)? = null) {
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var moved = false
         target.setOnTouchListener { _, event ->
             val view = root
             val p = params
@@ -342,23 +346,36 @@ class FloatingLyricsOverlay(
                         dragStartY = p.y
                         dragDownRawX = event.rawX
                         dragDownRawY = event.rawY
+                        moved = false
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val (sw, sh) = screenSize()
-                        val viewWidth = view.width.coerceAtLeast(p.width)
-                        val viewHeight = view.height.coerceAtLeast(dp(48))
-                        p.x = (dragStartX + (event.rawX - dragDownRawX).toInt())
-                            .coerceIn(0, (sw - viewWidth).coerceAtLeast(0))
-                        p.y = (dragStartY + (event.rawY - dragDownRawY).toInt())
-                            .coerceIn(
-                                dp(24),
-                                (sh - viewHeight - dp(28)).coerceAtLeast(dp(24)),
-                            )
-                        windowManager?.updateViewLayout(view, p)
+                        val dx = event.rawX - dragDownRawX
+                        val dy = event.rawY - dragDownRawY
+                        if (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) {
+                            moved = true
+                        }
+                        if (moved) {
+                            val (sw, sh) = screenSize()
+                            val viewWidth = view.width.coerceAtLeast(p.width)
+                            val viewHeight = view.height.coerceAtLeast(dp(48))
+                            p.x = (dragStartX + dx.toInt())
+                                .coerceIn(0, (sw - viewWidth).coerceAtLeast(0))
+                            p.y = (dragStartY + dy.toInt())
+                                .coerceIn(
+                                    dp(24),
+                                    (sh - viewHeight - dp(28)).coerceAtLeast(dp(24)),
+                                )
+                            windowManager?.updateViewLayout(view, p)
+                        }
                         true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved && onTap != null) onTap()
+                        savePosition()
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
                         savePosition()
                         true
                     }
@@ -432,12 +449,38 @@ class FloatingLyricsOverlay(
     ): ImageButton = ImageButton(context).apply {
         setImageResource(resource)
         contentDescription = description
-        background = null
+        // The buttons used to have no background at all, so a tap showed
+        // nothing until the action landed elsewhere. Now they get the platform
+        // borderless ripple plus a short press scale.
+        background = borderlessRipple()
         isFocusable = false
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         setPadding(padding, padding, padding, padding)
         layoutParams = LinearLayout.LayoutParams(size, size)
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate()
+                    .scaleX(0.86f).scaleY(0.86f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate()
+                    .scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
         setOnClickListener { onClick() }
+    }
+
+    private fun borderlessRipple(): android.graphics.drawable.Drawable? {
+        val value = TypedValue()
+        val themed = context.theme.resolveAttribute(
+            android.R.attr.selectableItemBackgroundBorderless,
+            value,
+            true,
+        )
+        return if (themed && value.resourceId != 0) {
+            androidx.core.content.ContextCompat.getDrawable(context, value.resourceId)
+        } else {
+            null
+        }
     }
 
     private fun setText(view: TextView?, text: String) {

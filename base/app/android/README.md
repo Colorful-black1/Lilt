@@ -207,7 +207,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   Android 12 and older the custom notification provider places the five actions in the
   order favourite, previous, play/pause, next, lyrics. The favourite shares the same Room
   state as the library and the in-app player; the lyrics button toggles the floating lyric
-  overlay and explains the overlay permission when it is missing.
+  overlay, explains the overlay permission when it is missing, and carries its own on/off
+  icon (the 词 glyph inside a ring while the overlay is showing) that is refreshed through
+  the media button preferences whenever that state changes.
 - **Lock-screen player.** With a track loaded, locking the phone shows a full-screen Lilt
   player with the clock, album art, title, seek bar, the favourite heart on the left, one
   playback-mode button on the right, and a centred previous/play/next row. The title is
@@ -288,9 +290,14 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   to right as it is sung; the played and unplayed colours can be customised in
   **Settings → Lyrics → Floating lyrics** and previewed there. It needs the optional
   **display over other apps** permission; Settings opens the system screen when it is
-  missing. Unlocked mode is a small semi-transparent card with a drag grip, lock and close
-  buttons. Locked mode removes the card and buttons completely, leaves only the outlined
-  lyric and makes the window click-through (`FLAG_NOT_TOUCHABLE`); unlock it in Settings.
+  missing, and the now-playing **词** button answers a missing permission in place — the
+  page grows a one-line "allow display over other apps" row with a **去开启** button instead
+  of throwing the user into system settings, and the overlay switches itself on when the
+  activity resumes with the permission granted. Unlocked mode is a small semi-transparent
+  card with a drag grip, lock and close buttons (borderless ripple plus a short press scale;
+  tapping the lyric itself opens the app, dragging still moves the window). Locked mode
+  removes the card and buttons completely, leaves only the outlined lyric and makes the
+  window click-through (`FLAG_NOT_TOUCHABLE`); unlock it in Settings.
   The now-playing page has a **词** quick button that only shows or hides the overlay, while
   size, lock state and lyric colours stay in Settings, where the floating size slider also has
   explicit **缩小 / 放大** buttons. The overlay runs inside the existing playback service,

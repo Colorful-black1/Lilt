@@ -26,6 +26,7 @@ import dev.lilt.player.R
 class LiltMediaNotificationProvider(
     context: Context,
     private val isFavorite: () -> Boolean,
+    private val isFloatingLyrics: () -> Boolean,
     private val isChinese: () -> Boolean,
 ) : DefaultMediaNotificationProvider(context) {
 
@@ -47,7 +48,7 @@ class LiltMediaNotificationProvider(
         return ImmutableList.builder<CommandButton>()
             .add(favoriteButton(isFavorite(), chinese))
             .addAll(transport)
-            .add(floatingLyricsButton(chinese))
+            .add(floatingLyricsButton(chinese, isFloatingLyrics()))
             .build()
     }
 }
@@ -69,11 +70,20 @@ internal fun favoriteButton(favorite: Boolean, chinese: Boolean): CommandButton 
         )
         .build()
 
-internal fun floatingLyricsButton(chinese: Boolean): CommandButton =
+internal fun floatingLyricsButton(chinese: Boolean, on: Boolean): CommandButton =
     CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-        .setCustomIconResId(R.drawable.ic_notification_lyrics)
+        .setCustomIconResId(
+            if (on) R.drawable.ic_notification_lyrics_on else R.drawable.ic_notification_lyrics,
+        )
         .setSessionCommand(
             SessionCommand(PlaybackService.CMD_TOGGLE_FLOATING_LYRICS, Bundle.EMPTY),
         )
-        .setDisplayName(if (chinese) "悬浮歌词" else "Floating lyrics")
+        .setDisplayName(
+            when {
+                on && chinese -> "关闭悬浮歌词"
+                on -> "Turn off floating lyrics"
+                chinese -> "悬浮歌词"
+                else -> "Floating lyrics"
+            },
+        )
         .build()

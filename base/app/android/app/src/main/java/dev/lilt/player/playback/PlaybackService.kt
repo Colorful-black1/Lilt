@@ -133,6 +133,7 @@ class PlaybackService : MediaSessionService() {
     private var stopAfterCurrent = false
     private var favoriteIds: Set<Long> = emptySet()
     private var lastHeartFavorite: Boolean? = null
+    private var lastFloatingLyrics: Boolean? = null
     private var lockScreenReceiverRegistered = false
 
     private val overlayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -260,7 +261,10 @@ class PlaybackService : MediaSessionService() {
     private val settingsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                "floating_lyrics" -> syncOverlay()
+                "floating_lyrics" -> {
+                    syncOverlay()
+                    if (updateMediaButtons()) refreshNotification()
+                }
                 "floating_lyrics_locked",
                 "floating_font_size",
                 "floating_played_color",
@@ -527,6 +531,7 @@ class PlaybackService : MediaSessionService() {
             LiltMediaNotificationProvider(
                 context = this,
                 isFavorite = { favoriteIds.contains(currentMediaId()) },
+                isFloatingLyrics = ::floatingLyricsShowing,
                 isChinese = ::isChinese,
             ),
         )
@@ -586,24 +591,33 @@ class PlaybackService : MediaSessionService() {
         (settingsPrefs.getString("language", "en") ?: "en") == "zh"
 
     /**
-     * Keeps the media button preferences in sync with the current favourite.
-     * Android 13+ builds the system media card from these preferences, so this
-     * is also what updates the heart in the notification shade.
+     * Keeps the media button preferences in sync with the current favourite and
+     * the floating-lyrics switch. Android 13+ builds the system media card from
+     * these preferences, so this is also what updates both icons in the shade.
      */
     private fun updateMediaButtons(force: Boolean = false): Boolean {
         val current = session ?: return false
         val favorite = favoriteIds.contains(currentMediaId())
-        if (!force && favorite == lastHeartFavorite) return false
+        val floating = floatingLyricsShowing()
+        if (!force && favorite == lastHeartFavorite && floating == lastFloatingLyrics) {
+            return false
+        }
         lastHeartFavorite = favorite
+        lastFloatingLyrics = floating
         val chinese = isChinese()
         current.setMediaButtonPreferences(
             listOf(
                 favoriteButton(favorite, chinese),
-                floatingLyricsButton(chinese),
+                floatingLyricsButton(chinese, floating),
             ),
         )
         return true
     }
+
+    /** True only when the overlay can actually be on screen. */
+    private fun floatingLyricsShowing(): Boolean =
+        settingsPrefs.getBoolean("floating_lyrics", false) &&
+            Settings.canDrawOverlays(this)
 
     /**
      * Media3 1.6 has no public triggerNotificationUpdate(); rebuilding through
@@ -649,6 +663,7 @@ class PlaybackService : MediaSessionService() {
         }
         settingsPrefs.edit().putBoolean("floating_lyrics", enabling).apply()
         syncOverlay()
+        if (updateMediaButtons()) refreshNotification()
     }
 
     private fun maybeShowLockScreen() {

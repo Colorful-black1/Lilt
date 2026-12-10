@@ -1209,6 +1209,21 @@ fn render_lyrics_unlock(
             let response = ui
                 .allocate_rect(rect, Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            // Press feedback: the pill alone answered hover, so clicking it felt
+            // like nothing happened until the window chrome came back.
+            let press = if crate::ui::motion::reduce_motion() {
+                0.0
+            } else {
+                ui.ctx().animate_bool_with_time(
+                    response.id.with("unlock-press"),
+                    response.is_pointer_button_down_on(),
+                    crate::ui::motion::PRESS_SECONDS,
+                )
+            };
+            let rect = Rect::from_center_size(
+                rect.center(),
+                rect.size() * (1.0 - press * 0.06),
+            );
             let background = if response.hovered() {
                 Color32::from_rgba_unmultiplied(28, 24, 20, 245)
             } else {
@@ -1223,7 +1238,7 @@ fn render_lyrics_unlock(
                     (1.0 * scale).max(0.5),
                     with_alpha(
                         snapshot.palette.accent,
-                        if response.hovered() { 170 } else { 100 },
+                        if response.hovered() || press > 0.01 { 170 } else { 100 },
                     ),
                 ),
                 StrokeKind::Inside,
