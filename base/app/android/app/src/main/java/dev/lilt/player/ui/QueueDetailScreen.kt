@@ -48,6 +48,7 @@ fun QueueDetailScreen(
     queueId: Long,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
     onEditTags: (Long) -> Unit,
 ) {
     val queues by vm.queues.collectAsStateWithLifecycle()
@@ -87,6 +88,14 @@ fun QueueDetailScreen(
                 },
             )
         },
+        bottomBar = {
+            PlayerQueueBar(
+                vm = vm,
+                state = player,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
+            )
+        },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             Row(
@@ -120,7 +129,6 @@ fun QueueDetailScreen(
                             enabled = songs.isNotEmpty(),
                         ) {
                             vm.playQueueAt(queueId, 0)
-                            onOpenPlayer()
                         }
                         Spacer(Modifier.width(8.dp))
                         RoundAction(
@@ -130,7 +138,6 @@ fun QueueDetailScreen(
                             enabled = songs.isNotEmpty(),
                         ) {
                             vm.playSongs(songs.shuffled(), 0, queueId)
-                            onOpenPlayer()
                         }
                     }
                 }
@@ -167,10 +174,7 @@ fun QueueDetailScreen(
                                 { vm.toggleFavorite(song.mediaId) }
                             },
                             onClick = {
-                                if (!reordering) {
-                                    vm.playQueueAt(queueId, index)
-                                    onOpenPlayer()
-                                }
+                                if (!reordering) vm.playQueueAt(queueId, index)
                             },
                             onAction = { action ->
                                 when (action) {

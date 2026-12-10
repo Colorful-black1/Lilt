@@ -272,7 +272,6 @@ fun HomeScreen(
                                 sectionName = HomeSection.Library.name
                                 librarySection = LibrarySection.Recent.name
                             },
-                            onOpenPlayer = onOpenPlayer,
                             onToggleFavorite = vm::toggleFavorite,
                             onSongAction = songAction,
                             modifier = Modifier.fillMaxSize(),
@@ -286,7 +285,6 @@ fun HomeScreen(
                             onSectionChange = { librarySection = it },
                             locateRequest = locateRequest,
                             onLocateConsumed = { locateRequest = 0 },
-                            onOpenPlayer = onOpenPlayer,
                             onOpenAlbum = onOpenAlbum,
                             onOpenArtist = onOpenArtist,
                             onSongAction = songAction,
@@ -299,7 +297,6 @@ fun HomeScreen(
                             favoriteIds = favoriteIds,
                             sectionName = LibrarySection.Favorites.name,
                             onSectionChange = {},
-                            onOpenPlayer = onOpenPlayer,
                             onOpenAlbum = onOpenAlbum,
                             onOpenArtist = onOpenArtist,
                             onSongAction = songAction,
@@ -329,7 +326,6 @@ fun HomeScreen(
                             folderPath = folderPath,
                             onFolder = { folderPath = it },
                             onRescan = vm::scan,
-                            onOpenPlayer = onOpenPlayer,
                             onToggleFavorite = vm::toggleFavorite,
                             onSongAction = songAction,
                             modifier = Modifier.fillMaxSize(),
@@ -378,7 +374,6 @@ private fun HomeDashboard(
     onOpenLeaderboard: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenRecent: () -> Unit,
-    onOpenPlayer: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onSongAction: (SongEntity, SongAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -445,7 +440,6 @@ private fun HomeDashboard(
                             isCurrent = song.mediaId == player.mediaId,
                             onClick = {
                                 vm.playSongs(recentSongs, recentSongs.indexOf(song))
-                                onOpenPlayer()
                             },
                         )
                     }
@@ -464,7 +458,6 @@ private fun HomeDashboard(
                     onToggleFavorite = { onToggleFavorite(song.mediaId) },
                     onClick = {
                         vm.playSongs(mostPlayed, mostPlayed.indexOf(song))
-                        onOpenPlayer()
                     },
                     onAction = { onSongAction(song, it) },
                     subtitle = "$label · ${song.artist}",
@@ -481,7 +474,6 @@ private fun HomeDashboard(
                     onToggleFavorite = { onToggleFavorite(song.mediaId) },
                     onClick = {
                         vm.playSongs(recentAdded, recentAdded.indexOf(song))
-                        onOpenPlayer()
                     },
                     onAction = { onSongAction(song, it) },
                 )
@@ -552,7 +544,6 @@ private fun FolderBrowser(
     folderPath: String,
     onFolder: (String) -> Unit,
     onRescan: () -> Unit,
-    onOpenPlayer: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onSongAction: (SongEntity, SongAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -615,7 +606,7 @@ private fun FolderBrowser(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickableNoRipple { vm.playSongs(allHere, 0); onOpenPlayer() }
+                            .clickableNoRipple { vm.playSongs(allHere, 0) }
                             .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -627,10 +618,7 @@ private fun FolderBrowser(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickableNoRipple {
-                                vm.playSongs(allHere.shuffled(), 0)
-                                onOpenPlayer()
-                            }
+                            .clickableNoRipple { vm.playSongs(allHere.shuffled(), 0) }
                             .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -651,7 +639,7 @@ private fun FolderBrowser(
                     durationMs = totalDuration(folderSongs),
                     seed = folder.path.hashCode().toLong(),
                     onClick = { onFolder(folder.path) },
-                    onPlay = { vm.playSongs(folderSongs, 0); onOpenPlayer() },
+                    onPlay = { vm.playSongs(folderSongs, 0) },
                 )
             }
         }
@@ -690,7 +678,6 @@ private fun FolderBrowser(
                     onToggleFavorite = { onToggleFavorite(song.mediaId) },
                     onClick = {
                         vm.playSongs(orderedSongs, orderedSongs.indexOf(song))
-                        onOpenPlayer()
                     },
                     onAction = { onSongAction(song, it) },
                 )

@@ -143,7 +143,6 @@ fun LibraryBrowser(
     favoriteIds: Set<Long>,
     sectionName: String,
     onSectionChange: (String) -> Unit,
-    onOpenPlayer: () -> Unit,
     onOpenAlbum: (String, Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     onSongAction: (SongEntity, SongAction) -> Unit,
@@ -274,7 +273,7 @@ fun LibraryBrowser(
                 onToggleDirection = { vm.setSongSortDescending(!descending) },
                 subtitle = { null },
                 selection = commonSelection,
-                onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                onPlay = { list, index -> vm.playSongs(list, index) },
                 onToggleFavorite = vm::toggleFavorite,
                 onSongAction = onSongAction,
                 locateRequest = locateRequest,
@@ -307,7 +306,7 @@ fun LibraryBrowser(
                     onToggleDirection = { vm.setSongSortDescending(!descending) },
                     subtitle = { null },
                     selection = commonSelection,
-                    onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                    onPlay = { list, index -> vm.playSongs(list, index) },
                     onToggleFavorite = vm::toggleFavorite,
                     onSongAction = onSongAction,
                 )
@@ -327,7 +326,7 @@ fun LibraryBrowser(
                 onToggleDirection = {},
                 subtitle = { song -> recentLabels[song.mediaId] },
                 selection = commonSelection,
-                onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                onPlay = { list, index -> vm.playSongs(list, index) },
                 onToggleFavorite = vm::toggleFavorite,
                 onSongAction = onSongAction,
             )
@@ -346,7 +345,7 @@ fun LibraryBrowser(
                 onToggleDirection = {},
                 subtitle = { song -> playLabels[song.mediaId] },
                 selection = commonSelection,
-                onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                onPlay = { list, index -> vm.playSongs(list, index) },
                 onToggleFavorite = vm::toggleFavorite,
                 onSongAction = onSongAction,
             )
@@ -355,20 +354,14 @@ fun LibraryBrowser(
                 albums = albums,
                 player = player,
                 onOpenAlbum = onOpenAlbum,
-                onPlay = { album ->
-                    vm.playSongs(album.songs, 0)
-                    onOpenPlayer()
-                },
+                onPlay = { album -> vm.playSongs(album.songs, 0) },
             )
 
             LibrarySection.Artists -> ArtistLibraryList(
                 artists = artists,
                 player = player,
                 onOpenArtist = onOpenArtist,
-                onPlay = { artist ->
-                    vm.playSongs(artist.songs, 0)
-                    onOpenPlayer()
-                },
+                onPlay = { artist -> vm.playSongs(artist.songs, 0) },
             )
 
             LibrarySection.History -> HistorySection(
@@ -376,7 +369,7 @@ fun LibraryBrowser(
                 player = player,
                 favoriteIds = favoriteIds,
                 onClear = vm::clearHistory,
-                onPlay = { list, index -> vm.playSongs(list, index); onOpenPlayer() },
+                onPlay = { list, index -> vm.playSongs(list, index) },
                 onToggleFavorite = vm::toggleFavorite,
                 onSongAction = onSongAction,
             )
@@ -384,10 +377,7 @@ fun LibraryBrowser(
             LibrarySection.Bookmarks -> BookmarkSection(
                 rows = bookmarkRows,
                 player = player,
-                onPlayAt = { song, position ->
-                    vm.playAt(song, position)
-                    onOpenPlayer()
-                },
+                onPlayAt = { song, position -> vm.playAt(song, position) },
                 onDelete = vm::deleteBookmark,
             )
         }

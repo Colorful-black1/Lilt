@@ -93,14 +93,8 @@ fun AlbumDetailScreen(
             item {
                 AlbumHeader(
                     album = album,
-                    onPlay = {
-                        vm.playSongs(album.songs, 0)
-                        onOpenPlayer()
-                    },
-                    onShuffle = {
-                        vm.playSongs(album.songs.shuffled(), 0)
-                        onOpenPlayer()
-                    },
+                    onPlay = { vm.playSongs(album.songs, 0) },
+                    onShuffle = { vm.playSongs(album.songs.shuffled(), 0) },
                 )
             }
             items(album.songs, key = { it.mediaId }) { song ->
@@ -111,7 +105,6 @@ fun AlbumDetailScreen(
                     onToggleFavorite = { vm.toggleFavorite(song.mediaId) },
                     onClick = {
                         vm.playSongs(album.songs, album.songs.indexOf(song))
-                        onOpenPlayer()
                     },
                     onAction = { action ->
                         when (action) {
@@ -173,14 +166,8 @@ fun ArtistDetailScreen(
             item {
                 ArtistHeader(
                     artist = artist,
-                    onPlay = {
-                        vm.playSongs(artist.songs, 0)
-                        onOpenPlayer()
-                    },
-                    onShuffle = {
-                        vm.playSongs(artist.songs.shuffled(), 0)
-                        onOpenPlayer()
-                    },
+                    onPlay = { vm.playSongs(artist.songs, 0) },
+                    onShuffle = { vm.playSongs(artist.songs.shuffled(), 0) },
                 )
             }
             items(artist.songs, key = { it.mediaId }) { song ->
@@ -191,7 +178,6 @@ fun ArtistDetailScreen(
                     onToggleFavorite = { vm.toggleFavorite(song.mediaId) },
                     onClick = {
                         vm.playSongs(artist.songs, artist.songs.indexOf(song))
-                        onOpenPlayer()
                     },
                     onAction = { action ->
                         when (action) {

@@ -263,7 +263,6 @@ fun PlaylistScreen(
                             enabled = songs.isNotEmpty(),
                         ) {
                             vm.playSongs(songs, 0)
-                            onOpenPlayer()
                         }
                         RoundAction(
                             label = t("Shuffle", "随机"),
@@ -272,7 +271,6 @@ fun PlaylistScreen(
                             enabled = songs.isNotEmpty(),
                         ) {
                             vm.playSongs(songs.shuffled(), 0)
-                            onOpenPlayer()
                         }
                     }
                 }
@@ -323,10 +321,7 @@ fun PlaylistScreen(
                                         }
                                     }
                                     reordering -> Unit
-                                    else -> {
-                                        vm.playSongs(songs, index)
-                                        onOpenPlayer()
-                                    }
+                                    else -> vm.playSongs(songs, index)
                                 }
                             },
                             onAction = { action ->

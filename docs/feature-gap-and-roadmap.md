@@ -1075,6 +1075,21 @@
 - 顺序模式下把 Afterglow 插到 Hello 之后，按下一首直接播放 Afterglow；随机模式下插入 Bei Fang，模式标签保持「随机」，下一首播放 Bei Fang，切歌后 shuffle 已恢复。
 - 工具栏图标打开「保存当前队列」，底部「队列」打开「播放队列 8 首」弹层，「添加到」打开歌单选择器；截图见 `base/app/checks/android-lyrics-immersive/e8-save-queue.png`、`e9-queue-sheet.png`、`f0-add-to.png`、`f2-queue-after-insert.png`。
 
+### Android 列表点歌就地播放（已完成）
+
+问题（2026-12-10 实机反馈）：手机上在歌曲列表点一首歌会立刻跳到播放页，返回后列表滚动位置、搜索词、播放清单都要重新找；PC 端点歌只开始播放并留在列表里。
+
+交付：
+
+1. 列表与卡片上所有「开始播放」的动作不再跳转：歌曲 / 我喜欢 / 最近添加 / 排行榜 / 历史 / 书签、专辑与艺术家卡片的播放按钮、专辑 / 艺术家 / 歌单 / 队列详情页表头的「播放 / 随机」与行点击、文件夹页的「全部播放 / 随机」与文件夹行播放、搜索结果。播放页入口统一为底部迷你播放器，与 PC 的「点歌留在列表、点播放条才设 `now_playing`」一致。
+2. 搜索结果页与队列详情页补上「播放队列 + 迷你播放器」底栏：这两页此前没有底栏，改成就地播放后就没有进入播放页的入口了。
+3. 参数收敛：`HomeDashboard`、`FolderBrowser`、`LibraryBrowser` 去掉已无用的 `onOpenPlayer`。
+
+验收：
+
+- 曲库点 Afterglow、歌单点 Glass Horizon、专辑页「全部播放」、队列详情点行、搜索结果点歌，页面均停在原地，底栏立即显示当前曲，`dumpsys media_session` 为 `state=PLAYING`；点迷你播放器仍能进入播放页。
+- 截图见 `base/app/checks/android-list-tap-play/g0`–`g4`。
+
 ### 第 9 轮：Android 系统集成
 
 交付：
@@ -1170,6 +1185,7 @@
 | 2026-11-23 | Bugfix | 完成 | PC M4A/MP4 解码崩溃修复、内容探测标签/时长、损坏文件错误提示、PC 41 项测试 |
 | 2026-12-09 | Android 歌词进度平滑与背景降耗 | 完成 | 像素级裁剪填充替代逐字 Span、换行按阅读顺序、背景漂移降频且暂停完全静止、99 项单元测试 |
 | 2026-12-09 | Android 播放页交互修正 | 完成 | 「下一首播放」在随机/顺序模式均生效、工具栏存队列、底部队列弹层、底部书签改为「添加到」歌单 |
+| 2026-12-10 | Android 列表点歌就地播放 | 完成 | 点歌不再跳转播放页、停在原列表；搜索页与队列详情页补队列条 + 迷你播放器；与 PC 行为一致 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1309,3 +1325,4 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 | v0.19.0 | 2026-11-25 | 两端拼音排序与文件夹排序、Android 底部播放队列弹层、两端设置分类；版本保持 0.2.2 |
 | v0.20.0 | 2026-11-26 | 国内歌词源与双语：网易云 → QQ → LRCLIB、繁转简、多版本选择器、已保存歌词可重新获取与切换、翻译行折叠显示、Room v10 |
 | v0.21.0 | 2026-12-09 | 歌词进度改为像素级裁剪（零重组零重排）、背景漂移降频且暂停静止、插队播放兼容随机/顺序、队列入口互换、底部快捷改为「添加到」歌单，Android 99 项测试 |
+| v0.21.1 | 2026-12-10 | Android 列表点歌就地播放、不再跳转播放页；搜索与队列详情补「播放队列 + 迷你播放器」底栏 |

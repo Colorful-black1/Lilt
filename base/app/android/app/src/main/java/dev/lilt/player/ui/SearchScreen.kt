@@ -59,6 +59,7 @@ fun SearchScreen(
     vm: LiltViewModel,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onOpenAlbum: (String, Long) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -95,6 +96,14 @@ fun SearchScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         topBar = { AppBar(title = t("Search", "搜索"), onBack = onBack) },
+        bottomBar = {
+            PlayerQueueBar(
+                vm = vm,
+                state = player,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
+            )
+        },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             OutlinedTextField(
@@ -159,8 +168,10 @@ fun SearchScreen(
                         favoriteIds = favoriteIds,
                         onPlay = { list, index ->
                             record()
+                            // The mini player lives behind the IME, so a tap on a
+                            // result dismisses the keyboard and shows the bar.
+                            keyboard?.hide()
                             vm.playSongs(list, index)
-                            onOpenPlayer()
                         },
                         onToggleFavorite = vm::toggleFavorite,
                         onSongAction = { song, action ->

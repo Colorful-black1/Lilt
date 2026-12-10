@@ -119,6 +119,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   the live queue from the bottom scrolled to the playing track, highlights the current row,
   and supports tap-to-play, move up/down, remove, save as a named queue and opening queue
   management.
+- **Play stays where you are.** Tapping a song — in Songs, Favorites, Recent, Leaderboard,
+  History, bookmarks, search results, or an album / artist / playlist / queue page — starts
+  playback in place and leaves the page open; the now-playing page opens from the mini
+  player, the same way the desktop bar works. Search and queue detail carry the queue bar
+  and mini player for that reason, so playback started there still has an entry point.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse. Opening Search focuses the
   field and raises the keyboard once; a restored query is left alone so the keyboard is not
