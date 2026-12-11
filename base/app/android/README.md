@@ -391,7 +391,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   this uses `DynamicsProcessing`; Android 8.0–8.1 falls back to the platform equalizer.
 - Full sleep timer (custom time, song count, after this track, fade, countdown, cancel)
   that runs in the playback service, play/pause fades up to four seconds, queue position
-  memory, playback speed 0.50–3.00×, search, warm light/dark/black/system themes, five accents,
+  memory, playback speed 0.50–3.00× with a one-tap reset to 1.00×, search, warm light/dark/black/system themes, five accents,
   and a switchable English/Chinese interface.
 
 ## Deliberately not in this build

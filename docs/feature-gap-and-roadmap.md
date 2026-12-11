@@ -1172,6 +1172,19 @@
 - 模拟器（1080×1920）：滑动后 `uiautomator` 检出「回到顶部 / 定位当前歌曲」两个节点（截图 `f2`、`g3`）；停止 6.5 秒后节点消失（`f3`）；再次滑动重新出现（`u4`）；点击置顶回到首行「42 Signal」（`u5`、`g1`）；点击定位滚动到当前播放的 Demo01（`u6`、`g3`）。专辑详情「LiltTest」同样检出（`a5`）。
 - PC `cargo test` 113 项、Android 99 项单元测试与 `assembleDebug` 通过。
 
+### 播放速度一键恢复 1.00×（已完成）
+
+交付：
+
+1. 播放速度弹窗新增「恢复 1.00×」按钮：速度偏离 1.00× 时可用，点一下即把速度恢复到正常并关闭弹窗（一次点击完成）；速度已是 1.00× 时按钮置灰。
+2. 两端一致：Android 在数值行右侧加入该按钮（`PlayerScreen.kt` 的 `SpeedDialog`）；PC 在播放速度弹窗底部与「应用/取消」并列加入「恢复 1.00×」，点击直接按 1.00× 应用并关闭。
+3. 原有滑杆与 0.75/1/1.25/1.5/2 预设保留，只是把「拖回 1.00」变成一键操作。
+
+验收：
+
+- 模拟器：打开播放页「速度」，弹窗显示「恢复 1.00×」（`v4`）；选 2.00× 后按钮变为可用（`v6`）；点击后弹窗关闭、「速度」快捷项不再显示倍速，播放恢复 1.00×（`v7`）。
+- PC `cargo build` 通过（按钮逻辑走 `ModalAction::Speed(1.0)`）；Android 99 项单测与 `assembleDebug` 通过。
+
 ### 第 9 轮：Android 系统集成
 
 交付：
@@ -1273,6 +1286,7 @@
 | 2026-12-10 | 交互反馈：悬浮歌词与通知栏（批次 2） | 完成 | 词缺权限就地提示并可恢复后自动开启、通知栏词开/关图标、悬浮窗按钮涟漪与缩放、歌词点击打开应用、PC 解锁胶囊按压 |
 | 2026-12-10 | 交互反馈：细节补齐（批次 3） | 完成 | PC 文字按钮 hover/歌词行/队列删除区/专辑卡按下/A–Z/强调色/播放条封面与歌名/开关命中区；Android 锁屏上滑位移与播放键缩放、A–Z 命中区、小部件自刷新、空队列置灰 |
 | 2026-12-11 | 歌曲列表悬浮置顶/定位 | 完成 | 两端所有歌曲列表右下滑动显现的「置顶 + 定位」悬浮组，约 5 秒淡出、再滑动重现；移除头部/顶栏定位入口；Android A–Z 存在时左移避让 |
+| 2026-12-11 | 播放速度一键恢复 | 完成 | 两端播放速度弹窗新增「恢复 1.00×」一键按钮（偏离时可点、已正常时置灰）；Android 数值行右侧、PC 底部与「应用/取消」并列；保留滑杆与预设 |
 | 下一步 | Round 7-E | 待定 | 真正的交叉淡化、批量重命名、Android 磁贴/Auto |
 
 Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`；Round 4-C 的验证见 `base/app/checks/round-4-c/`；Round 5 的歌词、睡眠/淡入淡出、均衡器和队列位置验证见 `base/app/checks/round-5/`；Round 6-A 的当前歌曲定位与排序验证见 `base/app/checks/round-6/`；Round 6-B 的单曲虚拟标签编辑见 `base/app/checks/round-6-b/`；Round 6-C 的歌词偏移与显示设置见 `base/app/checks/round-6-c/`；Round 6-D1 的托盘与全局热键验证见 `base/app/checks/round-6-d1/`；Round 6-D2 的桌面歌词、迷你播放器与 SMTC 验证见 `base/app/checks/round-6-d2/`；Round 7-A 的悬浮歌词与主屏小部件验证见 `base/app/checks/round-7-a/`；Round 7-B 的备份导出、恢复确认与恢复后数据验证见 `base/app/checks/round-7-b/`；Round 7-C 的 A-B 循环与失效文件重连验证见 `base/app/checks/round-7-c/`；Round 7-D 的单曲停止与重复歌曲检测验证见 `base/app/checks/round-7-d/`；M4A/MP4 崩溃修复验证见 `base/app/checks/bugfix-m4a-crash/`；桌面歌词透明化与浮钮解锁验证见 `base/app/checks/desktop-lyrics-redesign/`；酷狗式左右双行与自动缩放验证见 `base/app/checks/desktop-lyrics-kugou/`；Android 单行悬浮歌词、无卡片锁定态与“词”开关验证见 `base/app/checks/android-floating-lyrics-compact/`；文件名标签兜底验证见 `base/app/checks/filename-tag-fallback/`；AI 草稿提示词与日志验证见 `base/app/checks/ai-lyrics-prompt-fix/`；桌面歌词等比例缩放验证见 `base/app/checks/desktop-lyrics-proportional-zoom/`；桌面歌词缩放边框与光标验证见 `base/app/checks/desktop-lyrics-resize-border/`；歌词优先的 PC 播放页验证见 `base/app/checks/now-playing-lyrics-layout/`；Android 居中歌词与全屏歌词页验证见 `base/app/checks/android-player-lyrics-redesign/`；Android 手势/三键导航栏避让验证见 `base/app/checks/android-navigation-insets/`；更新检查验证见 `base/app/checks/update-check/`；Android 通知栏收藏/歌词与锁屏播放器验证见 `base/app/checks/android-lock-screen-player/`。
@@ -1419,3 +1433,4 @@ Round 4 的截图、数据库迁移和计数验证见 `base/app/checks/round-4/`
 | v0.21.4 | 2026-12-10 | 交互反馈批次 2：词缺权限就地提示并在授权后自动开启、通知栏词开/关图标、悬浮窗按钮涟漪与缩放、悬浮歌词点击打开应用、PC 解锁胶囊按压 |
 | v0.21.5 | 2026-12-10 | 交互反馈批次 3：PC 文字按钮 hover、歌词行对比度、队列删除区、专辑卡按下、A–Z、强调色、播放条封面/歌名、开关命中区；Android 锁屏上滑位移、A–Z 命中区、小部件自刷新、空队列置灰 |
 | v0.21.6 | 2026-12-11 | 歌曲列表悬浮「置顶 / 定位」按钮（两端）：右下滑动显现、约 5 秒淡出、再滑动重现；移除顶部定位入口；Android A–Z 存在时左移避让；PC 113 项 + Android 99 项测试 |
+| v0.21.7 | 2026-12-11 | 播放速度一键恢复 1.00×（两端）：偏离 1.00× 时一键复位并关闭，正常时置灰；保留滑杆与预设 |

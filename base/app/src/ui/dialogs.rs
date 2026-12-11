@@ -1262,6 +1262,13 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             });
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
+                                // One-tap restore: dragging the 0.50–3.00 slider back
+                                // to exactly 1.00 is fiddly, so make the reset explicit.
+                                let normal = app.t("Reset to 1.00×", "恢复 1.00×");
+                                if widgets::ghost_button(ui, normal, Some(Icon::Refresh), &palette).clicked() {
+                                    action = Some(ModalAction::Speed(1.0));
+                                    close = true;
+                                }
                                 if widgets::primary_button(ui, app.t("Apply", "应用"), Some(Icon::Check), &palette).clicked() {
                                     action = Some(ModalAction::Speed(*value));
                                     close = true;

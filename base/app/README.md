@@ -143,7 +143,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
   of closing the player; pause/resume, seek, next/previous (10-second replay
   rule; skipping while paused starts the new track playing), gapless preload, repeat
   off/all/one, shuffle (a fixed precomputed order: current song first, every other queue
-  song shuffled once, with previous/next walking the same order), volume, 0.50–3.00× speed,
+  song shuffled once, with previous/next walking the same order), volume, 0.50–3.00× speed
+  with a one-tap reset to 1.00×,
   ReplayGain tag application, the target's 0–4000 ms play/pause volume fades (250 ms
   steps) with its own quadratic curves, and a sleep timer with custom hours/minutes, N
   songs, the five-entry histories, "wait until the song ends" and "fade out the last song".

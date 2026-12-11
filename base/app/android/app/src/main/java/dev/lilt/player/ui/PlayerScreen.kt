@@ -1542,7 +1542,19 @@ private fun SpeedDialog(initial: Float, onDismiss: (Float?) -> Unit) {
         title = { Text(t("Playback speed", "播放速度")) },
         text = {
             Column {
-                Text("%.2f×".format(value), style = MaterialTheme.typography.headlineMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("%.2f×".format(value), style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.weight(1f))
+                    // One-tap restore: dragging a 0.5×–3.0× slider back to exactly
+                    // 1.00× is fiddly, so give an explicit reset that applies and
+                    // closes (hidden the moment the speed is already normal).
+                    TextButton(
+                        onClick = { onDismiss(1f) },
+                        enabled = value != 1f,
+                    ) {
+                        Text(t("Reset to 1.00×", "恢复 1.00×"))
+                    }
+                }
                 Slider(
                     value = value,
                     onValueChange = { value = (it * 20).toInt() / 20f },
