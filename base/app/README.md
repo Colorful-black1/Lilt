@@ -276,9 +276,11 @@ Set `LILT_DATA_DIR` to use a different data folder.
   listening history stay local. Settings has a master switch, a preferred-source
   selector, simplified/translation switches and a cache clear button; Developer mode
   logs AI requests, results and errors (never the key) to `developer.log`.
-- **Locate current song** from the top bar, the Songs header or the now-playing overlay.
-  It opens the complete song list and scrolls the playing row into view; the one-shot
-  scroll does not fight later manual scrolling.
+- **Locate current song / back to top.** Every song table shows a floating pair at the
+  bottom-right that appears while you scroll, lingers about five seconds after scrolling
+  stops, then fades out; scroll again to bring it back. The upper button scrolls the list
+  to the top, the lower scrolls the playing row into view. The now-playing overlay keeps
+  its own Locate action.
 - **A-B loop.** In the now-playing panel, press **A-B loop** once to set A, again to set B
   and once more (or **Clear A-B**) to stop. Playback returns to A when it reaches B; seeking
   outside the range or changing track clears the markers. The same panel shows both times.

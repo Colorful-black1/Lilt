@@ -113,8 +113,13 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   selection state (outline until every selected song is liked, then filled red) and the tap
   toggles in the direction the icon shows, so on the Favorites page it removes the selection
   from favourites instead of re-adding it, and rows that leave the list drop out of the
-  selection count. Per-playlist multi-select removal
-  and a **locate current song** button remain in the app bar and song-list header.
+  selection count. Per-playlist multi-select removal remains in the playlist app bar.
+- **Floating list controls.** Every song list shows a bottom-right pair only while you
+  scroll: **Back to top** above **Locate current song**. They appear when the list moves,
+  fade out about five seconds after it settles, and come back on the next scroll. Back to
+  top only appears once the list is scrolled down, and locate only when a playing song is
+  in the list, so neither offers a tap that would do nothing. On lists that show the A–Z
+  rail the pair shifts left so it never covers the letter targets.
 - **Playlist building and undo.** Playlist detail has an **Add songs** action in the app bar
   and in the empty state. It opens a searchable, multi-select sheet that lists only tracks
   the playlist does not contain yet, and reports the added count in a snackbar. Removing a

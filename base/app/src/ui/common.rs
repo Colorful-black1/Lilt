@@ -5,8 +5,8 @@ use crate::model::*;
 use crate::theme::{display_font, mix, with_alpha, Palette, FAVORITE_RED};
 use crate::widgets::{self, ghost_button, primary_button};
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
-    Vec2,
+    self, Align, Align2, Color32, FontId, Layout, Rect, Response, RichText, Sense, Stroke,
+    StrokeKind, Ui, Vec2,
 };
 
 pub fn page_header(
@@ -666,6 +666,16 @@ pub fn song_table_list(
     if indices.is_empty() {
         return;
     }
+    // Capture the list viewport and a stable id before the scroll area consumes
+    // `id_salt`, so the floating action overlay can anchor to the bottom-right
+    // of this list and remember its scroll state across frames.
+    let viewport = ui.available_rect_before_wrap();
+    let area_id = egui::Id::unique(&id_salt);
+    let jump_top_id = area_id.with("fab-jump-top");
+    let jump_top = ui
+        .data_mut(|d| d.get_temp::<bool>(jump_top_id))
+        .unwrap_or(false);
+
     let table = SongTable::new(ui, show_album, show_plays);
     table.header(app, ui, palette);
     let height = ui.available_height();
@@ -676,7 +686,14 @@ pub fn song_table_list(
     if let Some(offset) = song_table_jump_offset(app, ui, indices, height) {
         scroll = scroll.vertical_scroll_offset(offset);
     }
-    scroll.show_rows(ui, SONG_ROW_HEIGHT, indices.len(), |ui, range| {
+    if jump_top {
+        // The back-to-top FAB asked for the very top. Clear the one-shot flag
+        // and force the offset for this frame; `vertical_scroll_offset` is
+        // applied by the scroll area before it lays the rows out.
+        ui.data_mut(|d| d.remove::<bool>(jump_top_id));
+        scroll = scroll.vertical_scroll_offset(0.0);
+    }
+    let out = scroll.show_rows(ui, SONG_ROW_HEIGHT, indices.len(), |ui, range| {
         table.rows(
             app,
             ui,
@@ -690,6 +707,180 @@ pub fn song_table_list(
             allow_reorder,
         );
     });
+    // Draw the floating buttons after the rows so they paint on top. The offset
+    // is the value the scroll area actually settled on this frame.
+    song_list_fab_overlay(
+        app,
+        ui,
+        palette,
+        area_id,
+        viewport,
+        out.state.unclamped_offset().y,
+    );
+}
+
+/// A round floating action button with a soft shadow and hover tint. `fade`
+/// (0..=1) scales the whole control's alpha so the overlay can slide/fade in and
+/// out; reduced motion simply snaps it.
+fn floating_round_button(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    palette: &Palette,
+    fade: f32,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
+    let fade = fade.clamp(0.0, 1.0);
+    let fill = if response.hovered() {
+        mix(palette.surface_hi, palette.text, 0.06)
+    } else {
+        palette.surface_hi
+    };
+    let alpha = (255.0 * fade) as u8;
+    let painter = ui.painter();
+    // Soft drop shadow: the same rounded plate nudged down, barely visible.
+    painter.rect_filled(
+        rect.translate(Vec2::new(0.0, 1.5)),
+        18.0,
+        with_alpha(Color32::BLACK, (26.0 * fade) as u8),
+    );
+    painter.rect_filled(rect, 18.0, with_alpha(fill, alpha));
+    icons::paint(
+        painter,
+        Rect::from_center_size(rect.center(), Vec2::splat(19.0)),
+        icon,
+        with_alpha(palette.text, alpha),
+        1.7,
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+}
+
+/// Floating "back to top" / "locate current song" pair anchored to the
+/// bottom-right of a song-list viewport. Hidden until the list scrolls, then it
+/// lingers for five seconds after the last scroll before fading out.
+fn song_list_fab_overlay(
+    app: &mut LiltApp,
+    ui: &mut Ui,
+    palette: &Palette,
+    area_id: egui::Id,
+    viewport: Rect,
+    offset_y: f32,
+) {
+    let now = ui.input(|i| i.time);
+    let prev_offset_id = area_id.with("fab-last-offset");
+    let last_scroll_id = area_id.with("fab-last-scroll");
+
+    let prev_offset = ui.data_mut(|d| d.get_temp::<f32>(prev_offset_id));
+    let mut last_scroll = ui
+        .data_mut(|d| d.get_temp::<f64>(last_scroll_id))
+        .unwrap_or(f64::NEG_INFINITY);
+
+    let mut scrolled = match prev_offset {
+        Some(previous) => (offset_y - previous).abs() > 0.5,
+        None => false,
+    };
+    // Wheel input over the list also counts as scrolling, so the buttons appear
+    // even when the list is already pinned at the top and cannot move.
+    let wheel = ui.rect_contains_pointer(viewport)
+        && ui.input(|i| i.smooth_scroll_delta.y != 0.0 || i.is_scrolling());
+    if wheel {
+        scrolled = true;
+    }
+
+    ui.data_mut(|d| d.insert_temp(prev_offset_id, offset_y));
+    if scrolled {
+        last_scroll = now;
+        ui.data_mut(|d| d.insert_temp(last_scroll_id, now));
+    }
+
+    let visible = now - last_scroll <= 5.0;
+    // Keep animating the fade-out and the 5s timer without busy repainting.
+    if now - last_scroll <= 5.3 {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(200));
+    }
+
+    let t = if crate::ui::motion::reduce_motion() {
+        if visible {
+            1.0
+        } else {
+            0.0
+        }
+    } else {
+        ui.ctx()
+            .animate_bool_with_time(area_id.with("fab-fade"), visible, 0.18)
+    };
+    if t <= 0.01 {
+        return;
+    }
+
+    let show_top = offset_y > 2.0;
+    let show_locate = app.current_song().is_some();
+    if !show_top && !show_locate {
+        return;
+    }
+
+    let diameter = 36.0;
+    let gap = 8.0;
+    let right_pad = 10.0;
+    let bottom_pad = 12.0;
+    let stack_min_y = viewport.bottom() - bottom_pad - 80.0;
+    // Keep the buttons bottom-anchored: when the top button is absent the locate
+    // button drops into the lower slot rather than floating too high.
+    let both = show_top && show_locate;
+    let (stack_h, shift) = if both {
+        (diameter * 2.0 + gap, 0.0)
+    } else {
+        // A lone button drops into the lower slot so the pair stays anchored to
+        // the bottom instead of floating higher when only one is visible.
+        (diameter, diameter + gap)
+    };
+    let stack_rect = Rect::from_min_size(
+        egui::pos2(
+            viewport.right() - right_pad - diameter,
+            stack_min_y + shift,
+        ),
+        Vec2::new(diameter, stack_h),
+    );
+    // Small upward slide paired with the fade.
+    let stack_rect = stack_rect.translate(Vec2::new(0.0, (1.0 - t) * 6.0));
+
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(stack_rect)
+            .layout(Layout::top_down(Align::Center)),
+    );
+    child.set_clip_rect(stack_rect.intersect(ui.clip_rect()));
+    child.spacing_mut().item_spacing.y = gap;
+
+    if show_top {
+        let response = floating_round_button(
+            &mut child,
+            Icon::ToTop,
+            app.t("Back to top", "置顶"),
+            palette,
+            t,
+        );
+        if response.clicked() {
+            ui.data_mut(|d| d.insert_temp(area_id.with("fab-jump-top"), true));
+        }
+    }
+    if show_locate {
+        let response = floating_round_button(
+            &mut child,
+            Icon::Locate,
+            app.t("Locate current song", "定位当前歌曲"),
+            palette,
+            t,
+        );
+        if response.clicked() {
+            // One-shot flag consumed by `song_table_jump_offset` next frame; we
+            // only scroll within this list rather than navigating pages.
+            app.scroll_to_current = true;
+        }
+    }
 }
 
 /// Non-virtualised variant for short, bounded lists that live inside a page's

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -89,7 +90,10 @@ fun AlbumDetailScreen(
             return@Scaffold
         }
 
-        LazyColumn(Modifier.fillMaxSize().padding(inner)) {
+        val listState = rememberLazyListState()
+        val currentIndex = album.songs.indexOfFirst { it.mediaId == player.mediaId }
+        Box(Modifier.fillMaxSize().padding(inner)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item {
                 AlbumHeader(
                     album = album,
@@ -117,6 +121,12 @@ fun AlbumDetailScreen(
                 )
             }
             item { Spacer(Modifier.height(18.dp)) }
+        }
+        SongListFloatingActions(
+            listState = listState,
+            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp),
+        )
         }
     }
 
@@ -162,7 +172,10 @@ fun ArtistDetailScreen(
             return@Scaffold
         }
 
-        LazyColumn(Modifier.fillMaxSize().padding(inner)) {
+        val listState = rememberLazyListState()
+        val currentIndex = artist.songs.indexOfFirst { it.mediaId == player.mediaId }
+        Box(Modifier.fillMaxSize().padding(inner)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item {
                 ArtistHeader(
                     artist = artist,
@@ -190,6 +203,12 @@ fun ArtistDetailScreen(
                 )
             }
             item { Spacer(Modifier.height(18.dp)) }
+        }
+        SongListFloatingActions(
+            listState = listState,
+            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp),
+        )
         }
     }
 

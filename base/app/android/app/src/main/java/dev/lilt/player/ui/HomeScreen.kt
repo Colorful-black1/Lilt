@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -157,19 +157,6 @@ fun HomeScreen(
                     { sectionName = HomeSection.Home.name }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            sectionName = HomeSection.Library.name
-                            librarySection = LibrarySection.Songs.name
-                            locateRequest += 1
-                        },
-                        enabled = player.mediaId > 0,
-                    ) {
-                        Icon(
-                            Icons.Rounded.MyLocation,
-                            contentDescription = t("Locate current song", "定位当前歌曲"),
-                        )
-                    }
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Rounded.Search, contentDescription = t("Search", "搜索"))
                     }
@@ -561,8 +548,19 @@ private fun FolderBrowser(
     val orderedSongs = remember(displaySongs, states, sort, descending) {
         sortSongs(displaySongs, states, sort, descending)
     }
+    val listState = rememberLazyListState()
+    // The LazyColumn interleaves breadcrumb / play-all / folder items before the
+    // "Tracks here" section, so the playing row's absolute item index is the
+    // number of preceding items plus one title plus the row's position.
+    val currentSongIdx = orderedSongs.indexOfFirst { it.mediaId == currentId }
+    val beforeTracksTitle = 1 +
+        (if (allHere.isNotEmpty()) 1 else 0) +
+        (if (folders.isNotEmpty()) 1 + folders.size else 0)
+    val currentItemIndex =
+        if (currentSongIdx >= 0) beforeTracksTitle + 1 + currentSongIdx else -1
 
-    LazyColumn(modifier = modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -710,6 +708,12 @@ private fun FolderBrowser(
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+    SongListFloatingActions(
+        listState = listState,
+        currentItemIndex = currentItemIndex,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp),
+    )
     }
 }
 

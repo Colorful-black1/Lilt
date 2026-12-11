@@ -1,5 +1,6 @@
 package dev.lilt.player.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -57,6 +59,7 @@ fun QueueDetailScreen(
     val songs by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     var reordering by rememberSaveable { mutableStateOf(false) }
     var playlistTarget by remember { mutableStateOf<dev.lilt.player.data.SongEntity?>(null) }
 
@@ -151,6 +154,8 @@ fun QueueDetailScreen(
                     ),
                 )
             } else {
+                Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
                 if (reordering) {
                     Text(
                         t(
@@ -162,7 +167,7 @@ fun QueueDetailScreen(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
                     )
                 }
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
                     itemsIndexed(songs, key = { _, song -> song.mediaId }) { index, song ->
                         SongRow(
                             song = song,
@@ -202,6 +207,13 @@ fun QueueDetailScreen(
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
+                }
+                }
+                SongListFloatingActions(
+                    listState = listState,
+                    currentItemIndex = songs.indexOfFirst { it.mediaId == player.mediaId },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp),
+                )
                 }
             }
         }

@@ -48,6 +48,7 @@ pub enum Icon {
     Sparkle,
     Library,
     Locate,
+    ToTop,
     Lock,
     Unlock,
     MiniPlayer,
@@ -506,6 +507,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thicknes
             line((0.40, 0.0), (0.62, 0.0));
             line((0.0, -0.62), (0.0, -0.40));
             line((0.0, 0.40), (0.0, 0.62));
+        }
+        Icon::ToTop => {
+            // Vertical-align-top glyph: a short bar pinned near the top with an
+            // upward arrow (shaft + chevron tip) beneath it.
+            line((-0.40, -0.46), (0.40, -0.46));
+            line((0.0, -0.22), (0.0, 0.46));
+            line((-0.26, 0.02), (0.0, -0.26));
+            line((0.26, 0.02), (0.0, -0.26));
         }
         Icon::Lock => {
             painter.rect_stroke(

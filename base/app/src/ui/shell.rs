@@ -215,19 +215,6 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     };
                     app.mark_dirty();
                 }
-                if app.current_song().is_some()
-                    && icons::icon_button(
-                        ui,
-                        Icon::Locate,
-                        30.0,
-                        palette.accent,
-                        palette.surface_hi,
-                        app.t("Locate current song", "定位当前歌曲"),
-                    )
-                    .clicked()
-                {
-                    app.locate_current_song();
-                }
                 if !compact {
                     ui.add_space(6.0);
                     egui::Frame::NONE

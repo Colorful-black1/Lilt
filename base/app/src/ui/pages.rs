@@ -394,12 +394,6 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                 };
                 app.play_shuffled_context(keys.clone(), &name);
             }
-            if app.current_song().is_some()
-                && widgets::ghost_button(ui, app.t("Locate", "定位"), Some(Icon::Locate), palette)
-                    .clicked()
-            {
-                app.locate_current_song();
-            }
             sort_menu(app, ui, palette);
         },
     );

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -504,21 +503,6 @@ private fun SongListSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        if (currentIndex >= 0) {
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        listState.animateScrollToItem(currentIndex + 1)
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MyLocation,
-                                    contentDescription = t("Locate current song", "定位当前歌曲"),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
                         if (sort != null) {
                             Box {
                                 IconButton(onClick = { sortMenu = true }) {
@@ -605,6 +589,18 @@ private fun SongListSection(
                 }
             }
         }
+
+        // Floating 置顶 / 定位 pair, revealed by scrolling (Kugou-style).
+        // Nudge the pair left when the A–Z rail is on screen so it never covers
+        // the letter targets at the right edge.
+        val railVisible = letterStarts.isNotEmpty() && ordered.size >= 24
+        SongListFloatingActions(
+            listState = listState,
+            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = if (railVisible) 36.dp else 12.dp, bottom = 14.dp),
+        )
     }
 }
 
@@ -749,35 +745,46 @@ private fun HistorySection(
         return
     }
     val songs = rows.map { it.first }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    playCountLabel(rows.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onClear) {
-                    Text(t("Clear", "清空"))
+    val listState = rememberLazyListState()
+    val currentIndex = rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        playCountLabel(rows.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onClear) {
+                        Text(t("Clear", "清空"))
+                    }
                 }
             }
+            items(rows, key = { "h${it.second}-${it.first.mediaId}" }) { (song, playedAt) ->
+                SongRow(
+                    song = song,
+                    isCurrent = song.mediaId == player.mediaId,
+                    isFavorite = song.mediaId in favoriteIds,
+                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                    onClick = { onPlay(songs, songs.indexOf(song)) },
+                    onAction = { onSongAction(song, it) },
+                    subtitle = "${song.artist} · ${playedAtLabel(playedAt)}",
+                )
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
-        items(rows, key = { "h${it.second}-${it.first.mediaId}" }) { (song, playedAt) ->
-            SongRow(
-                song = song,
-                isCurrent = song.mediaId == player.mediaId,
-                isFavorite = song.mediaId in favoriteIds,
-                onToggleFavorite = { onToggleFavorite(song.mediaId) },
-                onClick = { onPlay(songs, songs.indexOf(song)) },
-                onAction = { onSongAction(song, it) },
-                subtitle = "${song.artist} · ${playedAtLabel(playedAt)}",
-            )
-        }
-        item { Spacer(Modifier.height(24.dp)) }
+        SongListFloatingActions(
+            listState = listState,
+            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 14.dp),
+        )
     }
 }
 
@@ -798,61 +805,72 @@ private fun BookmarkSection(
         )
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Text(
-                bookmarkCountLabel(rows.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-            )
-        }
-        items(rows, key = { "b${it.second.id}" }) { (song, bookmark) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onPlayAt(song, bookmark.positionMs) }
-                    .background(
-                        if (song.mediaId == player.mediaId)
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else Color.Transparent
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AlbumArt(albumId = song.albumId, modifier = Modifier.size(46.dp), corner = 8.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        bookmark.note.ifBlank {
-                            t(
-                                "Bookmark at ${formatDuration(bookmark.positionMs)}",
-                                "书签 ${formatDuration(bookmark.positionMs)}",
-                            )
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        "${song.title} · ${song.artist} · ${formatDuration(bookmark.positionMs)}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        playedAtLabel(bookmark.createdAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { onDelete(bookmark.id) }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = t("Delete bookmark", "删除书签"))
+    val listState = rememberLazyListState()
+    val currentIndex = rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            item {
+                Text(
+                    bookmarkCountLabel(rows.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
+            }
+            items(rows, key = { "b${it.second.id}" }) { (song, bookmark) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPlayAt(song, bookmark.positionMs) }
+                        .background(
+                            if (song.mediaId == player.mediaId)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else Color.Transparent
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AlbumArt(albumId = song.albumId, modifier = Modifier.size(46.dp), corner = 8.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            bookmark.note.ifBlank {
+                                t(
+                                    "Bookmark at ${formatDuration(bookmark.positionMs)}",
+                                    "书签 ${formatDuration(bookmark.positionMs)}",
+                                )
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "${song.title} · ${song.artist} · ${formatDuration(bookmark.positionMs)}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            playedAtLabel(bookmark.createdAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { onDelete(bookmark.id) }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = t("Delete bookmark", "删除书签"))
+                    }
                 }
             }
+            item { Spacer(Modifier.height(24.dp)) }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        SongListFloatingActions(
+            listState = listState,
+            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 14.dp),
+        )
     }
 }
 
