@@ -97,6 +97,7 @@ pub fn primary_button(ui: &mut Ui, label: &str, icon: Option<Icon>, palette: &Pa
     let icon_w = if icon.is_some() { 20.0 } else { 0.0 };
     let size = Vec2::new(galley.size().x + icon_w + 24.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = ui.ctx().animate_bool_with_time(
         response.id.with("primary-press"),
         response.is_pointer_button_down_on(),
@@ -173,7 +174,11 @@ pub fn text_button(ui: &mut Ui, label: &str, palette: &Palette, emphasized: bool
         ui.painter()
             .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.07));
     }
-    let color = if emphasized { palette.text } else { palette.muted };
+    let color = if emphasized {
+        palette.text
+    } else {
+        palette.muted
+    };
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, color);
@@ -193,12 +198,11 @@ pub fn ghost_button_active(
 ) -> Response {
     let ink = if active { palette.accent } else { palette.text };
     let font = FontId::proportional(12.0);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font, ink);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, ink);
     let icon_w = if icon.is_some() { 19.0 } else { 0.0 };
     let size = Vec2::new(galley.size().x + icon_w + 22.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = ui.ctx().animate_bool_with_time(
         response.id.with("ghost-press"),
         response.is_pointer_button_down_on(),
@@ -243,7 +247,11 @@ pub fn ghost_button_active(
                 Vec2::splat(13.0),
             ),
             icon,
-            if active { palette.accent } else { palette.muted },
+            if active {
+                palette.accent
+            } else {
+                palette.muted
+            },
             1.5,
         );
     }
