@@ -838,10 +838,7 @@ fn song_list_fab_overlay(
         (diameter, diameter + gap)
     };
     let stack_rect = Rect::from_min_size(
-        egui::pos2(
-            viewport.right() - right_pad - diameter,
-            stack_min_y + shift,
-        ),
+        egui::pos2(viewport.right() - right_pad - diameter, stack_min_y + shift),
         Vec2::new(diameter, stack_h),
     );
     // Small upward slide paired with the fade.
@@ -1587,13 +1584,11 @@ pub fn segmented(ui: &mut Ui, palette: &Palette, labels: &[(&str, bool)]) -> Opt
                     // shared text button so they finally answer hover.
                     let response = if *selected {
                         ui.add(
-                            egui::Button::new(
-                                RichText::new(*label).size(12.0).color(palette.text),
-                            )
-                            .fill(palette.surface)
-                            .stroke(Stroke::new(1.0, palette.border))
-                            .corner_radius(8.0)
-                            .min_size(Vec2::new(0.0, 26.0)),
+                            egui::Button::new(RichText::new(*label).size(12.0).color(palette.text))
+                                .fill(palette.surface)
+                                .stroke(Stroke::new(1.0, palette.border))
+                                .corner_radius(8.0)
+                                .min_size(Vec2::new(0.0, 26.0)),
                         )
                     } else {
                         widgets::text_button(ui, label, palette, false)

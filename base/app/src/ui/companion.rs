@@ -984,14 +984,7 @@ fn render_lyrics(
                     egui::UiBuilder::new()
                         .max_rect(pill.shrink2(Vec2::new(10.0 * unit, 2.0 * unit))),
                     |ui| {
-                        lyrics_toolbar(
-                            ui,
-                            &snapshot,
-                            actions,
-                            main_window,
-                            toolbar_button,
-                            unit,
-                        );
+                        lyrics_toolbar(ui, &snapshot, actions, main_window, toolbar_button, unit);
                     },
                 );
                 body.min.y = header.bottom() + 8.0 * unit;
@@ -1218,10 +1211,7 @@ fn render_lyrics_unlock(
                     crate::ui::motion::PRESS_SECONDS,
                 )
             };
-            let rect = Rect::from_center_size(
-                rect.center(),
-                rect.size() * (1.0 - press * 0.06),
-            );
+            let rect = Rect::from_center_size(rect.center(), rect.size() * (1.0 - press * 0.06));
             let background = if response.hovered() {
                 Color32::from_rgba_unmultiplied(28, 24, 20, 245)
             } else {
@@ -1236,7 +1226,11 @@ fn render_lyrics_unlock(
                     (1.0 * scale).max(0.5),
                     with_alpha(
                         snapshot.palette.accent,
-                        if response.hovered() || press > 0.01 { 170 } else { 100 },
+                        if response.hovered() || press > 0.01 {
+                            170
+                        } else {
+                            100
+                        },
                     ),
                 ),
                 StrokeKind::Inside,

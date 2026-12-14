@@ -2080,138 +2080,133 @@ fn transport_bar(
             ui.set_min_size(Vec2::new(width, row_h));
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(
-                    Vec2::new(side_w, row_h),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        ui.set_min_size(Vec2::new(side_w, row_h));
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        if full {
-                            if widgets::ghost_button_active(
-                                ui,
-                                &ab_label,
-                                Some(Icon::Repeat),
-                                op,
-                                app.ab_loop.is_some(),
-                            )
-                            .on_hover_text(app.t(
-                                "Tap once for A, again for B, once more to clear.",
-                                "按一次设 A，再按设 B，再按关闭。",
-                            ))
-                            .clicked()
-                            {
-                                *toggle_ab = true;
-                            }
-                            if widgets::ghost_button_active(
-                                ui,
-                                &stop_label,
-                                Some(Icon::Pause),
-                                op,
-                                app.stop_after_current,
-                            )
-                            .on_hover_text(app.t(
-                                "Pause when the current track ends instead of playing the next one.",
-                                "当前歌曲播完后暂停，不播放下一首。",
-                            ))
-                            .clicked()
-                            {
-                                *toggle_stop_after = true;
-                            }
-                            if widgets::ghost_button(
-                                ui,
-                                app.t("Equalizer", "均衡器"),
-                                Some(Icon::Gauge),
-                                op,
-                            )
-                            .clicked()
-                            {
-                                *open_eq = true;
-                            }
-                        } else if compact {
-                            if widgets::ghost_button_active(
-                                ui,
-                                &compact_ab,
-                                Some(Icon::Repeat),
-                                op,
-                                app.ab_loop.is_some(),
-                            )
-                            .on_hover_text(ab_label.as_str())
-                            .clicked()
-                            {
-                                *toggle_ab = true;
-                            }
-                            if widgets::ghost_button_active(
-                                ui,
-                                &compact_stop,
-                                Some(Icon::Pause),
-                                op,
-                                app.stop_after_current,
-                            )
-                            .on_hover_text(stop_label.as_str())
-                            .clicked()
-                            {
-                                *toggle_stop_after = true;
-                            }
-                            if widgets::ghost_button(
-                                ui,
-                                app.t("EQ", "均衡"),
-                                Some(Icon::Gauge),
-                                op,
-                            )
+                Vec2::new(side_w, row_h),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_min_size(Vec2::new(side_w, row_h));
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if full {
+                        if widgets::ghost_button_active(
+                            ui,
+                            &ab_label,
+                            Some(Icon::Repeat),
+                            op,
+                            app.ab_loop.is_some(),
+                        )
+                        .on_hover_text(app.t(
+                            "Tap once for A, again for B, once more to clear.",
+                            "按一次设 A，再按设 B，再按关闭。",
+                        ))
+                        .clicked()
+                        {
+                            *toggle_ab = true;
+                        }
+                        if widgets::ghost_button_active(
+                            ui,
+                            &stop_label,
+                            Some(Icon::Pause),
+                            op,
+                            app.stop_after_current,
+                        )
+                        .on_hover_text(app.t(
+                            "Pause when the current track ends instead of playing the next one.",
+                            "当前歌曲播完后暂停，不播放下一首。",
+                        ))
+                        .clicked()
+                        {
+                            *toggle_stop_after = true;
+                        }
+                        if widgets::ghost_button(
+                            ui,
+                            app.t("Equalizer", "均衡器"),
+                            Some(Icon::Gauge),
+                            op,
+                        )
+                        .clicked()
+                        {
+                            *open_eq = true;
+                        }
+                    } else if compact {
+                        if widgets::ghost_button_active(
+                            ui,
+                            &compact_ab,
+                            Some(Icon::Repeat),
+                            op,
+                            app.ab_loop.is_some(),
+                        )
+                        .on_hover_text(ab_label.as_str())
+                        .clicked()
+                        {
+                            *toggle_ab = true;
+                        }
+                        if widgets::ghost_button_active(
+                            ui,
+                            &compact_stop,
+                            Some(Icon::Pause),
+                            op,
+                            app.stop_after_current,
+                        )
+                        .on_hover_text(stop_label.as_str())
+                        .clicked()
+                        {
+                            *toggle_stop_after = true;
+                        }
+                        if widgets::ghost_button(ui, app.t("EQ", "均衡"), Some(Icon::Gauge), op)
                             .on_hover_text(app.t("Equalizer", "均衡器"))
                             .clicked()
-                            {
-                                *open_eq = true;
-                            }
-                        } else {
-                            if icons::icon_button_toggle(
-                                ui,
-                                Icon::Repeat,
-                                32.0,
-                                if app.ab_loop.is_some() {
-                                    app.palette.accent
-                                } else {
-                                    with_alpha(ink, 165)
-                                },
-                                with_alpha(ink, 18),
-                                &ab_label,
-                                app.ab_loop.is_some(),
-                            )
-                            .clicked()
-                            {
-                                *toggle_ab = true;
-                            }
-                            if icons::icon_button_toggle(
-                                ui,
-                                Icon::Pause,
-                                32.0,
-                                if app.stop_after_current {
-                                    app.palette.accent
-                                } else {
-                                    with_alpha(ink, 165)
-                                },
-                                with_alpha(ink, 18),
-                                &stop_label,
-                                app.stop_after_current,
-                            )
-                            .clicked()
-                            {
-                                *toggle_stop_after = true;
-                            }
-                            if icons::icon_button(
-                                ui,
-                                Icon::Gauge,
-                                32.0,
-                                with_alpha(ink, 165),
-                                with_alpha(ink, 18),
-                                app.t("Equalizer", "均衡器"),
-                            )
-                            .clicked()
-                            {
-                                *open_eq = true;
-                            }
+                        {
+                            *open_eq = true;
                         }
-                    },
-                );
+                    } else {
+                        if icons::icon_button_toggle(
+                            ui,
+                            Icon::Repeat,
+                            32.0,
+                            if app.ab_loop.is_some() {
+                                app.palette.accent
+                            } else {
+                                with_alpha(ink, 165)
+                            },
+                            with_alpha(ink, 18),
+                            &ab_label,
+                            app.ab_loop.is_some(),
+                        )
+                        .clicked()
+                        {
+                            *toggle_ab = true;
+                        }
+                        if icons::icon_button_toggle(
+                            ui,
+                            Icon::Pause,
+                            32.0,
+                            if app.stop_after_current {
+                                app.palette.accent
+                            } else {
+                                with_alpha(ink, 165)
+                            },
+                            with_alpha(ink, 18),
+                            &stop_label,
+                            app.stop_after_current,
+                        )
+                        .clicked()
+                        {
+                            *toggle_stop_after = true;
+                        }
+                        if icons::icon_button(
+                            ui,
+                            Icon::Gauge,
+                            32.0,
+                            with_alpha(ink, 165),
+                            with_alpha(ink, 18),
+                            app.t("Equalizer", "均衡器"),
+                        )
+                        .clicked()
+                        {
+                            *open_eq = true;
+                        }
+                    }
+                },
+            );
 
             let actions = ui
                 .allocate_ui_with_layout(
@@ -2253,161 +2248,151 @@ fn transport_bar(
             }
 
             ui.allocate_ui_with_layout(
-                    Vec2::new(side_w, row_h),
-                    Layout::right_to_left(Align::Center),
-                    |ui| {
-                        ui.set_min_size(Vec2::new(side_w, row_h));
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        if full {
-                            if widgets::ghost_button_active(
-                                ui,
-                                &speed_label,
-                                Some(Icon::Gauge),
-                                op,
-                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
-                            )
+                Vec2::new(side_w, row_h),
+                Layout::right_to_left(Align::Center),
+                |ui| {
+                    ui.set_min_size(Vec2::new(side_w, row_h));
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if full {
+                        if widgets::ghost_button_active(
+                            ui,
+                            &speed_label,
+                            Some(Icon::Gauge),
+                            op,
+                            (app.state.settings.playback_speed - 1.0).abs() > 0.001,
+                        )
+                        .clicked()
+                        {
+                            *open_speed = true;
+                        }
+                        if widgets::ghost_button(ui, app.t("Tags", "标签"), Some(Icon::Tag), op)
                             .clicked()
-                            {
-                                *open_speed = true;
-                            }
-                            if widgets::ghost_button(
-                                ui,
-                                app.t("Tags", "标签"),
-                                Some(Icon::Tag),
-                                op,
-                            )
+                        {
+                            *open_tags = true;
+                        }
+                        if widgets::ghost_button_active(
+                            ui,
+                            &desktop_label,
+                            Some(Icon::DesktopLyrics),
+                            op,
+                            app.state.settings.desktop_lyrics,
+                        )
+                        .on_hover_text(app.t(
+                            "Show or hide desktop lyrics. Size, opacity and lock are in Settings.",
+                            "显示或隐藏桌面歌词；字号、透明度和锁定在设置中调整。",
+                        ))
+                        .clicked()
+                        {
+                            *toggle_desktop = true;
+                        }
+                        if widgets::ghost_button(
+                            ui,
+                            app.t("Sleep timer", "睡眠定时"),
+                            Some(Icon::Clock),
+                            op,
+                        )
+                        .clicked()
+                        {
+                            *open_sleep = true;
+                        }
+                    } else if compact {
+                        if widgets::ghost_button_active(
+                            ui,
+                            &compact_speed,
+                            Some(Icon::Gauge),
+                            op,
+                            (app.state.settings.playback_speed - 1.0).abs() > 0.001,
+                        )
+                        .on_hover_text(speed_label.as_str())
+                        .clicked()
+                        {
+                            *open_speed = true;
+                        }
+                        if widgets::ghost_button(ui, app.t("Tags", "标签"), Some(Icon::Tag), op)
                             .clicked()
-                            {
-                                *open_tags = true;
-                            }
-                            if widgets::ghost_button_active(
-                                ui,
-                                &desktop_label,
-                                Some(Icon::DesktopLyrics),
-                                op,
-                                app.state.settings.desktop_lyrics,
-                            )
-                            .on_hover_text(app.t(
-                                "Show or hide desktop lyrics. Size, opacity and lock are in Settings.",
-                                "显示或隐藏桌面歌词；字号、透明度和锁定在设置中调整。",
-                            ))
-                            .clicked()
-                            {
-                                *toggle_desktop = true;
-                            }
-                            if widgets::ghost_button(
-                                ui,
-                                app.t("Sleep timer", "睡眠定时"),
-                                Some(Icon::Clock),
-                                op,
-                            )
-                            .clicked()
-                            {
-                                *open_sleep = true;
-                            }
-                        } else if compact {
-                            if widgets::ghost_button_active(
-                                ui,
-                                &compact_speed,
-                                Some(Icon::Gauge),
-                                op,
-                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
-                            )
-                            .on_hover_text(speed_label.as_str())
-                            .clicked()
-                            {
-                                *open_speed = true;
-                            }
-                            if widgets::ghost_button(ui, app.t("Tags", "标签"), Some(Icon::Tag), op)
-                                .clicked()
-                            {
-                                *open_tags = true;
-                            }
-                            if widgets::ghost_button_active(
-                                ui,
-                                &compact_desktop,
-                                Some(Icon::DesktopLyrics),
-                                op,
-                                app.state.settings.desktop_lyrics,
-                            )
-                            .on_hover_text(desktop_label)
-                            .clicked()
-                            {
-                                *toggle_desktop = true;
-                            }
-                            if widgets::ghost_button(
-                                ui,
-                                app.t("Sleep", "定时"),
-                                Some(Icon::Clock),
-                                op,
-                            )
+                        {
+                            *open_tags = true;
+                        }
+                        if widgets::ghost_button_active(
+                            ui,
+                            &compact_desktop,
+                            Some(Icon::DesktopLyrics),
+                            op,
+                            app.state.settings.desktop_lyrics,
+                        )
+                        .on_hover_text(desktop_label)
+                        .clicked()
+                        {
+                            *toggle_desktop = true;
+                        }
+                        if widgets::ghost_button(ui, app.t("Sleep", "定时"), Some(Icon::Clock), op)
                             .on_hover_text(app.t("Sleep timer", "睡眠定时"))
                             .clicked()
-                            {
-                                *open_sleep = true;
-                            }
-                        } else {
-                            if icons::icon_button_toggle(
-                                ui,
-                                Icon::Gauge,
-                                32.0,
-                                if (app.state.settings.playback_speed - 1.0).abs() > 0.001 {
-                                    app.palette.accent
-                                } else {
-                                    with_alpha(ink, 165)
-                                },
-                                with_alpha(ink, 18),
-                                &speed_label,
-                                (app.state.settings.playback_speed - 1.0).abs() > 0.001,
-                            )
-                            .clicked()
-                            {
-                                *open_speed = true;
-                            }
-                            if icons::icon_button(
-                                ui,
-                                Icon::Tag,
-                                32.0,
-                                with_alpha(ink, 165),
-                                with_alpha(ink, 18),
-                                app.t("Tags", "标签"),
-                            )
-                            .clicked()
-                            {
-                                *open_tags = true;
-                            }
-                            if icons::icon_button_toggle(
-                                ui,
-                                Icon::DesktopLyrics,
-                                32.0,
-                                if app.state.settings.desktop_lyrics {
-                                    app.palette.accent
-                                } else {
-                                    with_alpha(ink, 165)
-                                },
-                                with_alpha(ink, 18),
-                                &desktop_label,
-                                app.state.settings.desktop_lyrics,
-                            )
-                            .clicked()
-                            {
-                                *toggle_desktop = true;
-                            }
-                            if icons::icon_button(
-                                ui,
-                                Icon::Clock,
-                                32.0,
-                                with_alpha(ink, 165),
-                                with_alpha(ink, 18),
-                                app.t("Sleep timer", "睡眠定时"),
-                            )
-                            .clicked()
-                            {
-                                *open_sleep = true;
-                            }
+                        {
+                            *open_sleep = true;
                         }
-                    },
-                );
+                    } else {
+                        if icons::icon_button_toggle(
+                            ui,
+                            Icon::Gauge,
+                            32.0,
+                            if (app.state.settings.playback_speed - 1.0).abs() > 0.001 {
+                                app.palette.accent
+                            } else {
+                                with_alpha(ink, 165)
+                            },
+                            with_alpha(ink, 18),
+                            &speed_label,
+                            (app.state.settings.playback_speed - 1.0).abs() > 0.001,
+                        )
+                        .clicked()
+                        {
+                            *open_speed = true;
+                        }
+                        if icons::icon_button(
+                            ui,
+                            Icon::Tag,
+                            32.0,
+                            with_alpha(ink, 165),
+                            with_alpha(ink, 18),
+                            app.t("Tags", "标签"),
+                        )
+                        .clicked()
+                        {
+                            *open_tags = true;
+                        }
+                        if icons::icon_button_toggle(
+                            ui,
+                            Icon::DesktopLyrics,
+                            32.0,
+                            if app.state.settings.desktop_lyrics {
+                                app.palette.accent
+                            } else {
+                                with_alpha(ink, 165)
+                            },
+                            with_alpha(ink, 18),
+                            &desktop_label,
+                            app.state.settings.desktop_lyrics,
+                        )
+                        .clicked()
+                        {
+                            *toggle_desktop = true;
+                        }
+                        if icons::icon_button(
+                            ui,
+                            Icon::Clock,
+                            32.0,
+                            with_alpha(ink, 165),
+                            with_alpha(ink, 18),
+                            app.t("Sleep timer", "睡眠定时"),
+                        )
+                        .clicked()
+                        {
+                            *open_sleep = true;
+                        }
+                    }
+                },
+            );
         });
     });
 }
