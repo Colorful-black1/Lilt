@@ -374,6 +374,7 @@ data class BackupSettings(
     val songSort: String = "title",
     val songSortDescending: Boolean = false,
     val statsUnit: String = "auto",
+    val previousAlways: Boolean = false,
     val fadeInMs: Int = 0,
     val fadeOutMs: Int = 0,
     val sleepHours: Int = 1,
@@ -409,6 +410,7 @@ data class BackupSettings(
         put("songSort", songSort)
         put("songSortDescending", songSortDescending)
         put("statsUnit", statsUnit)
+        put("previousAlways", previousAlways)
         put("fadeInMs", fadeInMs)
         put("fadeOutMs", fadeOutMs)
         put("sleepHours", sleepHours)
@@ -468,6 +470,7 @@ data class BackupSettings(
             },
             songSortDescending = json.booleanOr("songSortDescending", false),
             statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
+            previousAlways = json.booleanOr("previousAlways", false),
             fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),
             fadeOutMs = json.intOr("fadeOutMs", 0, 0, 4_000),
             sleepHours = json.intOr("sleepHours", 1, 0, 23),

@@ -151,14 +151,7 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun previous() {
-        val c = controller ?: return
-        if (c.currentPosition > 10_000L) {
-            val wasPaused = !c.playWhenReady
-            c.seekTo(0L)
-            if (wasPaused) c.play()
-        } else {
-            c.seekToPreviousMediaItem()
-        }
+        controller?.seekToPrevious()
     }
 
     fun next() {

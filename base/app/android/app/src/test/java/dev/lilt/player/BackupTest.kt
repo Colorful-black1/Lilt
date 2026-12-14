@@ -19,6 +19,7 @@ import dev.lilt.player.data.resolveBackupSongIds
 import dev.lilt.player.data.toProfile
 import dev.lilt.player.data.unresolvedCount
 import dev.lilt.player.library.EQ_BANDS
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -70,6 +71,7 @@ class BackupTest {
             shuffle = true,
             repeatMode = "one",
             statsUnit = "hours",
+            previousAlways = true,
             fadeInMs = 750,
             floatingFontSize = 31.5f,
             floatingPlayedColor = 0xFF12AB34.toInt(),
@@ -109,6 +111,7 @@ class BackupTest {
         assertTrue(decoded.settings.shuffle)
         assertEquals("one", decoded.settings.repeatMode)
         assertEquals("hours", decoded.settings.statsUnit)
+        assertTrue(decoded.settings.previousAlways)
         assertEquals(31.5f, decoded.settings.floatingFontSize, 0.001f)
         assertEquals(0xFF12AB34.toInt(), decoded.settings.floatingPlayedColor)
         assertEquals(0xFFF0E6DC.toInt(), decoded.settings.floatingUnplayedColor)
@@ -116,6 +119,13 @@ class BackupTest {
         assertFalse(decoded.settings.lockScreenPlayer)
         assertEquals("headroom", decoded.eq?.preampMode)
         assertFalse(decoded.eq?.perDevice ?: true)
+    }
+
+    @Test
+    fun olderBackupDefaultsToRestartAfterTenSeconds() {
+        val json = JSONObject(sampleBackup().encode())
+        json.getJSONObject("settings").remove("previousAlways")
+        assertFalse(LiltBackup.decode(json.toString()).settings.previousAlways)
     }
 
     @Test

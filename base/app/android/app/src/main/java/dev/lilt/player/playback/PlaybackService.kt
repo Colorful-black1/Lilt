@@ -60,6 +60,7 @@ import dev.lilt.player.library.bassBoostDb
 import dev.lilt.player.library.clampFloatingFontSize
 import dev.lilt.player.library.floatingLyricProgress
 import dev.lilt.player.library.parseLrc
+import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.library.stopAfterShouldStop
 import dev.lilt.player.widget.WidgetRenderer
 import kotlinx.coroutines.CoroutineScope
@@ -156,15 +157,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun previous() {
-            val exo = player ?: return
-            val controls = playback ?: return
-            if (exo.currentPosition > 10_000L) {
-                exo.seekTo(0)
-                // Restarting the current track is still a play action.
-                if (!exo.playWhenReady) controls.play()
-            } else {
-                controls.seekToPreviousMediaItem()
-            }
+            playback?.seekToPrevious()
         }
 
         override fun next() {
@@ -977,19 +970,24 @@ class PlaybackService : MediaSessionService() {
             if (resume) play()
         }
 
-        override fun seekToPreviousMediaItem() {
-            cancelFade()
-            setVolumeNow(1f)
-            val resume = !playWhenReady
-            super.seekToPreviousMediaItem()
-            if (resume) play()
-        }
+        // Both Media3 previous commands share one rule, including commands
+        // from notifications, headsets and controllers outside the activity.
+        override fun seekToPreviousMediaItem() = performPrevious()
 
-        override fun seekToPrevious() {
+        override fun seekToPrevious() = performPrevious()
+
+        private fun performPrevious() {
+            if (mediaItemCount == 0) return
             cancelFade()
             setVolumeNow(1f)
             val resume = !playWhenReady
-            super.seekToPrevious()
+            setStopAfter(false)
+            clearAbLoop()
+            if (restartOnPrevious(currentPosition, settingsPrefs.getBoolean("previous_always", false))) {
+                super.seekTo(0L)
+            } else {
+                super.seekToPreviousMediaItem()
+            }
             if (resume) play()
         }
 

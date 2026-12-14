@@ -42,15 +42,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                                 }
                             }
                             ACTION_NEXT -> controller.seekToNextMediaItem()
-                            ACTION_PREVIOUS -> {
-                                if (controller.currentPosition > 10_000L) {
-                                    val wasPaused = !controller.playWhenReady
-                                    controller.seekTo(0L)
-                                    if (wasPaused) controller.play()
-                                } else {
-                                    controller.seekToPreviousMediaItem()
-                                }
-                            }
+                            ACTION_PREVIOUS -> controller.seekToPrevious()
                         }
                     }
                     controller.release()

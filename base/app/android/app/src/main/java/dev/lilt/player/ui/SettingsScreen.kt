@@ -168,6 +168,7 @@ fun SettingsScreen(
     val includeOnly by vm.includeOnly.collectAsStateWithLifecycle()
     val conflict by vm.queueConflict.collectAsStateWithLifecycle()
     val rememberPositions by vm.rememberQueuePositions.collectAsStateWithLifecycle()
+    val previousAlways by vm.previousAlways.collectAsStateWithLifecycle()
     val fadeIn by vm.fadeInMs.collectAsStateWithLifecycle()
     val fadeOut by vm.fadeOutMs.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
@@ -538,6 +539,15 @@ fun SettingsScreen(
                     body = t("Ten bands, stored for this phone.", "十段均衡，保存在本机。"),
                     onClick = onOpenEqualizer,
                 )
+                SettingLabel(
+                    t("Previous button", "上一首按钮"),
+                    t("Always go back, or restart after 10 seconds. Applies to app and system controls.",
+                        "总是上一首，或播放超过 10 秒后重播。应用内与系统媒体控制均生效。"),
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoicePill(t("Restart after 10s", "10 秒后重播"), selected = !previousAlways) { vm.setPreviousAlways(false) }
+                    ChoicePill(t("Always previous", "总是上一首"), selected = previousAlways) { vm.setPreviousAlways(true) }
+                }
                 FadeSlider(
                     title = t("Fade in on play", "播放淡入"),
                     valueMs = fadeIn,
@@ -1620,6 +1630,7 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
                 t("Named queues with M3U import and export", "命名队列与 M3U 导入导出"),
                 t("Playlists, full sleep timer and playback speed", "歌单、完整睡眠定时与播放速度"),
                 t("Play/pause fades and queue position memory", "播放/暂停淡入淡出与队列位置记忆"),
+                t("Configurable previous button across app and system controls", "应用内与系统媒体控制统一的上一首规则设置"),
                 t("Ten-band equalizer with preamp, bass, balance and per-device profiles", "十段均衡器，支持前级、低音、平衡与按设备配置"),
                 t("Folder include and exclude rules", "文件夹包含与排除规则"),
                 t("English and Chinese interface", "中文与英文界面"),
@@ -1634,8 +1645,8 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
             Text(t("Not in this build", "本版本未包含"), style = MaterialTheme.typography.titleLarge)
             Text(
                 t(
-                    "Batch tag editing, cover replacement, embedded ReplayGain writing, Android Auto and cast are not part of this build. They stay on the later list instead of being replaced with fake data.",
-                    "批量标签编辑、封面替换、ReplayGain 写入、Android Auto 与投屏尚未包含。它们保留在后续清单中，而不是用假数据代替。",
+                    "Batch tag editing, cover replacement, ReplayGain, scheduled day/night themes, Android Auto and cast are not available yet. Playlists and queues can be reordered with move up/down actions.",
+                    "暂不支持批量标签编辑、封面替换、ReplayGain、定时昼夜主题、Android Auto 和投屏。歌单与队列可通过上移、下移调整顺序。",
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

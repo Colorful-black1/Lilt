@@ -204,6 +204,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val songSort = settings.songSort
     val songSortDescending = settings.songSortDescending
     val statsUnit = settings.statsUnit
+    val previousAlways = settings.previousAlways
     val fadeInMs = settings.fadeInMs
     val fadeOutMs = settings.fadeOutMs
     val sleepHours = settings.sleepHours
@@ -750,18 +751,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The original restarts the current track after ten seconds. */
+    /** All previous controls use the service's persisted rule. */
     fun previous() {
         _stopAfterNotice.value = false
-        val player = controller ?: return
-        if (player.currentPosition > 10_000L) {
-            val wasPaused = !player.playWhenReady
-            player.seekTo(0)
-            // A previous command after pause must resume the restarted track.
-            if (wasPaused) player.play()
-        } else {
-            player.seekToPreviousMediaItem()
-        }
+        controller?.seekToPrevious()
     }
 
     fun seekTo(positionMs: Long) {
@@ -1106,6 +1099,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun setPreviousAlways(value: Boolean) = settings.setPreviousAlways(value)
     fun setFadeInMs(value: Int) = settings.setFadeInMs(value)
     fun setFadeOutMs(value: Int) = settings.setFadeOutMs(value)
 

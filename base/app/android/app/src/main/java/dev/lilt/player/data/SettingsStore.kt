@@ -47,6 +47,7 @@ class SettingsStore(context: Context) {
     /** `auto`, `minutes` or `hours`. */
     val statsUnit: StateFlow<String> =
         MutableStateFlow(normalizeStatsUnit(prefs.getString("stats_unit", "auto")))
+    val previousAlways: StateFlow<Boolean> = MutableStateFlow(prefs.getBoolean("previous_always", false))
     val fadeInMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_in_ms", 0))
     val fadeOutMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_out_ms", 0))
     val sleepHours: StateFlow<Int> = MutableStateFlow(prefs.getInt("sleep_hours", 1))
@@ -230,6 +231,11 @@ class SettingsStore(context: Context) {
     }
 
     /** Fade lengths are kept in 250 ms steps between off and four seconds. */
+    fun setPreviousAlways(value: Boolean) {
+        prefs.edit { putBoolean("previous_always", value) }
+        (previousAlways as MutableStateFlow).value = value
+    }
+
     fun setFadeInMs(value: Int) {
         val cleaned = ((value.coerceIn(0, 4_000) + 125) / 250) * 250
         prefs.edit { putInt("fade_in_ms", cleaned) }
@@ -392,6 +398,7 @@ class SettingsStore(context: Context) {
         songSort = songSort.value,
         songSortDescending = songSortDescending.value,
         statsUnit = statsUnit.value,
+        previousAlways = previousAlways.value,
         fadeInMs = fadeInMs.value,
         fadeOutMs = fadeOutMs.value,
         sleepHours = sleepHours.value,
@@ -429,6 +436,7 @@ class SettingsStore(context: Context) {
         setSongSort(backup.songSort)
         setSongSortDescending(backup.songSortDescending)
         setStatsUnit(backup.statsUnit)
+        setPreviousAlways(backup.previousAlways)
         setFadeInMs(backup.fadeInMs)
         setFadeOutMs(backup.fadeOutMs)
         setSleepDefaults(

@@ -1,5 +1,6 @@
 package dev.lilt.player
 
+import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.library.abLoopReady
 import dev.lilt.player.library.abLoopShouldJump
 import dev.lilt.player.library.projectPlaybackPosition
@@ -10,6 +11,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackToolsTest {
+    @Test
+    fun previousRuleUsesStrictTenSecondBoundaryAndAlwaysOption() {
+        for (position in listOf(-1L, 0L, 9_999L, 10_000L)) {
+            assertFalse(restartOnPrevious(position, false))
+        }
+        assertTrue(restartOnPrevious(10_001L, false))
+        assertTrue(restartOnPrevious(180_000L, false))
+        for (position in listOf(0L, 10_000L, 10_001L, 180_000L)) {
+            assertFalse(restartOnPrevious(position, true))
+        }
+    }
+
     @Test
     fun abLoopNeedsAAndLaterB() {
         assertFalse(abLoopReady(-1L, 5_000L))

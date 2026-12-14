@@ -1,5 +1,9 @@
 package dev.lilt.player.library
 
+/** Same strict ten-second boundary as the desktop previous button. */
+fun restartOnPrevious(positionMs: Long, alwaysPrevious: Boolean): Boolean =
+    !alwaysPrevious && positionMs > 10_000L
+
 /** True when both markers are present and B is later than A. */
 fun abLoopReady(startMs: Long, endMs: Long): Boolean =
     startMs >= 0L && endMs > startMs
