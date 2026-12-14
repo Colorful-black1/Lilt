@@ -41,9 +41,9 @@ class SettingsStore(context: Context) {
         MutableStateFlow(normalizeRepeatMode(prefs.getString("repeat_mode", "off")))
     val activeQueueId: StateFlow<Long> = MutableStateFlow(prefs.getLong("active_queue", -1L))
     val songSort: StateFlow<String> =
-        MutableStateFlow(prefs.getString("song_sort", "title") ?: "title")
+        MutableStateFlow(prefs.getString("song_sort", "date_added") ?: "date_added")
     val songSortDescending: StateFlow<Boolean> =
-        MutableStateFlow(prefs.getBoolean("song_sort_desc", false))
+        MutableStateFlow(prefs.getBoolean("song_sort_desc", true))
     /** `auto`, `minutes` or `hours`. */
     val statsUnit: StateFlow<String> =
         MutableStateFlow(normalizeStatsUnit(prefs.getString("stats_unit", "auto")))

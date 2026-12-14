@@ -371,8 +371,8 @@ data class BackupSettings(
     val playbackSpeed: Float = 1f,
     val shuffle: Boolean = false,
     val repeatMode: String = "off",
-    val songSort: String = "title",
-    val songSortDescending: Boolean = false,
+    val songSort: String = "date_added",
+    val songSortDescending: Boolean = true,
     val statsUnit: String = "auto",
     val previousAlways: Boolean = false,
     val fadeInMs: Int = 0,
@@ -450,7 +450,7 @@ data class BackupSettings(
             playbackSpeed = json.floatOr("playbackSpeed", 1f, 0.5f, 3f),
             shuffle = json.booleanOr("shuffle", false),
             repeatMode = normalizeRepeatMode(json.stringOr("repeatMode", "off")),
-            songSort = json.stringOr("songSort", "title").let { value ->
+            songSort = json.stringOr("songSort", "date_added").let { value ->
                 if (value in setOf(
                         "title",
                         "artist",
@@ -465,10 +465,10 @@ data class BackupSettings(
                 ) {
                     value
                 } else {
-                    "title"
+                    "date_added"
                 }
             },
-            songSortDescending = json.booleanOr("songSortDescending", false),
+            songSortDescending = json.booleanOr("songSortDescending", true),
             statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
             previousAlways = json.booleanOr("previousAlways", false),
             fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),

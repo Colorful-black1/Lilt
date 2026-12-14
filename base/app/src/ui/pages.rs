@@ -715,32 +715,43 @@ fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
 
 fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     let label = sort_label(app, app.sort);
+    let selected = format!("{label} {}", if app.sort_desc { "↓" } else { "↑" });
+    #[cfg(debug_assertions)]
+    if std::env::var_os("LILT_SORT_MENU").is_some() {
+        // Screenshot automation: open the sort picker without a click.
+        let button_id = ui.make_persistent_id(egui::IdSalt::new("sort_combo"));
+        egui::Popup::open_id(ui.ctx(), button_id.with("popup"));
+    }
     egui::ComboBox::from_id_salt("sort_combo")
-        .selected_text(RichText::new(label).size(11.0).color(palette.muted))
+        .selected_text(RichText::new(selected).size(11.0).color(palette.muted))
         .width(130.0)
         .show_ui(ui, |ui| {
             for sort in SortMode::ALL {
-                if ui
-                    .selectable_label(app.sort == sort, sort_label(app, sort))
-                    .clicked()
-                {
-                    app.sort = sort;
-                    app.sort_desc = false;
+                let active = app.sort == sort;
+                let text = if active {
+                    format!(
+                        "{} {}",
+                        sort_label(app, sort),
+                        if app.sort_desc { "↓" } else { "↑" }
+                    )
+                } else {
+                    sort_label(app, sort).to_owned()
+                };
+                if ui.selectable_label(active, text).clicked() {
+                    if active {
+                        // Tapping the current field flips its direction and
+                        // keeps the menu open so the next tap can flip back.
+                        app.sort_desc = !app.sort_desc;
+                    } else {
+                        app.sort = sort;
+                        app.sort_desc = sort.default_descending();
+                        ui.close();
+                    }
                     // A pending A-Z jump belongs to the previous order; the
                     // letters it names may not even exist after switching to a
                     // non-alphabetical sort.
                     app.jump_letter = None;
-                    ui.close();
                 }
-            }
-            ui.separator();
-            if ui
-                .selectable_label(app.sort_desc, app.t("Descending", "降序"))
-                .clicked()
-            {
-                app.sort_desc = !app.sort_desc;
-                app.jump_letter = None;
-                ui.close();
             }
         });
 }

@@ -75,6 +75,7 @@ import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.FolderNode
 import dev.lilt.player.library.FolderTree
 import dev.lilt.player.library.SongSort
+import dev.lilt.player.library.resolveSongSort
 import dev.lilt.player.library.sortSongs
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -629,13 +630,14 @@ private fun FolderBrowser(
                             sort = sort,
                             descending = descending,
                             onDismiss = { sortMenu = false },
-                            onSort = {
-                                vm.setSongSort(it.id)
-                                sortMenu = false
-                            },
-                            onToggleDirection = {
-                                vm.setSongSortDescending(!descending)
-                                sortMenu = false
+                            onPickSort = { picked ->
+                                val (nextSort, nextDescending) =
+                                    resolveSongSort(sort, descending, picked)
+                                if (nextSort != sort) vm.setSongSort(nextSort.id)
+                                if (nextDescending != descending) {
+                                    vm.setSongSortDescending(nextDescending)
+                                }
+                                if (picked != sort) sortMenu = false
                             },
                         )
                     }

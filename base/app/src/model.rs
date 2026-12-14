@@ -405,11 +405,11 @@ impl DeviceProfile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SortMode {
-    #[default]
     Title,
     Artist,
     Album,
     Duration,
+    #[default]
     DateAdded,
     LastPlayed,
     Plays,
@@ -429,6 +429,16 @@ impl SortMode {
         SortMode::Track,
         SortMode::Filename,
     ];
+
+    /// Direction the field reads best in when it is picked for the first time.
+    /// Dates and counts start newest/most first; text and numbered tracks start
+    /// at the beginning.
+    pub fn default_descending(self) -> bool {
+        matches!(
+            self,
+            SortMode::DateAdded | SortMode::LastPlayed | SortMode::Plays
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1454,6 +1464,17 @@ mod tests {
         assert_eq!(format_duration(0.0), "0:00");
         assert_eq!(format_duration(65.4), "1:05");
         assert_eq!(format_duration(3661.0), "1:01:01");
+    }
+
+    #[test]
+    fn sort_fields_choose_a_natural_direction() {
+        assert_eq!(SortMode::default(), SortMode::DateAdded);
+        assert!(SortMode::DateAdded.default_descending());
+        assert!(SortMode::LastPlayed.default_descending());
+        assert!(SortMode::Plays.default_descending());
+        assert!(!SortMode::Title.default_descending());
+        assert!(!SortMode::Artist.default_descending());
+        assert!(!SortMode::Duration.default_descending());
     }
 
     #[test]

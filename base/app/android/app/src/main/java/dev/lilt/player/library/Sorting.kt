@@ -17,9 +17,28 @@ enum class SongSort(val id: String) {
     ;
 
     companion object {
-        fun fromId(id: String): SongSort = entries.firstOrNull { it.id == id } ?: Title
+        fun fromId(id: String): SongSort = entries.firstOrNull { it.id == id } ?: DateAdded
     }
 }
+
+/** Direction a field reads best in when it is picked for the first time. */
+val SongSort.naturalDescending: Boolean
+    get() = when (this) {
+        SongSort.DateAdded, SongSort.PlayCount, SongSort.LastPlayed -> true
+        else -> false
+    }
+
+/**
+ * Tapping the active field flips its direction; tapping another field selects
+ * it in its natural direction. [current] and [descending] come from the saved
+ * preference, so repeated taps keep cycling without a separate direction row.
+ */
+fun resolveSongSort(
+    current: SongSort,
+    descending: Boolean,
+    tapped: SongSort,
+): Pair<SongSort, Boolean> =
+    if (tapped == current) tapped to !descending else tapped to tapped.naturalDescending
 
 private fun text(value: String): String = PinyinSort.sortKey(value)
 

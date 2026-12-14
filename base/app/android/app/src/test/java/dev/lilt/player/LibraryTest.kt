@@ -29,10 +29,12 @@ import dev.lilt.player.library.widgetTimeLabel
 import dev.lilt.player.library.lyricsPositionMs
 import dev.lilt.player.library.lyricsSeekMs
 import dev.lilt.player.library.movedItem
+import dev.lilt.player.library.naturalDescending
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.parseTagNumber
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
+import dev.lilt.player.library.resolveSongSort
 import dev.lilt.player.library.searchLibrary
 import dev.lilt.player.library.sortSongs
 import dev.lilt.player.library.withTagOverride
@@ -204,6 +206,45 @@ class LibraryTest {
         )
         val sorted = sortSongs(songs, emptyMap(), SongSort.DateAdded, descending = true)
         assertEquals(listOf(2L, 3L, 1L), sorted.map { it.mediaId })
+    }
+
+    @Test
+    fun sortFieldsKnowTheirNaturalDirection() {
+        assertTrue(SongSort.DateAdded.naturalDescending)
+        assertTrue(SongSort.PlayCount.naturalDescending)
+        assertTrue(SongSort.LastPlayed.naturalDescending)
+        assertFalse(SongSort.Title.naturalDescending)
+        assertFalse(SongSort.Artist.naturalDescending)
+        assertFalse(SongSort.Duration.naturalDescending)
+    }
+
+    @Test
+    fun tappingTheActiveSortFlipsItsDirection() {
+        assertEquals(
+            SongSort.DateAdded to false,
+            resolveSongSort(SongSort.DateAdded, descending = true, tapped = SongSort.DateAdded),
+        )
+        assertEquals(
+            SongSort.Title to true,
+            resolveSongSort(SongSort.Title, descending = false, tapped = SongSort.Title),
+        )
+    }
+
+    @Test
+    fun pickingAnotherSortUsesItsNaturalDirection() {
+        assertEquals(
+            SongSort.DateAdded to true,
+            resolveSongSort(SongSort.Title, descending = false, tapped = SongSort.DateAdded),
+        )
+        assertEquals(
+            SongSort.Title to false,
+            resolveSongSort(SongSort.DateAdded, descending = true, tapped = SongSort.Title),
+        )
+    }
+
+    @Test
+    fun unknownSortIdsFallBackToNewestFirst() {
+        assertEquals(SongSort.DateAdded, SongSort.fromId("not-a-sort"))
     }
 
     @Test

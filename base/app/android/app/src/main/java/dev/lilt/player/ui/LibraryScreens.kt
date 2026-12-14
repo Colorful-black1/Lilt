@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -87,6 +89,7 @@ import dev.lilt.player.library.LibraryGroups
 import dev.lilt.player.library.PinyinSort
 import dev.lilt.player.library.SongSort
 import dev.lilt.player.library.letterForSong
+import dev.lilt.player.library.resolveSongSort
 import dev.lilt.player.library.sortSongs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -270,8 +273,11 @@ fun LibraryBrowser(
                 countLabel = songCountLabel(songs.size),
                 sort = sort,
                 descending = descending,
-                onSort = { vm.setSongSort(it.id) },
-                onToggleDirection = { vm.setSongSortDescending(!descending) },
+                onPickSort = { tapped ->
+                    val (nextSort, nextDescending) = resolveSongSort(sort, descending, tapped)
+                    if (nextSort != sort) vm.setSongSort(nextSort.id)
+                    if (nextDescending != descending) vm.setSongSortDescending(nextDescending)
+                },
                 subtitle = { null },
                 selection = commonSelection,
                 onPlay = { list, index -> vm.playSongs(list, index) },
@@ -303,8 +309,11 @@ fun LibraryBrowser(
                     countLabel = songCountLabel(favorites.size),
                     sort = sort,
                     descending = descending,
-                    onSort = { vm.setSongSort(it.id) },
-                    onToggleDirection = { vm.setSongSortDescending(!descending) },
+                    onPickSort = { tapped ->
+                        val (nextSort, nextDescending) = resolveSongSort(sort, descending, tapped)
+                        if (nextSort != sort) vm.setSongSort(nextSort.id)
+                        if (nextDescending != descending) vm.setSongSortDescending(nextDescending)
+                    },
                     subtitle = { null },
                     selection = commonSelection,
                     onPlay = { list, index -> vm.playSongs(list, index) },
@@ -323,8 +332,7 @@ fun LibraryBrowser(
                 countLabel = recentCountLabel(recent.size),
                 sort = null,
                 descending = false,
-                onSort = {},
-                onToggleDirection = {},
+                onPickSort = {},
                 subtitle = { song -> recentLabels[song.mediaId] },
                 selection = commonSelection,
                 onPlay = { list, index -> vm.playSongs(list, index) },
@@ -342,8 +350,7 @@ fun LibraryBrowser(
                 countLabel = playedSongCountLabel(mostPlayed.size),
                 sort = null,
                 descending = true,
-                onSort = {},
-                onToggleDirection = {},
+                onPickSort = {},
                 subtitle = { song -> playLabels[song.mediaId] },
                 selection = commonSelection,
                 onPlay = { list, index -> vm.playSongs(list, index) },
@@ -414,8 +421,7 @@ private fun SongListSection(
     countLabel: String,
     sort: SongSort?,
     descending: Boolean,
-    onSort: (SongSort) -> Unit,
-    onToggleDirection: () -> Unit,
+    onPickSort: (SongSort) -> Unit,
     subtitle: (SongEntity) -> String?,
     selection: SelectionCallbacks,
     onPlay: (List<SongEntity>, Int) -> Unit,
@@ -516,13 +522,13 @@ private fun SongListSection(
                                     sort = sort,
                                     descending = descending,
                                     onDismiss = { sortMenu = false },
-                                    onSort = {
-                                        onSort(it)
-                                        sortMenu = false
-                                    },
-                                    onToggleDirection = {
-                                        onToggleDirection()
-                                        sortMenu = false
+                                    onPickSort = { picked ->
+                                        onPickSort(picked)
+                                        // Keeping the menu open while the active field
+                                        // flips lets the arrow be tapped again for the
+                                        // opposite direction. Picking a different field
+                                        // is a finished choice, so close the menu.
+                                        if (picked != sort) sortMenu = false
                                     },
                                 )
                             }
@@ -676,30 +682,37 @@ fun SortMenu(
     sort: SongSort,
     descending: Boolean,
     onDismiss: () -> Unit,
-    onSort: (SongSort) -> Unit,
-    onToggleDirection: () -> Unit,
+    onPickSort: (SongSort) -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    if (descending) t("Descending", "降序") else t("Ascending", "升序"),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            },
-            onClick = onToggleDirection,
-        )
         SongSort.entries.forEach { option ->
+            val selected = option == sort
             DropdownMenuItem(
                 text = {
-                    Text(
-                        sortLabel(option),
-                        fontWeight = if (option == sort) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (option == sort) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            sortLabel(option),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                if (descending) Icons.Rounded.KeyboardArrowDown
+                                else Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = if (descending) {
+                                    t("Descending", "降序")
+                                } else {
+                                    t("Ascending", "升序")
+                                },
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 },
-                onClick = { onSort(option) },
+                onClick = { onPickSort(option) },
             )
         }
     }
