@@ -175,6 +175,9 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                             .desired_width((search_width - 72.0).max(60.0))
                             .text_color(palette.text),
                     );
+                    if response.changed() {
+                        app.search_group = crate::app::SearchGroup::All;
+                    }
                     if app.search_focus {
                         response.request_focus();
                         app.search_focus = false;

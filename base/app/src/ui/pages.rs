@@ -1,4 +1,4 @@
-use crate::app::{filter_and_sort, sort_song_indices, LiltApp, Modal};
+use crate::app::{filter_and_sort, sort_song_indices, LiltApp, Modal, SearchGroup};
 use crate::audio::AudioEngine;
 use crate::i18n::{albums, songs_lower, tracks};
 use crate::icons::{self, Icon};
@@ -3557,23 +3557,116 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             Icon::Search,
             app.t("No matches", "没有匹配项"),
             app.t(
-                "Try another title, artist or folder name.",
-                "试试其他标题、艺术家或文件夹名。",
+                "Check spelling, try an artist, file name or pinyin, or browse your folders.",
+                "检查拼写，试试歌手名、文件名或拼音，也可以清空搜索浏览文件夹。",
             ),
             palette,
+        );
+        if widgets::text_button(ui, app.t("Clear search", "清空搜索"), palette, true).clicked()
+        {
+            app.search.clear();
+        }
+        if widgets::text_button(ui, app.t("Browse folders", "浏览文件夹"), palette, true).clicked()
+        {
+            app.navigate(Page::Folders);
+        }
+        return;
+    }
+    let groups = [
+        (
+            SearchGroup::All,
+            app.t("All", "全部"),
+            results.songs.len()
+                + results.albums.len()
+                + results.artists.len()
+                + results.folders.len()
+                + results.playlists.len(),
+        ),
+        (
+            SearchGroup::Songs,
+            app.t("Songs", "歌曲"),
+            results.songs.len(),
+        ),
+        (
+            SearchGroup::Albums,
+            app.t("Albums", "专辑"),
+            results.albums.len(),
+        ),
+        (
+            SearchGroup::Artists,
+            app.t("Artists", "艺术家"),
+            results.artists.len(),
+        ),
+        (
+            SearchGroup::Folders,
+            app.t("Folders", "文件夹"),
+            results.folders.len(),
+        ),
+        (
+            SearchGroup::Playlists,
+            app.t("Playlists", "歌单"),
+            results.playlists.len(),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (group, label, count) in groups {
+            if count > 0
+                && ui
+                    .selectable_label(app.search_group == group, format!("{label} ({count})"))
+                    .clicked()
+            {
+                app.search_group = group;
+            }
+        }
+    });
+    ui.add_space(8.0);
+    let selected = app.search_group;
+    let keys: Vec<String> = results
+        .songs
+        .iter()
+        .map(|i| app.songs[*i].key.clone())
+        .collect();
+    if selected == SearchGroup::Songs {
+        common::song_table_list(
+            app,
+            ui,
+            palette,
+            ("search_songs", &query),
+            &results.songs,
+            app.t("Search results", "搜索结果"),
+            &keys,
+            true,
+            false,
+            None,
+            None,
+            false,
         );
         return;
     }
     egui::ScrollArea::vertical()
-        .id_salt("search_scroll")
+        .id_salt(("search_scroll", &query, format!("{selected:?}")))
         .max_height(ui.available_height())
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            if !results.songs.is_empty() {
-                common::section_title(ui, palette, app.t("Songs", "歌曲"), "");
+            if !results.songs.is_empty()
+                && (selected == SearchGroup::All || selected == SearchGroup::Songs)
+            {
+                common::section_title(
+                    ui,
+                    palette,
+                    app.t("Songs", "歌曲"),
+                    &results.songs.len().to_string(),
+                );
+                if selected == SearchGroup::All
+                    && results.songs.len() > 12
+                    && widgets::text_button(ui, app.t("View all", "查看全部"), palette, true)
+                        .clicked()
+                {
+                    app.search_group = SearchGroup::Songs;
+                }
                 ui.add_space(5.0);
                 let indices: Vec<usize> = results.songs.iter().take(12).copied().collect();
-                let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
+                // Playback keeps the full result set, including rows outside the overview.
                 // Search results are capped at twelve rows and already live
                 // inside the page scroll, so the split header/row painter runs
                 // inline instead of nesting a second scroll area.
@@ -3592,11 +3685,29 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 );
                 ui.add_space(12.0);
             }
-            if !results.albums.is_empty() {
-                common::section_title(ui, palette, app.t("Albums", "专辑"), "");
+            if !results.albums.is_empty()
+                && (selected == SearchGroup::All || selected == SearchGroup::Albums)
+            {
+                common::section_title(
+                    ui,
+                    palette,
+                    app.t("Albums", "专辑"),
+                    &results.albums.len().to_string(),
+                );
+                if selected == SearchGroup::All
+                    && results.albums.len() > 8
+                    && widgets::text_button(ui, app.t("View all", "查看全部"), palette, true)
+                        .clicked()
+                {
+                    app.search_group = SearchGroup::Albums;
+                }
                 ui.add_space(5.0);
                 let albums = app.albums.clone();
-                for index in results.albums.iter().take(8) {
+                for index in results.albums.iter().take(if selected == SearchGroup::All {
+                    8
+                } else {
+                    usize::MAX
+                }) {
                     let album = &albums[*index];
                     let (rect, response) = ui
                         .allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
@@ -3638,11 +3749,33 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
                 ui.add_space(8.0);
             }
-            if !results.artists.is_empty() {
-                common::section_title(ui, palette, app.t("Artists", "艺术家"), "");
+            if !results.artists.is_empty()
+                && (selected == SearchGroup::All || selected == SearchGroup::Artists)
+            {
+                common::section_title(
+                    ui,
+                    palette,
+                    app.t("Artists", "艺术家"),
+                    &results.artists.len().to_string(),
+                );
+                if selected == SearchGroup::All
+                    && results.artists.len() > 8
+                    && widgets::text_button(ui, app.t("View all", "查看全部"), palette, true)
+                        .clicked()
+                {
+                    app.search_group = SearchGroup::Artists;
+                }
                 ui.add_space(4.0);
                 let artists = app.artists.clone();
-                for index in results.artists.iter().take(8) {
+                for index in results
+                    .artists
+                    .iter()
+                    .take(if selected == SearchGroup::All {
+                        8
+                    } else {
+                        usize::MAX
+                    })
+                {
                     let artist = &artists[*index];
                     let artist_label = format!(
                         "{}  ·  {}",
@@ -3657,11 +3790,29 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
                 ui.add_space(8.0);
             }
-            if !results.folders.is_empty() {
-                common::section_title(ui, palette, app.t("Folders", "文件夹"), "");
+            if !results.folders.is_empty()
+                && (selected == SearchGroup::All || selected == SearchGroup::Folders)
+            {
+                common::section_title(
+                    ui,
+                    palette,
+                    app.t("Folders", "文件夹"),
+                    &results.folders.len().to_string(),
+                );
+                if selected == SearchGroup::All
+                    && results.folders.len() > 8
+                    && widgets::text_button(ui, app.t("View all", "查看全部"), palette, true)
+                        .clicked()
+                {
+                    app.search_group = SearchGroup::Folders;
+                }
                 ui.add_space(4.0);
                 let folders = results.folders.clone();
-                for path in folders.iter().take(8) {
+                for path in folders.iter().take(if selected == SearchGroup::All {
+                    8
+                } else {
+                    usize::MAX
+                }) {
                     let name = path
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
@@ -3673,18 +3824,41 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 }
                 ui.add_space(8.0);
             }
-            if !results.playlists.is_empty() {
-                common::section_title(ui, palette, app.t("Playlists", "歌单"), "");
+            if !results.playlists.is_empty()
+                && (selected == SearchGroup::All || selected == SearchGroup::Playlists)
+            {
+                common::section_title(
+                    ui,
+                    palette,
+                    app.t("Playlists", "歌单"),
+                    &results.playlists.len().to_string(),
+                );
+                if selected == SearchGroup::All
+                    && results.playlists.len() > 8
+                    && widgets::text_button(ui, app.t("View all", "查看全部"), palette, true)
+                        .clicked()
+                {
+                    app.search_group = SearchGroup::Playlists;
+                }
                 ui.add_space(4.0);
                 let playlists = app.state.playlists.clone();
-                for id in &results.playlists {
+                for id in results
+                    .playlists
+                    .iter()
+                    .take(if selected == SearchGroup::All {
+                        8
+                    } else {
+                        usize::MAX
+                    })
+                {
                     if let Some(playlist) = playlists.iter().find(|p| p.id == *id) {
                         let playlist_label = format!(
                             "{}  ·  {}",
                             playlist.name,
                             tracks(app.lang(), playlist.songs.len())
                         );
-                        if crate::widgets::text_button(ui, &playlist_label, palette, true).clicked() {
+                        if crate::widgets::text_button(ui, &playlist_label, palette, true).clicked()
+                        {
                             app.page = Page::Playlists;
                             app.open_playlist(playlist.id);
                             app.search.clear();

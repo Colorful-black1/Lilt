@@ -25,7 +25,7 @@ data class SearchResults(
 
 /**
  * Offline search across the five local groups. Matching is case-insensitive
- * substring matching; blank queries return an empty result.
+ * literal, full pinyin and Han initial matching, ranked by precision.
  */
 fun searchLibrary(
     songs: List<SongEntity>,
@@ -35,23 +35,30 @@ fun searchLibrary(
     val needle = query.trim().lowercase(Locale.ROOT)
     if (needle.isEmpty()) return SearchResults()
 
-    fun matches(value: String): Boolean = value.lowercase(Locale.ROOT).contains(needle)
+    fun rank(value: String): Int? = PinyinSort.searchRank(value, needle)
 
-    val songHits = songs.filter {
-        matches(it.title) || matches(it.artist) || matches(it.album) || matches(it.folder)
-    }
-    val albumHits = LibraryGroups.albums(songs).filter {
-        matches(it.name) || matches(it.artist)
-    }
-    val artistHits = LibraryGroups.artists(songs).filter { matches(it.name) }
-    val folderHits = songs.filter { matches(it.folder) }
+    val songHits = songs.mapNotNull { song ->
+        listOf(song.title, song.artist, song.album, song.folder, song.displayName)
+            .mapNotNull(::rank).minOrNull()?.let { it to song }
+    }.sortedWith(compareBy<Pair<Int, SongEntity>> { it.first }
+        .thenBy { PinyinSort.sortKey(it.second.title) }).map { it.second }
+    val albumHits = LibraryGroups.albums(songs).mapNotNull { group ->
+        listOfNotNull(rank(group.name), rank(group.artist)).minOrNull()?.let { it to group }
+    }.sortedBy { it.first }.map { it.second }
+    val artistHits = LibraryGroups.artists(songs).mapNotNull { group ->
+        rank(group.name)?.let { it to group }
+    }.sortedBy { it.first }.map { it.second }
+    val folderHits = songs.filter { rank(it.folder) != null }
         .groupBy { it.folder }
         .map { (path, tracks) -> FolderHit(path, tracks) }
-        .sortedBy { PinyinSort.sortKey(it.path) }
-    val playlistHits = playlists.filter { matches(it.name) }
+        .sortedWith(compareBy<FolderHit> { PinyinSort.searchRank(it.path, needle) ?: Int.MAX_VALUE }
+            .thenBy { PinyinSort.sortKey(it.path) })
+    val playlistHits = playlists.mapNotNull { playlist ->
+        rank(playlist.name)?.let { it to playlist }
+    }.sortedBy { it.first }.map { it.second }
 
     return SearchResults(
-        songs = songHits.sortedBy { PinyinSort.sortKey(it.title) },
+        songs = songHits,
         albums = albumHits,
         artists = artistHits,
         folders = folderHits,

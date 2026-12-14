@@ -246,6 +246,37 @@ class LibraryTest {
     }
 
     @Test
+    fun searchSupportsPinyinInitialsMixedInputAndFileNames() {
+        val tracks = listOf(song(1, title = "晴天").copy(artist = "周杰伦", album = "叶惠美", folder = "Music/华语"))
+        val playlists = listOf(PlaylistSummary(1, "睡前清单", 1, 1))
+        for (query in listOf("qing tian", "qt", "晴tian", "zjl", "TRACK1.MP3")) {
+            assertEquals(query, listOf(1L), searchLibrary(tracks, playlists, query).songs.map { it.mediaId })
+        }
+        assertEquals(1, searchLibrary(tracks, playlists, "yhm").albums.size)
+        assertEquals(1, searchLibrary(tracks, playlists, "zjl").artists.size)
+        assertEquals(1, searchLibrary(tracks, playlists, "huayu").folders.size)
+        assertEquals(1, searchLibrary(tracks, playlists, "sqqd").playlists.size)
+        assertTrue(searchLibrary(tracks, playlists, "---").isEmpty)
+        assertTrue(searchLibrary(tracks, playlists, "秋天").isEmpty)
+        assertTrue(searchLibrary(tracks, playlists, "青田").isEmpty)
+    }
+
+    @Test
+    fun searchRanksExactBeforePrefixAndSubstring() {
+        val hits = searchLibrary(listOf(song(1, title = "The Night"), song(2, title = "Night Train"), song(3, title = "Night")), emptyList(), "night")
+        assertEquals(listOf(3L, 2L, 1L), hits.songs.map { it.mediaId })
+    }
+
+    @Test
+    fun searchRetainsAllLargeLibraryResults() {
+        val tracks = (1L..10000L).map { song(it, title = "晴天 $it") }
+        val started = System.nanoTime()
+        val hits = searchLibrary(tracks, emptyList(), "qt")
+        assertEquals(10000, hits.songs.size)
+        println("Search 10000 tracks: ${(System.nanoTime() - started) / 1000000} ms")
+    }
+
+    @Test
     fun lrcParsesTimestampsFractionsAndMultipleTags() {
         val document = parseLrc(
             """

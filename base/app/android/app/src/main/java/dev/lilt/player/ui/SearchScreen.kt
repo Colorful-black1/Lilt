@@ -38,6 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,9 +77,13 @@ fun SearchScreen(
     val searchHistory by vm.searchHistory.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var playlistTarget by remember { mutableStateOf<SongEntity?>(null) }
-    val results = remember(songs, playlists, query) {
-        searchLibrary(songs, playlists, query)
+    val pending by produceState<Pair<String, SearchResults>?>(null, songs, playlists, query) {
+        value = null
+        val requested = query
+        if (requested.isNotBlank()) delay(120)
+        value = requested to withContext(Dispatchers.Default) { searchLibrary(songs, playlists, requested) }
     }
+    val results = pending?.takeIf { it.first == query }?.second
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var autoFocused by rememberSaveable { mutableStateOf(false) }
@@ -129,6 +138,7 @@ fun SearchScreen(
 
             val mode = when {
                 query.isBlank() -> 0
+                results == null -> 3
                 results.isEmpty -> 1
                 else -> 2
             }
@@ -157,12 +167,22 @@ fun SearchScreen(
                             onClear = vm::clearSearchHistory,
                         )
                     }
-                    1 -> EmptyState(
-                        title = t("No matches", "没有匹配项"),
-                        body = t("Try a shorter word or a different spelling.", "试试更短的关键词或不同拼写。"),
-                    )
+                    3 -> EmptyState(title = t("Searching…", "正在搜索…"), body = "")
+                    1 -> Column {
+                        TextButton(onClick = { query = "" }) { Text(t("Clear search", "清空搜索")) }
+                        TextButton(onClick = { query = ""; onBack() }) {
+                            Text(t("Return to library", "返回曲库"))
+                        }
+                        EmptyState(
+                            title = t("No matches", "没有匹配项"),
+                            body = t(
+                                "Check spelling, try an artist, file name or pinyin, or return to the library to browse folders.",
+                                "检查拼写，试试歌手名、文件名或拼音，也可以返回曲库浏览文件夹。",
+                            ),
+                        )
+                    }
                     else -> SearchResultList(
-                        results = results,
+                        results = results ?: SearchResults(),
                         query = query.trim(),
                         player = player,
                         favoriteIds = favoriteIds,
@@ -260,97 +280,113 @@ private fun SearchResultList(
     onOpenArtist: (String) -> Unit,
     record: () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (results.songs.isNotEmpty()) {
-            item { ResultHeader(t("Songs", "歌曲"), results.songs.size) }
-            items(results.songs, key = { "s${it.mediaId}" }) { song ->
-                SongRow(
-                    song = song,
-                    isCurrent = song.mediaId == player.mediaId,
-                    isFavorite = song.mediaId in favoriteIds,
-                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
-                    onClick = { onPlay(results.songs, results.songs.indexOf(song)) },
-                    onAction = { onSongAction(song, it) },
-                    highlight = query,
-                )
+    var selected by rememberSaveable(query) { mutableStateOf(0) }
+    val labels = listOf(t("All", "全部"), t("Songs", "歌曲"), t("Albums", "专辑"), t("Artists", "艺术家"), t("Folders", "文件夹"), t("Playlists", "歌单"))
+    val counts = listOf(results.total, results.songs.size, results.albums.size, results.artists.size, results.folders.size, results.playlists.size)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { index, label ->
+                if (counts[index] > 0) ChoicePill(label = "$label (${counts[index]})", selected = selected == index, onClick = { selected = index })
             }
         }
-        if (results.albums.isNotEmpty()) {
-            item { ResultHeader(t("Albums", "专辑"), results.albums.size) }
-            items(results.albums, key = { "a${it.name}|${it.albumId}" }) { album ->
-                AlbumRow(
-                    album = album,
-                    isCurrent = album.songs.any { it.mediaId == player.mediaId },
-                    onClick = {
-                        record()
-                        onOpenAlbum(album.name, album.albumId)
-                    },
-                    onPlay = {
-                        record()
-                        onPlay(album.songs, 0)
-                    },
-                )
+        key(query, selected) {
+            LazyColumn(Modifier.fillMaxSize()) {
+
+                if (results.songs.isNotEmpty() && (selected == 0 || selected == 1)) {
+                    item { ResultHeader(t("Songs", "歌曲"), results.songs.size, selected == 0 && results.songs.size > 5) { selected = 1 } }
+                    items(if (selected == 0) results.songs.take(5) else results.songs, key = { "s${it.mediaId}" }) { song ->
+                        SongRow(
+                            song = song,
+                            isCurrent = song.mediaId == player.mediaId,
+                            isFavorite = song.mediaId in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                            onClick = { onPlay(results.songs, results.songs.indexOf(song)) },
+                            onAction = { onSongAction(song, it) },
+                            highlight = query,
+                        )
+                    }
+                }
+                if (results.albums.isNotEmpty() && (selected == 0 || selected == 2)) {
+                    item { ResultHeader(t("Albums", "专辑"), results.albums.size, selected == 0 && results.albums.size > 5) { selected = 2 } }
+                    items(if (selected == 0) results.albums.take(5) else results.albums, key = { "a${it.name}|${it.albumId}" }) { album ->
+                        AlbumRow(
+                            album = album,
+                            isCurrent = album.songs.any { it.mediaId == player.mediaId },
+                            onClick = {
+                                record()
+                                onOpenAlbum(album.name, album.albumId)
+                            },
+                            onPlay = {
+                                record()
+                                onPlay(album.songs, 0)
+                            },
+                        )
+                    }
+                }
+                if (results.artists.isNotEmpty() && (selected == 0 || selected == 3)) {
+                    item { ResultHeader(t("Artists", "艺术家"), results.artists.size, selected == 0 && results.artists.size > 5) { selected = 3 } }
+                    items(if (selected == 0) results.artists.take(5) else results.artists, key = { "r${it.name}" }) { artist ->
+                        ArtistRow(
+                            artist = artist,
+                            isCurrent = artist.songs.any { it.mediaId == player.mediaId },
+                            onClick = {
+                                record()
+                                onOpenArtist(artist.name)
+                            },
+                            onPlay = {
+                                record()
+                                onPlay(artist.songs, 0)
+                            },
+                        )
+                    }
+                }
+                if (results.folders.isNotEmpty() && (selected == 0 || selected == 4)) {
+                    item { ResultHeader(t("Folders", "文件夹"), results.folders.size, selected == 0 && results.folders.size > 5) { selected = 4 } }
+                    items(if (selected == 0) results.folders.take(5) else results.folders, key = { "f${it.path}" }) { folder ->
+                        FolderRow(
+                            name = folder.name,
+                            trackCount = folder.songs.size,
+                            durationMs = totalDuration(folder.songs),
+                            seed = folder.path.hashCode().toLong(),
+                            onClick = {
+                                record()
+                                onPlay(folder.songs, 0)
+                            },
+                            onPlay = {
+                                record()
+                                onPlay(folder.songs, 0)
+                            },
+                        )
+                    }
+                }
+                if (results.playlists.isNotEmpty() && (selected == 0 || selected == 5)) {
+                    item { ResultHeader(t("Playlists", "歌单"), results.playlists.size, selected == 0 && results.playlists.size > 5) { selected = 5 } }
+                    items(if (selected == 0) results.playlists.take(5) else results.playlists, key = { "p${it.id}" }) { playlist ->
+                        PlaylistRow(
+                            playlist = playlist,
+                            onClick = { onOpenPlaylist(playlist.id) },
+                        )
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
-        if (results.artists.isNotEmpty()) {
-            item { ResultHeader(t("Artists", "艺术家"), results.artists.size) }
-            items(results.artists, key = { "r${it.name}" }) { artist ->
-                ArtistRow(
-                    artist = artist,
-                    isCurrent = artist.songs.any { it.mediaId == player.mediaId },
-                    onClick = {
-                        record()
-                        onOpenArtist(artist.name)
-                    },
-                    onPlay = {
-                        record()
-                        onPlay(artist.songs, 0)
-                    },
-                )
-            }
-        }
-        if (results.folders.isNotEmpty()) {
-            item { ResultHeader(t("Folders", "文件夹"), results.folders.size) }
-            items(results.folders, key = { "f${it.path}" }) { folder ->
-                FolderRow(
-                    name = folder.name,
-                    trackCount = folder.songs.size,
-                    durationMs = totalDuration(folder.songs),
-                    seed = folder.path.hashCode().toLong(),
-                    onClick = {
-                        record()
-                        onPlay(folder.songs, 0)
-                    },
-                    onPlay = {
-                        record()
-                        onPlay(folder.songs, 0)
-                    },
-                )
-            }
-        }
-        if (results.playlists.isNotEmpty()) {
-            item { ResultHeader(t("Playlists", "歌单"), results.playlists.size) }
-            items(results.playlists, key = { "p${it.id}" }) { playlist ->
-                PlaylistRow(
-                    playlist = playlist,
-                    onClick = { onOpenPlaylist(playlist.id) },
-                )
-            }
-        }
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun ResultHeader(label: String, count: Int) {
+private fun ResultHeader(label: String, count: Int, showAll: Boolean, onShowAll: () -> Unit) {
     SectionTitle(
         text = label,
         trailing = {
-            Text(
-                "$count",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showAll) TextButton(onClick = onShowAll) { Text(t("View all", "查看全部")) }
+                Text(
+                    "$count",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
     )
 }

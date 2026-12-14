@@ -1375,6 +1375,72 @@ pub fn pinyin_initial(text: &str) -> char {
     '#'
 }
 
+pub fn pinyin_search_rank(value: &str, query: &str) -> Option<u8> {
+    let value_raw = normalize_search(value);
+    let query_raw = normalize_search(query);
+    if query_raw.is_empty() {
+        return None;
+    }
+    if value_raw == query_raw {
+        return Some(0);
+    }
+    if value_raw.starts_with(&query_raw) {
+        return Some(1);
+    }
+    if value_raw.contains(&query_raw) {
+        return Some(2);
+    }
+
+    // A Chinese-only query must not expand to unrelated homophones or initials.
+    if !query.chars().any(|ch| ch.is_ascii_alphabetic()) {
+        return None;
+    }
+    let value_pinyin = normalize_search(&pinyin_sort_key(value));
+    let query_pinyin = normalize_search(&pinyin_sort_key(query));
+    if value_pinyin == query_pinyin {
+        return Some(3);
+    }
+    if value_pinyin.starts_with(&query_pinyin) {
+        return Some(4);
+    }
+    if value_pinyin.contains(&query_pinyin) {
+        return Some(5);
+    }
+
+    let value_initials = search_initials(value);
+    let query_initials = normalize_search(query);
+    if query_initials.chars().count() < 2 {
+        return None;
+    }
+    if value_initials.starts_with(&query_initials) {
+        Some(6)
+    } else if value_initials.contains(&query_initials) {
+        Some(7)
+    } else {
+        None
+    }
+}
+
+fn normalize_search(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn search_initials(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .map(|ch| {
+            ch.to_pinyin()
+                .map(|pinyin| pinyin.plain().chars().next().unwrap_or('#'))
+                .unwrap_or_else(|| ch.to_lowercase().next().unwrap_or('#'))
+        })
+        .collect()
+}
+
 pub fn chars_for_index(text: &str) -> char {
     pinyin_initial(text)
 }
@@ -1502,6 +1568,32 @@ mod tests {
         assert_eq!(chars_for_index("42"), '#');
         assert_eq!(chars_for_index("《夜曲》"), 'Y');
         assert_eq!(chars_for_index(""), '#');
+    }
+
+    #[test]
+    fn search_matches_pinyin_initials_and_mixed_chinese_queries() {
+        assert_eq!(pinyin_search_rank("晴天", "qing tian"), Some(3));
+        assert_eq!(pinyin_search_rank("周杰伦 - 晴天", "zjl"), Some(6));
+        assert_eq!(pinyin_search_rank("晴天", "晴tian"), Some(3));
+        assert_eq!(pinyin_search_rank("旧日", "晴天"), None);
+        assert_eq!(pinyin_search_rank("秋天", "晴天"), None);
+        assert_eq!(pinyin_search_rank("青田", "晴天"), None);
+        assert_eq!(pinyin_search_rank("晴天", "qt"), Some(6));
+        assert_eq!(pinyin_search_rank("Quiet Engine", "q"), Some(1));
+        assert_eq!(pinyin_search_rank("track.MP3", "TRACK.mp3"), Some(0));
+        assert_eq!(pinyin_search_rank("晴天", "---"), None);
+    }
+
+    #[test]
+    fn pinyin_search_keeps_large_result_sets_complete() {
+        let values: Vec<_> = (0..10_000).map(|i| format!("晴天 {i}")).collect();
+        let started = std::time::Instant::now();
+        let count = values
+            .iter()
+            .filter(|value| pinyin_search_rank(value, "qt").is_some())
+            .count();
+        assert_eq!(count, values.len());
+        println!("Pinyin matching 10000 titles: {:?}", started.elapsed());
     }
 
     #[test]

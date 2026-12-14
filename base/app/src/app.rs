@@ -212,6 +212,16 @@ pub enum ScanEvent {
     Failed(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchGroup {
+    All,
+    Songs,
+    Albums,
+    Artists,
+    Folders,
+    Playlists,
+}
+
 /// A running play/pause fade. The target runs these on short-lived threads
 /// (`vb`/`ub`) with a 100 ms tick and integer volume steps 0…100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,6 +281,8 @@ pub struct LiltApp {
     pub sort: SortMode,
     pub sort_desc: bool,
     pub search: String,
+    pub search_group: SearchGroup,
+    search_cache: Option<(String, Vec<(u64, String)>, SearchResults)>,
     pub search_focus: bool,
     pub selected: HashSet<String>,
     pub selection_mode: bool,
@@ -497,6 +509,8 @@ impl LiltApp {
             sort: SortMode::Title,
             sort_desc: false,
             search: String::new(),
+            search_group: SearchGroup::All,
+            search_cache: None,
             search_focus: false,
             selected: HashSet::new(),
             selection_mode: false,
@@ -987,6 +1001,7 @@ impl LiltApp {
     }
 
     pub fn rebuild_groups(&mut self) {
+        self.search_cache = None;
         let mut album_map: HashMap<String, AlbumEntry> = HashMap::new();
         let mut artist_map: HashMap<String, ArtistEntry> = HashMap::new();
         for (index, song) in self.songs.iter().enumerate() {
@@ -4621,8 +4636,20 @@ impl LiltApp {
         )
     }
 
-    pub fn search_results(&self) -> SearchResults {
+    pub fn search_results(&mut self) -> SearchResults {
         let query = self.search.trim().to_lowercase();
+        let playlist_names: Vec<_> = self
+            .state
+            .playlists
+            .iter()
+            .map(|p| (p.id, p.name.clone()))
+            .collect();
+        if let Some((cached_query, names, results)) = &self.search_cache {
+            if cached_query == &query && names == &playlist_names {
+                return results.clone();
+            }
+        }
+
         let mut songs = Vec::new();
         let mut albums = Vec::new();
         let mut artists = Vec::new();
@@ -4631,55 +4658,82 @@ impl LiltApp {
         if query.is_empty() {
             return SearchResults::default();
         }
+        let best_rank = |values: &[&str]| {
+            values
+                .iter()
+                .filter_map(|value| pinyin_search_rank(value, &query))
+                .min()
+        };
+        let mut song_ranks = HashMap::new();
         for (index, song) in self.songs.iter().enumerate() {
-            if song.display_title().to_lowercase().contains(&query)
-                || song.display_artist().to_lowercase().contains(&query)
-                || song.display_album().to_lowercase().contains(&query)
-                || song.genre.to_lowercase().contains(&query)
-            {
+            let filename = song.path.file_name().map(|name| name.to_string_lossy());
+            let rank = best_rank(&[
+                song.display_title(),
+                song.display_artist(),
+                song.display_album(),
+                &song.genre,
+                &song.path.to_string_lossy(),
+            ])
+            .into_iter()
+            .chain(
+                filename
+                    .as_deref()
+                    .and_then(|name| pinyin_search_rank(name, &query)),
+            )
+            .min();
+            if let Some(rank) = rank {
                 songs.push(index);
+                song_ranks.insert(index, rank);
             }
         }
         for (index, album) in self.albums.iter().enumerate() {
-            if album.name.to_lowercase().contains(&query)
-                || album.artist.to_lowercase().contains(&query)
-            {
+            if best_rank(&[&album.name, &album.artist]).is_some() {
                 albums.push(index);
             }
         }
         for (index, artist) in self.artists.iter().enumerate() {
-            if artist.name.to_lowercase().contains(&query) {
+            if pinyin_search_rank(&artist.name, &query).is_some() {
                 artists.push(index);
             }
         }
         for info in self.folders.folders.values() {
-            if info.name.to_lowercase().contains(&query) {
+            if best_rank(&[&info.name, &info.path.to_string_lossy()]).is_some() {
                 folders.push(info.path.clone());
             }
         }
         for playlist in &self.state.playlists {
-            if playlist.name.to_lowercase().contains(&query) {
+            if pinyin_search_rank(&playlist.name, &query).is_some() {
                 playlists.push(playlist.id);
             }
         }
         songs.sort_by(|a, b| {
-            pinyin_sort_key(self.songs[*a].display_title())
-                .cmp(&pinyin_sort_key(self.songs[*b].display_title()))
+            song_ranks[a].cmp(&song_ranks[b]).then(
+                pinyin_sort_key(self.songs[*a].display_title())
+                    .cmp(&pinyin_sort_key(self.songs[*b].display_title())),
+            )
         });
-        albums.sort_by(|a, b| {
-            pinyin_sort_key(&self.albums[*a].name).cmp(&pinyin_sort_key(&self.albums[*b].name))
+        albums.sort_by_cached_key(|index| {
+            (
+                best_rank(&[&self.albums[*index].name, &self.albums[*index].artist]),
+                pinyin_sort_key(&self.albums[*index].name),
+            )
         });
-        artists.sort_by(|a, b| {
-            pinyin_sort_key(&self.artists[*a].name).cmp(&pinyin_sort_key(&self.artists[*b].name))
+        artists.sort_by_cached_key(|index| {
+            (
+                pinyin_search_rank(&self.artists[*index].name, &query),
+                pinyin_sort_key(&self.artists[*index].name),
+            )
         });
         folders.sort_by_key(|p| p.file_name().map(|n| pinyin_sort_key(&n.to_string_lossy())));
-        SearchResults {
+        let results = SearchResults {
             songs,
             albums,
             artists,
             folders,
             playlists,
-        }
+        };
+        self.search_cache = Some((query, playlist_names, results.clone()));
+        results
     }
 
     pub fn navigate(&mut self, page: Page) {
