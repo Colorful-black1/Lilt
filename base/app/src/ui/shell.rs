@@ -124,6 +124,7 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.set_opacity(page_opacity);
             crate::ui::skin::paint_content(ui, &palette);
+            crate::ui::library_onboarding::scan_feedback(app, ui, &palette);
             crate::ui::pages::render_page(app, ui, &palette, compact);
         });
 

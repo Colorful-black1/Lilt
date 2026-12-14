@@ -14,18 +14,20 @@ import dev.lilt.player.library.resolveScannedTags
 import dev.lilt.player.library.withTagOverride
 import dev.lilt.player.library.withTagOverrides
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.time.LocalDate
 
 sealed interface ScanState {
     data object Idle : ScanState
     data class Scanning(val seen: Int) : ScanState
     data class Done(val count: Int, val at: Long) : ScanState
-    data class Error(val message: String) : ScanState
+    data class Error(val message: String, val permissionDenied: Boolean = false) : ScanState
 }
 
 class MusicRepository(
@@ -45,6 +47,7 @@ class MusicRepository(
     private val queues = db.queueDao()
 
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
+    private val scanMutex = Mutex()
 
     fun observeSongs(): Flow<List<SongEntity>> =
         combine(
@@ -173,45 +176,56 @@ class MusicRepository(
     }
 
     suspend fun scan() = withContext(Dispatchers.IO) {
-        if (scanState.value is ScanState.Scanning) return@withContext
+        if (!scanMutex.tryLock()) return@withContext
         scanState.value = ScanState.Scanning(0)
         try {
             val token = System.currentTimeMillis()
-            val found = queryMediaStore(token)
-            found.chunked(250).forEach { chunk ->
-                music.upsertSongs(chunk)
-                music.deleteMissing(chunk.map { it.mediaId })
+            val found = queryMediaStore(token) { chunk ->
+                db.withTransaction {
+                    music.upsertSongs(chunk)
+                    music.deleteMissing(chunk.map { it.mediaId })
+                }
                 scanState.value = ScanState.Scanning(
                     (scanState.value as? ScanState.Scanning)?.seen?.plus(chunk.size) ?: chunk.size
                 )
             }
-            val stale = music.staleSongs(token)
-            if (stale.isNotEmpty()) {
-                music.upsertMissingSongs(
-                    stale.map { song ->
-                        MissingSongEntity(
-                            mediaId = song.mediaId,
-                            title = song.title,
-                            artist = song.artist,
-                            album = song.album,
-                            folder = song.folder,
-                            displayName = song.displayName,
-                            durationMs = song.durationMs,
-                            lastSeen = song.lastSeen,
-                        )
-                    },
-                )
+            db.withTransaction {
+                val stale = music.staleSongs(token)
+                if (stale.isNotEmpty()) {
+                    music.upsertMissingSongs(
+                        stale.map { song ->
+                            MissingSongEntity(
+                                mediaId = song.mediaId,
+                                title = song.title,
+                                artist = song.artist,
+                                album = song.album,
+                                folder = song.folder,
+                                displayName = song.displayName,
+                                durationMs = song.durationMs,
+                                lastSeen = song.lastSeen,
+                            )
+                        },
+                    )
+                }
+                music.deleteStale(token)
             }
-            music.deleteStale(token)
             scanState.value = ScanState.Done(found.size, token)
+        } catch (error: CancellationException) {
+            scanState.value = ScanState.Idle
+            throw error
         } catch (error: SecurityException) {
-            scanState.value = ScanState.Error("Media permission is needed to scan.")
+            scanState.value = ScanState.Error("Media permission is needed to scan.", permissionDenied = true)
         } catch (error: Exception) {
             scanState.value = ScanState.Error(error.message ?: "The scan could not finish.")
+        } finally {
+            scanMutex.unlock()
         }
     }
 
-    private fun queryMediaStore(token: Long): List<SongEntity> {
+    private suspend fun queryMediaStore(
+        token: Long,
+        onBatch: suspend (List<SongEntity>) -> Unit,
+    ): List<SongEntity> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = mutableListOf(
             MediaStore.Audio.Media._ID,
@@ -234,13 +248,14 @@ class MusicRepository(
         }
         val supported = setOf("mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "m4b")
         val rows = mutableListOf<SongEntity>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             collection,
             projection.toTypedArray(),
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
-        )?.use { cursor ->
+        ) ?: throw java.io.IOException("The device media library is unavailable. Please try again.")
+        cursor.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
@@ -286,7 +301,9 @@ class MusicRepository(
                     size = cursor.getLong(sizeIndex),
                     lastSeen = token,
                 )
+                if (rows.size % 100 == 0) onBatch(rows.takeLast(100))
             }
+            if (rows.size % 100 != 0) onBatch(rows.takeLast(rows.size % 100))
         }
         return rows
     }

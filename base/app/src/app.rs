@@ -271,6 +271,7 @@ pub struct LiltApp {
     pub scan_path: String,
     pub last_scan: Option<u64>,
     pub scan_error: Option<String>,
+    pub scan_feedback_dismissed: bool,
 
     pub page: Page,
     pub detail: Option<DetailPage>,
@@ -393,9 +394,10 @@ pub struct LiltApp {
 
 impl LiltApp {
     pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>) -> Self {
-        theme::install_fonts(&cc.egui_ctx);
-        let system_dark = cc.egui_ctx.theme() == egui::Theme::Dark;
+        let ctx = &cc.egui_ctx;
+        theme::install_fonts(ctx);
         let mut state = library::load_state();
+        let system_dark = ctx.theme() == egui::Theme::Dark;
         if let Ok(pack) = std::env::var("LILT_THEME_PACK") {
             state.settings.theme_pack = match pack.as_str() {
                 "genshin" => ThemePack::Genshin,
@@ -422,7 +424,7 @@ impl LiltApp {
             .settings
             .custom_theme_image
             .as_deref()
-            .and_then(|path| load_custom_theme(&cc.egui_ctx, Path::new(path)));
+            .and_then(|path| load_custom_theme(ctx, Path::new(path)));
         let palette = if state.settings.theme_pack == ThemePack::Custom {
             custom_theme
                 .as_ref()
@@ -445,14 +447,9 @@ impl LiltApp {
                 daylight,
             )
         };
-        theme::apply_style(&cc.egui_ctx, palette);
+        theme::apply_style(ctx, palette);
 
-        let valid_roots = state
-            .library_roots
-            .iter()
-            .filter(|r| Path::new(r).is_dir())
-            .count();
-        if valid_roots == 0 {
+        if state.library_roots.is_empty() {
             library::ensure_starter_library(&mut state);
         }
         let mut active_eq = state.eq_profile(state.settings.eq_device);
@@ -500,6 +497,7 @@ impl LiltApp {
             scan_path: String::new(),
             last_scan: None,
             scan_error: None,
+            scan_feedback_dismissed: false,
             page: initial_page,
             detail: None,
             settings_tab: initial_settings_tab,
@@ -530,7 +528,7 @@ impl LiltApp {
             stop_after_current: false,
             lyrics: None,
             lyrics_for: None,
-            lyrics_fetcher: LyricsFetcher::new(cc.egui_ctx.clone()),
+            lyrics_fetcher: LyricsFetcher::new(ctx.clone()),
             lyrics_fetch_cache: FetchCache::load(),
             lyrics_status: HashMap::new(),
             lyrics_search_hits: HashMap::new(),
@@ -705,21 +703,6 @@ impl LiltApp {
             .library_roots
             .iter()
             .map(|r| canonical_clean(&PathBuf::from(r)))
-            .filter(|p| p.is_dir())
-            .collect();
-        if roots.is_empty() {
-            let starter = library::ensure_starter_library(&mut self.state);
-            let text = starter.to_string_lossy().to_string();
-            if !self.state.library_roots.contains(&text) {
-                self.state.library_roots.push(text);
-            }
-        }
-        let roots: Vec<PathBuf> = self
-            .state
-            .library_roots
-            .iter()
-            .map(|r| canonical_clean(&PathBuf::from(r)))
-            .filter(|p| p.is_dir())
             .collect();
         let excluded: Vec<PathBuf> = self.state.excluded.iter().map(PathBuf::from).collect();
         let included: Vec<PathBuf> = self.state.included.iter().map(PathBuf::from).collect();
@@ -733,8 +716,9 @@ impl LiltApp {
         self.scan_seen = 0;
         self.scan_path.clear();
         self.scan_error = None;
+        self.scan_feedback_dismissed = false;
         std::thread::spawn(move || {
-            let (songs, stats) = library::scan_library(
+            let result = library::scan_library(
                 &roots,
                 &excluded,
                 &included,
@@ -750,7 +734,11 @@ impl LiltApp {
                     ));
                 },
             );
-            let _ = tx.send(ScanEvent::Done(songs, stats));
+            let event = match result {
+                Ok((songs, stats)) => ScanEvent::Done(songs, stats),
+                Err(error) => ScanEvent::Failed(error.to_string()),
+            };
+            let _ = tx.send(event);
         });
     }
 
@@ -760,8 +748,21 @@ impl LiltApp {
         }
         let mut events = Vec::new();
         if let Some(rx) = &self.scan_rx {
-            while let Ok(event) = rx.try_recv() {
-                events.push(event);
+            loop {
+                match rx.try_recv() {
+                    Ok(event) => events.push(event),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if !events.iter().any(|event| {
+                            matches!(event, ScanEvent::Done(..) | ScanEvent::Failed(..))
+                        }) {
+                            events.push(ScanEvent::Failed(
+                                "The scan worker stopped unexpectedly.".to_owned(),
+                            ));
+                        }
+                        break;
+                    }
+                }
             }
         }
         let mut done = false;
@@ -779,6 +780,7 @@ impl LiltApp {
                 ScanEvent::Failed(error) => {
                     done = true;
                     self.scanning = false;
+                    self.scan_feedback_dismissed = false;
                     crate::console::log(format!("Scan failed: {error}"));
                     self.scan_error = Some(error);
                 }

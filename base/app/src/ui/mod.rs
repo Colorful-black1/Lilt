@@ -1,6 +1,7 @@
 pub mod common;
 pub mod companion;
 pub mod dialogs;
+pub mod library_onboarding;
 pub mod motion;
 pub mod now_playing;
 pub mod pages;

@@ -24,6 +24,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +88,7 @@ import dev.lilt.player.ui.SettingsScreen
 import dev.lilt.player.ui.TagEditorScreen
 import dev.lilt.player.ui.t
 import dev.lilt.player.ui.themePackById
+import dev.lilt.player.data.ScanState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,10 +139,13 @@ private fun LiltRoot(vm: LiltViewModel) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(hasPermission(context, audioPermission())) }
+    var needsPermissionScan by remember { mutableStateOf(!granted) }
+    var permissionDenied by rememberSaveable { mutableStateOf(false) }
     val nav = rememberNavController()
     val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
-        if (ok) vm.scan()
+        permissionDenied = !ok
+        // The granted-state effect owns scanning, including permission recovery.
     }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val floatingLyrics by vm.floatingLyrics.collectAsStateWithLifecycle()
@@ -162,17 +169,23 @@ private fun LiltRoot(vm: LiltViewModel) {
 
     LaunchedEffect(granted) {
         if (granted) {
-            vm.scan()
+            if (needsPermissionScan || vm.scanState.value is ScanState.Idle ||
+                (vm.scanState.value as? ScanState.Error)?.permissionDenied == true
+            ) vm.scan()
+            needsPermissionScan = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             ) {
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
+        } else {
+            needsPermissionScan = true
         }
     }
 
     if (!granted) {
         PermissionScreen(
+            denied = permissionDenied,
             onRequest = { audioLauncher.launch(audioPermission()) },
             onSettings = {
                 context.startActivity(
@@ -211,6 +224,7 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 onOpenQueues = { nav.navigate("queues") },
                 onOpenSettings = { nav.navigate("settings") },
                 onOpenSearch = { nav.navigate("search") },
+                onOpenRules = { nav.navigate("rules") },
                 onOpenPlaylist = { nav.navigate("playlist/$it") },
                 onOpenAlbum = { name, albumId -> nav.navigate("album/${Uri.encode(name)}/$albumId") },
                 onOpenArtist = { nav.navigate("artist/${Uri.encode(it)}") },
@@ -361,10 +375,11 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
 }
 
 @Composable
-private fun PermissionScreen(onRequest: () -> Unit, onSettings: () -> Unit) {
+private fun PermissionScreen(denied: Boolean, onRequest: () -> Unit, onSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(androidx.compose.foundation.layout.WindowInsets.systemBars.asPaddingValues())
             .verticalScroll(rememberScrollState())
             .background(MaterialTheme.colorScheme.background)
             .padding(28.dp),
@@ -378,7 +393,12 @@ private fun PermissionScreen(onRequest: () -> Unit, onSettings: () -> Unit) {
             modifier = Modifier.size(56.dp),
         )
         Spacer(Modifier.height(20.dp))
-        Text(t("Your music stays here", "你的音乐留在这里"), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            t("Your music stays here", "你的音乐留在这里"),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             t(
@@ -400,8 +420,20 @@ private fun PermissionScreen(onRequest: () -> Unit, onSettings: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
+        if (denied) {
+            Text(
+                t(
+                    "Audio access was not granted, so Lilt cannot find or play your local songs. You can retry, or enable Music and audio in the app's system settings.",
+                    "尚未获得音频权限，Lilt 无法查找和播放本地歌曲。你可以重试，或在系统应用设置中允许「音乐和音频」访问。",
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
         Button(onClick = onRequest, modifier = Modifier.clip(RoundedCornerShape(22.dp))) {
-            Text(t("Allow audio access", "允许访问音频"))
+            Text(if (denied) t("Try audio access again", "重新授予音频权限") else t("Allow audio access", "允许访问音频"))
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onSettings) {

@@ -77,7 +77,6 @@ import dev.lilt.player.library.FolderTree
 import dev.lilt.player.library.SongSort
 import dev.lilt.player.library.sortSongs
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 
 private fun fileName(context: android.content.Context, uri: Uri): String {
     return runCatching {
@@ -97,6 +96,7 @@ fun HomeScreen(
     onOpenQueues: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenRules: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onOpenAlbum: (String, Long) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -179,41 +179,14 @@ fun HomeScreen(
         },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-            when (scan) {
-                is ScanState.Scanning -> {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        Text(
-                            t(
-                                "Scanning your device… ${(scan as ScanState.Scanning).seen} found",
-                                "正在扫描设备… 已找到 ${(scan as ScanState.Scanning).seen} 首",
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                }
-                is ScanState.Error -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            (scan as ScanState.Error).message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = vm::scan) {
-                            Icon(Icons.Rounded.Refresh, t("Rescan", "重新扫描"))
-                        }
-                    }
-                }
-                else -> Unit
+            if (songs.isNotEmpty()) {
+                LibraryScanFeedback(
+                    scan = scan,
+                    onRetry = vm::scan,
+                )
             }
-            if (scan is ScanState.Scanning && songs.isEmpty()) {
-                LoadingSkeleton(modifier = Modifier.weight(1f))
+            if (songs.isEmpty() && section in listOf(HomeSection.Home, HomeSection.Library, HomeSection.Folders)) {
+                EmptyLibraryGuide(scan, vm::scan, onOpenRules, Modifier.weight(1f))
             } else {
                 AnimatedContent(
                     targetState = section,

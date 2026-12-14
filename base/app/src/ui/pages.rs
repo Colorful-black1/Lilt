@@ -11,6 +11,17 @@ use eframe::egui::{
 };
 
 pub fn render_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
+    if app.songs.is_empty()
+        && app.detail.is_none()
+        && app.search.trim().is_empty()
+        && matches!(
+            app.page,
+            Page::Folders | Page::Songs | Page::Albums | Page::Artists
+        )
+    {
+        crate::ui::library_onboarding::empty_library(app, ui, palette);
+        return;
+    }
     if !app.search.trim().is_empty() {
         search_page(app, ui, palette);
         return;

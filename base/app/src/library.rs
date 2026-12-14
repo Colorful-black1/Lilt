@@ -101,7 +101,7 @@ pub fn scan_library<F>(
     settings: &Settings,
     extras: &HashMap<String, SongExtra>,
     mut progress: F,
-) -> (Vec<Song>, ScanStats)
+) -> std::io::Result<(Vec<Song>, ScanStats)>
 where
     F: FnMut(usize, &Path),
 {
@@ -110,9 +110,9 @@ where
     let mut seen_keys = std::collections::HashSet::new();
 
     for root in roots {
-        if !root.is_dir() {
-            continue;
-        }
+        // An unavailable root is a failed scan, not an empty library. Keeping
+        // that distinction lets the caller retain the previous songs.
+        fs::read_dir(root)?;
         let walker = WalkDir::new(root)
             .follow_links(false)
             .into_iter()
@@ -131,7 +131,8 @@ where
                 true
             });
 
-        for entry in walker.flatten() {
+        for entry in walker {
+            let entry = entry.map_err(std::io::Error::other)?;
             if !entry.file_type().is_file() {
                 continue;
             }
@@ -177,7 +178,7 @@ where
             .then(a.track.cmp(&b.track))
             .then(pinyin_sort_key(&a.title).cmp(&pinyin_sort_key(&b.title)))
     });
-    (songs, stats)
+    Ok((songs, stats))
 }
 
 pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Song> {
@@ -1326,6 +1327,38 @@ pub fn open_writer(path: &Path) -> std::io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_distinguishes_empty_and_unavailable_roots() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("lilt-scan-empty-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (songs, stats) = scan_library(
+            &[dir.clone()],
+            &[],
+            &[],
+            false,
+            &Settings::default(),
+            &HashMap::new(),
+            |_, _| {},
+        )
+        .unwrap();
+        assert!(songs.is_empty());
+        assert_eq!(stats.files_seen, 0);
+        let missing = dir.join("unavailable");
+        assert!(scan_library(
+            &[missing],
+            &[],
+            &[],
+            false,
+            &Settings::default(),
+            &HashMap::new(),
+            |_, _| {},
+        )
+        .is_err());
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn lrc_timestamps_are_parsed() {
