@@ -1,4 +1,6 @@
-use crate::app::{filter_and_sort, sort_song_indices, LiltApp, Modal, SearchGroup};
+use crate::app::{
+    filter_and_sort, sort_favorite_indices, sort_song_indices, LiltApp, Modal, SearchGroup,
+};
 use crate::audio::AudioEngine;
 use crate::i18n::{albums, songs_lower, tracks};
 use crate::icons::{self, Icon};
@@ -242,7 +244,7 @@ fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 .color(palette.text),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                sort_menu(app, ui, palette);
+                sort_menu(app, ui, palette, false);
             });
         });
         ui.add_space(6.0);
@@ -361,10 +363,18 @@ fn favorites_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
-    let mut indices = filter_and_sort(&app.songs, "", app.sort, app.sort_desc, None, None);
-    if favorites {
-        indices.retain(|i| app.songs[*i].favorite);
-    }
+    let indices = if favorites {
+        let rows: Vec<usize> = app
+            .songs
+            .iter()
+            .enumerate()
+            .filter(|(_, song)| song.favorite)
+            .map(|(index, _)| index)
+            .collect();
+        sort_favorite_indices(&app.songs, rows, app.sort, app.sort_desc)
+    } else {
+        filter_and_sort(&app.songs, "", app.sort, app.sort_desc, None, None)
+    };
     let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
     let count = indices.len();
     let total: f64 = indices.iter().map(|i| app.songs[*i].duration).sum();
@@ -405,7 +415,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                 };
                 app.play_shuffled_context(keys.clone(), &name);
             }
-            sort_menu(app, ui, palette);
+            sort_menu(app, ui, palette, favorites);
         },
     );
     ui.horizontal(|ui| {
@@ -713,8 +723,8 @@ fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
     }
 }
 
-fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    let label = sort_label(app, app.sort);
+fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
+    let label = sort_label(app, app.sort, favorites);
     let selected = format!("{label} {}", if app.sort_desc { "↓" } else { "↑" });
     #[cfg(debug_assertions)]
     if std::env::var_os("LILT_SORT_MENU").is_some() {
@@ -731,11 +741,11 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 let text = if active {
                     format!(
                         "{} {}",
-                        sort_label(app, sort),
+                        sort_label(app, sort, favorites),
                         if app.sort_desc { "↓" } else { "↑" }
                     )
                 } else {
-                    sort_label(app, sort).to_owned()
+                    sort_label(app, sort, favorites).to_owned()
                 };
                 if ui.selectable_label(active, text).clicked() {
                     if active {
@@ -756,12 +766,13 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         });
 }
 
-fn sort_label(app: &LiltApp, sort: SortMode) -> &'static str {
+fn sort_label(app: &LiltApp, sort: SortMode, favorites: bool) -> &'static str {
     match sort {
         SortMode::Title => app.t("Title", "标题"),
         SortMode::Artist => app.t("Artist", "艺术家"),
         SortMode::Album => app.t("Album", "专辑"),
         SortMode::Duration => app.t("Duration", "时长"),
+        SortMode::DateAdded if favorites => app.t("Date favorited", "收藏时间"),
         SortMode::DateAdded => app.t("Date added", "添加时间"),
         SortMode::LastPlayed => app.t("Last played", "最近播放"),
         SortMode::Plays => app.t("Play count", "播放次数"),

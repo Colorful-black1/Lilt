@@ -43,14 +43,44 @@ fun resolveSongSort(
 private fun text(value: String): String = PinyinSort.sortKey(value)
 
 /**
+ * Favorite state after adding/removing. New favorites record `now`, batch
+ * favorites keep the original timestamp of songs already favorited, and
+ * removing clears it so favoriting again later records a fresh time.
+ */
+fun favoriteStateAfter(
+    mediaId: Long,
+    current: SongStateEntity?,
+    favorite: Boolean,
+    now: Long,
+): SongStateEntity {
+    val base = current ?: SongStateEntity(mediaId = mediaId)
+    return when {
+        !favorite -> base.copy(favorite = false, favoriteAt = 0L)
+        base.favorite -> base
+        else -> base.copy(favorite = true, favoriteAt = now)
+    }
+}
+
+/**
+ * Favorites created before timestamps existed have `favoriteAt == 0`; use the
+ * library-added time (seconds, converted to ms) so upgrades keep their order.
+ */
+fun favoriteSortTime(song: SongEntity, state: SongStateEntity?): Long {
+    val favoriteAt = state?.favoriteAt ?: 0L
+    return if (favoriteAt > 0L) favoriteAt else song.dateAdded * 1000L
+}
+
+/**
  * Returns a new list ordered by [sort]. Ties always fall back to the title and
- * media id so repeated sorts and rescans keep a predictable order.
+ * media id so repeated sorts and rescans keep a predictable order. When
+ * [byFavoriteTime] is true, `DateAdded` means when the song was favorited.
  */
 fun sortSongs(
     songs: List<SongEntity>,
     states: Map<Long, SongStateEntity>,
     sort: SongSort,
     descending: Boolean,
+    byFavoriteTime: Boolean = false,
 ): List<SongEntity> {
     val comparator = when (sort) {
         SongSort.Title -> compareBy<SongEntity> { text(it.title) }
@@ -64,7 +94,13 @@ fun sortSongs(
             .thenBy { if (it.track > 0) it.track else Int.MAX_VALUE }
             .thenBy { text(it.title) }
         SongSort.Duration -> compareBy<SongEntity> { it.durationMs }
-        SongSort.DateAdded -> compareBy<SongEntity> { it.dateAdded }
+        SongSort.DateAdded -> compareBy<SongEntity> {
+            if (byFavoriteTime) {
+                favoriteSortTime(it, states[it.mediaId])
+            } else {
+                it.dateAdded * 1000L
+            }
+        }
         SongSort.PlayCount -> compareBy<SongEntity> { states[it.mediaId]?.playCount ?: 0 }
         SongSort.LastPlayed -> compareBy<SongEntity> { states[it.mediaId]?.lastPlayedAt ?: 0L }
         SongSort.Track -> compareBy<SongEntity> { if (it.track > 0) it.track else Int.MAX_VALUE }

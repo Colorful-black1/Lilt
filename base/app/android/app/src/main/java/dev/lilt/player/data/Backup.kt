@@ -84,6 +84,7 @@ data class LiltBackup(
             JSONObject().apply {
                 put("mediaId", state.mediaId)
                 put("favorite", state.favorite)
+                put("favoriteAt", state.favoriteAt)
                 put("playCount", state.playCount)
                 put("lastPlayedAt", state.lastPlayedAt)
             }
@@ -222,6 +223,7 @@ data class LiltBackup(
                         favorite = item.booleanOr("favorite", false),
                         playCount = item.intOr("playCount", 0, 0, 10_000_000),
                         lastPlayedAt = item.longOr("lastPlayedAt", 0L).coerceAtLeast(0L),
+                        favoriteAt = item.longOr("favoriteAt", 0L).coerceAtLeast(0L),
                     )
                 },
                 listenDays = root.optJSONArray("listenDays").objects().mapNotNull { item ->
@@ -324,6 +326,7 @@ data class BackupSongState(
     val favorite: Boolean,
     val playCount: Int,
     val lastPlayedAt: Long,
+    val favoriteAt: Long = 0L,
 )
 
 data class BackupListenDay(val day: String, val seconds: Long)

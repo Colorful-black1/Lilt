@@ -19,6 +19,7 @@ import dev.lilt.player.library.activeLrcLine
 import dev.lilt.player.library.balanceOffsetsDb
 import dev.lilt.player.library.clampFloatingFontSize
 import dev.lilt.player.library.clampLyricsOffset
+import dev.lilt.player.library.favoriteStateAfter
 import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.floatingLyricProgress
 import dev.lilt.player.library.formatAdjustedTimestamp
@@ -206,6 +207,51 @@ class LibraryTest {
         )
         val sorted = sortSongs(songs, emptyMap(), SongSort.DateAdded, descending = true)
         assertEquals(listOf(2L, 3L, 1L), sorted.map { it.mediaId })
+    }
+
+    @Test
+    fun favoritesSortByFavoriteTimeWithLegacyFallback() {
+        val songs = listOf(
+            song(1).copy(dateAdded = 100),
+            song(2).copy(dateAdded = 300),
+            song(3).copy(dateAdded = 200),
+        )
+        val states = mapOf(
+            1L to SongStateEntity(1, favorite = true, favoriteAt = 900_000),
+            2L to SongStateEntity(2, favorite = true, favoriteAt = 0),
+            3L to SongStateEntity(3, favorite = true, favoriteAt = 500_000),
+        )
+        val favorites = sortSongs(
+            songs,
+            states,
+            SongSort.DateAdded,
+            descending = true,
+            byFavoriteTime = true,
+        )
+        // Legacy favorite 2 falls back to its library dateAdded (300 s).
+        assertEquals(listOf(1L, 3L, 2L), favorites.map { it.mediaId })
+        val library = sortSongs(songs, states, SongSort.DateAdded, descending = true)
+        assertEquals(listOf(2L, 3L, 1L), library.map { it.mediaId })
+    }
+
+    @Test
+    fun favoriteStateRecordsTimeOnlyWhenAdded() {
+        val added = favoriteStateAfter(1, null, favorite = true, now = 1_000)
+        assertTrue(added.favorite)
+        assertEquals(1_000L, added.favoriteAt)
+
+        val preserved = favoriteStateAfter(1, added, favorite = true, now = 2_000)
+        assertEquals(1_000L, preserved.favoriteAt)
+
+        val legacy = SongStateEntity(1, favorite = true, favoriteAt = 0)
+        assertEquals(0L, favoriteStateAfter(1, legacy, favorite = true, now = 2_000).favoriteAt)
+
+        val removed = favoriteStateAfter(1, preserved, favorite = false, now = 3_000)
+        assertFalse(removed.favorite)
+        assertEquals(0L, removed.favoriteAt)
+
+        val readded = favoriteStateAfter(1, removed, favorite = true, now = 4_000)
+        assertEquals(4_000L, readded.favoriteAt)
     }
 
     @Test

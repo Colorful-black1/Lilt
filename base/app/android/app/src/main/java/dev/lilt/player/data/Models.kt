@@ -94,6 +94,8 @@ data class SongStateEntity(
     val favorite: Boolean = false,
     val playCount: Int = 0,
     val lastPlayedAt: Long = 0,
+    /** Epoch milliseconds when the song was added to favorites; 0 = legacy unknown. */
+    val favoriteAt: Long = 0,
 )
 
 /** Listening time in whole seconds, keyed by a local `YYYY-MM-DD` day. */

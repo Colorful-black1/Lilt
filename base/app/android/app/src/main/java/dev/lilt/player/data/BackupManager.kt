@@ -71,6 +71,7 @@ class BackupManager(private val context: Context) {
                     favorite = state.favorite,
                     playCount = state.playCount,
                     lastPlayedAt = state.lastPlayedAt,
+                    favoriteAt = state.favoriteAt,
                 )
             },
             listenDays = db.listenDao().all().map { entry ->
@@ -194,6 +195,7 @@ class BackupManager(private val context: Context) {
                                 favorite = state.favorite,
                                 playCount = state.playCount,
                                 lastPlayedAt = state.lastPlayedAt,
+                                favoriteAt = if (state.favorite) state.favoriteAt else 0L,
                             )
                         }
                     }.distinctBy { it.mediaId },

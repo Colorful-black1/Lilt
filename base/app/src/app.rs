@@ -2226,14 +2226,18 @@ impl LiltApp {
     }
 
     pub fn toggle_favorite(&mut self, key: &str) {
-        let mut value = false;
-        {
+        let now = now_secs();
+        let (value, favorite_at) = {
             let extra = self.state.extra_mut(key);
-            extra.favorite = !extra.favorite;
-            value = extra.favorite;
-        }
+            let next = !extra.favorite;
+            let (favorite, at) = next_favorite_state(extra.favorite, extra.favorite_at, next, now);
+            extra.favorite = favorite;
+            extra.favorite_at = at;
+            (favorite, at)
+        };
         if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
             song.favorite = value;
+            song.favorite_at = favorite_sort_time(value, favorite_at, song.added);
         }
         self.dirty = true;
         self.notify(if value {
@@ -2961,10 +2965,19 @@ impl LiltApp {
     }
 
     pub fn set_favorite_keys(&mut self, keys: &[String], favorite: bool) {
+        let now = now_secs();
         for key in keys {
-            self.state.extra_mut(key).favorite = favorite;
+            let (value, favorite_at) = {
+                let extra = self.state.extra_mut(key);
+                let (value, at) =
+                    next_favorite_state(extra.favorite, extra.favorite_at, favorite, now);
+                extra.favorite = value;
+                extra.favorite_at = at;
+                (value, at)
+            };
             if let Some(song) = self.songs.iter_mut().find(|song| song.key == *key) {
-                song.favorite = favorite;
+                song.favorite = value;
+                song.favorite_at = favorite_sort_time(value, favorite_at, song.added);
             }
         }
         self.dirty = true;
@@ -3054,6 +3067,8 @@ impl LiltApp {
                     song.cover_path = Some(PathBuf::from(value));
                 }
                 song.favorite = extra.favorite;
+                song.favorite_at =
+                    favorite_sort_time(extra.favorite, extra.favorite_at, song.added);
             }
         }
         self.cover_cache.clear();
@@ -5698,9 +5713,30 @@ pub fn filter_and_sort(
 /// sort mode without changing the main library preference.
 pub fn sort_song_indices(
     songs: &[Song],
+    indices: Vec<usize>,
+    sort: SortMode,
+    desc: bool,
+) -> Vec<usize> {
+    sort_song_indices_for(songs, indices, sort, desc, false)
+}
+
+/// Sorts the Favorites subset. `DateAdded` means when a song was favorited
+/// here; library and folder lists keep using the time it entered the library.
+pub fn sort_favorite_indices(
+    songs: &[Song],
+    indices: Vec<usize>,
+    sort: SortMode,
+    desc: bool,
+) -> Vec<usize> {
+    sort_song_indices_for(songs, indices, sort, desc, true)
+}
+
+fn sort_song_indices_for(
+    songs: &[Song],
     mut indices: Vec<usize>,
     sort: SortMode,
     desc: bool,
+    favorites: bool,
 ) -> Vec<usize> {
     indices.sort_by(|a, b| {
         let sa = &songs[*a];
@@ -5724,7 +5760,13 @@ pub fn sort_song_indices(
                 .duration
                 .partial_cmp(&sb.duration)
                 .unwrap_or(std::cmp::Ordering::Equal),
-            SortMode::DateAdded => sa.added.cmp(&sb.added),
+            SortMode::DateAdded => {
+                if favorites {
+                    sa.favorite_at.cmp(&sb.favorite_at)
+                } else {
+                    sa.added.cmp(&sb.added)
+                }
+            }
             SortMode::LastPlayed => sa
                 .last_played
                 .unwrap_or(0)
@@ -6003,6 +6045,58 @@ mod tests {
             "b".to_owned(),
         ];
         assert_eq!(dedupe_songs(keys), vec!["a", "b", "c"]);
+    }
+
+    fn sortable_song(key: &str, added: u64, favorite: bool, favorite_at: u64) -> Song {
+        Song {
+            key: key.to_owned(),
+            path: PathBuf::from(key),
+            title: key.to_owned(),
+            artist: String::new(),
+            album: String::new(),
+            album_artist: String::new(),
+            genre: String::new(),
+            year: String::new(),
+            track: 0,
+            disc: 0,
+            duration: 60.0,
+            sample_rate: 44_100,
+            channels: 2,
+            bitrate: 128,
+            format: "mp3".to_owned(),
+            size: 1,
+            modified: added,
+            added,
+            favorite,
+            favorite_at,
+            play_count: 0,
+            last_played: None,
+            last_position: 0.0,
+            lyrics_override: None,
+            lyrics_source: LyricsSource::Local,
+            lyrics_provider: String::new(),
+            lyrics_autofetch: true,
+            cover_path: None,
+            replay_gain: None,
+            bookmarks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn favorites_sort_by_favorite_time_while_library_sorts_by_added_time() {
+        // Library order (added): b newest, then c, then a.
+        // Favorite order (favorited): a newest, then c, then b.
+        let songs = vec![
+            sortable_song("a", 100, true, 900),
+            sortable_song("b", 300, true, 0),
+            sortable_song("c", 200, true, 500),
+        ];
+        let all: Vec<usize> = (0..songs.len()).collect();
+        let library = sort_song_indices(&songs, all.clone(), SortMode::DateAdded, true);
+        assert_eq!(library, vec![1, 2, 0]);
+        let favorites = sort_favorite_indices(&songs, all, SortMode::DateAdded, true);
+        // Legacy favorite "b" uses its library added time (300) as fallback.
+        assert_eq!(favorites, vec![0, 2, 1]);
     }
 
     #[test]

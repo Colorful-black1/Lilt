@@ -408,6 +408,7 @@ pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Son
         modified,
         added,
         favorite: extra.favorite,
+        favorite_at: favorite_sort_time(extra.favorite, extra.favorite_at, added),
         play_count: extra.play_count,
         last_played: extra.last_played,
         last_position: extra.last_position,

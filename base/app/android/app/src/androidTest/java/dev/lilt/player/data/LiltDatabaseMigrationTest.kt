@@ -303,6 +303,40 @@ class LiltDatabaseMigrationTest {
     }
 
     @Test
+    fun migrate11To12AddsFavoriteTimestampAndKeepsFavorites() {
+        val name = "lilt-migration-11-12.db"
+        helper.createDatabase(name, 11).use { db ->
+            db.execSQL(
+                "INSERT INTO song_state (mediaId, favorite, playCount, lastPlayedAt) " +
+                    "VALUES (42, 1, 5, 123)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            name,
+            12,
+            true,
+            LiltDatabase.MIGRATION_11_12,
+        ).use { db ->
+            db.query(
+                "SELECT favorite, playCount, lastPlayedAt, favoriteAt " +
+                    "FROM song_state WHERE mediaId = 42",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(5, cursor.getInt(1))
+                assertEquals(123L, cursor.getLong(2))
+                assertEquals(0L, cursor.getLong(3))
+            }
+            db.execSQL("UPDATE song_state SET favoriteAt = 999 WHERE mediaId = 42")
+            db.query("SELECT favoriteAt FROM song_state WHERE mediaId = 42").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(999L, cursor.getLong(0))
+            }
+        }
+    }
+
+    @Test
     fun migrate8To9AddsLyricsSourceAndFetchState() {
         val name = "lilt-migration-8-9.db"
         helper.createDatabase(name, 8).use { db ->

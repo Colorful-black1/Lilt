@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import androidx.room.withTransaction
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.clampLyricsOffset
+import dev.lilt.player.library.favoriteStateAfter
 import dev.lilt.player.library.movedItem
 import dev.lilt.player.library.reinsertedItems
 import dev.lilt.player.library.resolveScannedTags
@@ -547,8 +548,11 @@ class MusicRepository(
     suspend fun toggleFavorite(mediaId: Long) = withContext(Dispatchers.IO) {
         db.withTransaction {
             val current = songStates.state(mediaId)
-            val next = (current ?: SongStateEntity(mediaId = mediaId)).copy(
-                favorite = !(current?.favorite ?: false),
+            val next = favoriteStateAfter(
+                mediaId = mediaId,
+                current = current,
+                favorite = current?.favorite != true,
+                now = System.currentTimeMillis(),
             )
             songStates.upsert(next)
         }
@@ -557,11 +561,15 @@ class MusicRepository(
     suspend fun setFavorite(mediaIds: Collection<Long>, favorite: Boolean) =
         withContext(Dispatchers.IO) {
             if (mediaIds.isEmpty()) return@withContext
+            val now = System.currentTimeMillis()
             db.withTransaction {
                 mediaIds.forEach { mediaId ->
                     val current = songStates.state(mediaId)
-                    val next = (current ?: SongStateEntity(mediaId = mediaId)).copy(
+                    val next = favoriteStateAfter(
+                        mediaId = mediaId,
+                        current = current,
                         favorite = favorite,
+                        now = now,
                     )
                     songStates.upsert(next)
                 }

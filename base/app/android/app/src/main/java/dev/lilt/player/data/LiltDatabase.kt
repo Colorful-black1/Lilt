@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderRuleEntity::class,
         TagOverrideEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class LiltDatabase : RoomDatabase() {
@@ -211,6 +211,14 @@ abstract class LiltDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE song_state ADD COLUMN favoriteAt INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         @Volatile
         private var instance: LiltDatabase? = null
 
@@ -231,6 +239,7 @@ abstract class LiltDatabase : RoomDatabase() {
                     MIGRATION_8_9,
                     MIGRATION_9_10,
                     MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                     .build()
                     .also { instance = it }

@@ -506,6 +506,9 @@ pub struct SongExtra {
     /// cleared its lyrics or opted out from the lyrics panel.
     pub lyrics_autofetch: bool,
     pub favorite: bool,
+    /// Unix seconds when the song was added to favorites. Zero for favorites
+    /// created before this field existed, and for songs not favorited.
+    pub favorite_at: u64,
     pub play_count: u32,
     pub last_played: Option<u64>,
     pub last_position: f64,
@@ -530,12 +533,43 @@ impl Default for SongExtra {
             lyrics_fetched_at: 0,
             lyrics_autofetch: true,
             favorite: false,
+            favorite_at: 0,
             play_count: 0,
             last_played: None,
             last_position: 0.0,
             bookmarks: Vec::new(),
             replay_gain: None,
         }
+    }
+}
+
+/// Returns the favorite flag and timestamp after a favorite change. Adding a
+/// favorite records `now`; an existing favorite keeps its original time; removing
+/// a favorite clears it so favoriting again later records a fresh time.
+pub fn next_favorite_state(
+    current: bool,
+    current_at: u64,
+    favorite: bool,
+    now: u64,
+) -> (bool, u64) {
+    if !favorite {
+        (false, 0)
+    } else if current {
+        (true, current_at)
+    } else {
+        (true, now)
+    }
+}
+
+/// Favorites created before the timestamp existed have `favorite_at == 0`.
+/// Fall back to the library-added time so upgrading does not reshuffle them.
+pub fn favorite_sort_time(favorite: bool, favorite_at: u64, added: u64) -> u64 {
+    if !favorite {
+        0
+    } else if favorite_at > 0 {
+        favorite_at
+    } else {
+        added
     }
 }
 
@@ -1070,6 +1104,9 @@ pub struct Song {
     pub modified: u64,
     pub added: u64,
     pub favorite: bool,
+    /// Unix seconds when the song was added to favorites. Legacy favorites
+    /// without a stored time use `added` as a stable fallback.
+    pub favorite_at: u64,
     pub play_count: u32,
     pub last_played: Option<u64>,
     pub last_position: f64,
@@ -1622,8 +1659,24 @@ mod tests {
         let extra: SongExtra = serde_json::from_str(r#"{"favorite":true,"play_count":3}"#)
             .expect("old SongExtra JSON should load");
         assert_eq!(extra.lyrics_offset_ms, 0);
+        assert_eq!(extra.favorite_at, 0);
         assert!(extra.favorite);
         assert_eq!(extra.play_count, 3);
+    }
+
+    #[test]
+    fn favorite_time_is_set_on_add_kept_on_batch_and_cleared_on_remove() {
+        assert_eq!(next_favorite_state(false, 0, true, 500), (true, 500));
+        assert_eq!(next_favorite_state(true, 300, true, 500), (true, 300));
+        assert_eq!(next_favorite_state(true, 300, false, 500), (false, 0));
+        assert_eq!(next_favorite_state(false, 0, true, 900), (true, 900));
+    }
+
+    #[test]
+    fn legacy_favorites_fall_back_to_library_added_time() {
+        assert_eq!(favorite_sort_time(true, 0, 120), 120);
+        assert_eq!(favorite_sort_time(true, 450, 120), 450);
+        assert_eq!(favorite_sort_time(false, 450, 120), 0);
     }
 
     #[test]

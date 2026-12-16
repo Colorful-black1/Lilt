@@ -303,6 +303,7 @@ fun LibraryBrowser(
                     states = states,
                     player = player,
                     favoriteIds = favoriteIds,
+                    isFavorites = true,
                     emptyTitle = t("No favorites yet", "还没有喜欢的歌曲"),
                     emptyBody = t("Tap the heart beside a song to save it here.", "点击歌曲旁的心形即可收藏到这里。"),
                     emptyAction = favoritesAction,
@@ -430,6 +431,7 @@ private fun SongListSection(
     locateRequest: Int = 0,
     onLocateConsumed: () -> Unit = {},
     emptyAction: (@Composable () -> Unit)? = null,
+    isFavorites: Boolean = false,
 ) {
     if (songs.isEmpty()) {
         Column(
@@ -441,8 +443,12 @@ private fun SongListSection(
         }
         return
     }
-    val ordered = remember(songs, states, sort, descending) {
-        if (sort == null) songs else sortSongs(songs, states, sort, descending)
+    val ordered = remember(songs, states, sort, descending, isFavorites) {
+        if (sort == null) {
+            songs
+        } else {
+            sortSongs(songs, states, sort, descending, byFavoriteTime = isFavorites)
+        }
     }
     val selected = remember(selection.ids, ordered) {
         ordered.filter { it.mediaId in selection.ids }
@@ -521,6 +527,7 @@ private fun SongListSection(
                                     expanded = sortMenu,
                                     sort = sort,
                                     descending = descending,
+                                    isFavorites = isFavorites,
                                     onDismiss = { sortMenu = false },
                                     onPickSort = { picked ->
                                         onPickSort(picked)
@@ -683,6 +690,7 @@ fun SortMenu(
     descending: Boolean,
     onDismiss: () -> Unit,
     onPickSort: (SongSort) -> Unit,
+    isFavorites: Boolean = false,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         SongSort.entries.forEach { option ->
@@ -691,7 +699,7 @@ fun SortMenu(
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            sortLabel(option),
+                            sortLabel(option, isFavorites),
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurface,
@@ -719,12 +727,16 @@ fun SortMenu(
 }
 
 @Composable
-private fun sortLabel(sort: SongSort): String = when (sort) {
+private fun sortLabel(sort: SongSort, isFavorites: Boolean): String = when (sort) {
     SongSort.Title -> t("Title", "标题")
     SongSort.Artist -> t("Artist", "艺术家")
     SongSort.Album -> t("Album", "专辑")
     SongSort.Duration -> t("Duration", "时长")
-    SongSort.DateAdded -> t("Date added", "添加时间")
+    SongSort.DateAdded -> if (isFavorites) {
+        t("Date favorited", "收藏时间")
+    } else {
+        t("Date added", "添加时间")
+    }
     SongSort.PlayCount -> t("Play count", "播放次数")
     SongSort.LastPlayed -> t("Last played", "最后播放")
     SongSort.Track -> t("Track number", "音轨号")
