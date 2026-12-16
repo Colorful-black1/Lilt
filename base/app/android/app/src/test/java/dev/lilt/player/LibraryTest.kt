@@ -8,6 +8,7 @@ import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.data.TagOverrideEntity
 import dev.lilt.player.library.EQ_PRESETS
 import dev.lilt.player.library.EqProfile
+import dev.lilt.player.library.INSTRUMENTAL_LYRIC_TEXT
 import dev.lilt.player.library.LibraryGroups
 import dev.lilt.player.library.PreampMode
 import dev.lilt.player.library.M3u
@@ -382,6 +383,26 @@ class LibraryTest {
         assertEquals(62_001L, document.lines[2].timeMs)
         assertEquals("Shared chorus", document.lines[2].text)
         assertEquals(90_000L, document.lines[3].timeMs)
+    }
+
+    @Test
+    fun lrcNormalizesInstrumentalPlaceholders() {
+        val variants = listOf(
+            "此歌曲为没有填词的纯音乐，请您欣赏",
+            "此歌曲为没有填词的纯音乐请您欣赏",
+            "此歌曲为没有填词的纯音乐，请您欣赏。",
+            "此歌曲为纯音乐，请您欣赏",
+            "纯音乐，请欣赏",
+            "纯音乐，请您欣赏",
+        )
+        for (raw in variants) {
+            val timed = parseLrc("[00:00.00]$raw")
+            assertEquals(listOf(INSTRUMENTAL_LYRIC_TEXT), timed.lines.map { it.text })
+        }
+        val plain = parseLrc("此歌曲为没有填词的纯音乐请您欣赏")
+        assertEquals(listOf(INSTRUMENTAL_LYRIC_TEXT), plain.lines.map { it.text })
+        val normal = parseLrc("[00:01.00]纯音乐很动人，请欣赏这段旋律")
+        assertEquals("纯音乐很动人，请欣赏这段旋律", normal.lines.single().text)
     }
 
     @Test

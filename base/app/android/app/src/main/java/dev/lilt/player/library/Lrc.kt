@@ -2,6 +2,41 @@ package dev.lilt.player.library
 
 import kotlin.math.roundToLong
 
+/** Short display form for lyric files that ship a pure-music placeholder line. */
+const val INSTRUMENTAL_LYRIC_TEXT = "纯音乐，请欣赏"
+
+private val INSTRUMENTAL_LYRIC_PLACEHOLDERS = setOf(
+    "此歌曲为没有填词的纯音乐请您欣赏",
+    "此歌曲为没有填词的纯音乐请欣赏",
+    "此歌曲是没有填词的纯音乐请您欣赏",
+    "此歌曲是没有填词的纯音乐请欣赏",
+    "此歌曲为纯音乐请您欣赏",
+    "此歌曲为纯音乐请欣赏",
+    "这歌曲为没有填词的纯音乐请您欣赏",
+    "这首歌为没有填词的纯音乐请您欣赏",
+    "这首歌是没有填词的纯音乐请您欣赏",
+    "这首歌为纯音乐请您欣赏",
+    "这首歌是纯音乐请您欣赏",
+    "本歌曲为没有填词的纯音乐请您欣赏",
+    "本歌曲为纯音乐请您欣赏",
+    "这是一首没有填词的纯音乐请您欣赏",
+    "这是没有填词的纯音乐请您欣赏",
+    "纯音乐请您欣赏",
+    "纯音乐请欣赏",
+    "此歌曲為沒有填詞的純音樂請您欣賞",
+    "純音樂請您欣賞",
+    "純音樂請欣賞",
+)
+
+/**
+ * Matches the full-line placeholder some lyric files use for instrumentals,
+ * ignoring punctuation and whitespace so comma/period variants all match.
+ */
+fun isInstrumentalLyricPlaceholder(value: String): Boolean {
+    val key = value.filter { it.isLetterOrDigit() }
+    return key.isNotEmpty() && key in INSTRUMENTAL_LYRIC_PLACEHOLDERS
+}
+
 /** One parsed LRC line. Plain-text lyrics use [timeMs] = 0 for every line. */
 data class LrcLine(
     val timeMs: Long,
@@ -66,11 +101,16 @@ fun parseLrc(text: String): LrcDocument {
                 return@forEach
             }
         }
+        val text = if (isInstrumentalLyricPlaceholder(line)) {
+            INSTRUMENTAL_LYRIC_TEXT
+        } else {
+            line
+        }
         if (times.isEmpty()) {
-            parsed += LrcLine(0, line)
+            parsed += LrcLine(0, text)
         } else {
             sawRealTime = true
-            times.forEach { parsed += LrcLine(it, line) }
+            times.forEach { parsed += LrcLine(it, text) }
         }
     }
     return LrcDocument(

@@ -836,6 +836,38 @@ pub fn lyric_original(line: &str) -> &str {
         .unwrap_or(line)
 }
 
+/// Short display form for lyric files that ship a pure-music placeholder line.
+pub const INSTRUMENTAL_LYRIC_TEXT: &str = "纯音乐，请欣赏";
+
+/// Matches the full-line placeholder some lyric files use for instrumentals,
+/// ignoring punctuation and whitespace so comma/period variants all match.
+pub fn is_instrumental_lyric_placeholder(value: &str) -> bool {
+    let key: String = value.chars().filter(|ch| ch.is_alphanumeric()).collect();
+    matches!(
+        key.as_str(),
+        "此歌曲为没有填词的纯音乐请您欣赏"
+            | "此歌曲为没有填词的纯音乐请欣赏"
+            | "此歌曲是没有填词的纯音乐请您欣赏"
+            | "此歌曲是没有填词的纯音乐请欣赏"
+            | "此歌曲为纯音乐请您欣赏"
+            | "此歌曲为纯音乐请欣赏"
+            | "这歌曲为没有填词的纯音乐请您欣赏"
+            | "这首歌为没有填词的纯音乐请您欣赏"
+            | "这首歌是没有填词的纯音乐请您欣赏"
+            | "这首歌为纯音乐请您欣赏"
+            | "这首歌是纯音乐请您欣赏"
+            | "本歌曲为没有填词的纯音乐请您欣赏"
+            | "本歌曲为纯音乐请您欣赏"
+            | "这是一首没有填词的纯音乐请您欣赏"
+            | "这是没有填词的纯音乐请您欣赏"
+            | "纯音乐请您欣赏"
+            | "纯音乐请欣赏"
+            | "此歌曲為沒有填詞的純音樂請您欣賞"
+            | "純音樂請您欣賞"
+            | "純音樂請欣賞"
+    )
+}
+
 pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
     let mut lines: Vec<(f64, String)> = Vec::new();
     for raw in text.lines() {
@@ -861,6 +893,11 @@ pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
         if line.is_empty() {
             continue;
         }
+        let line = if is_instrumental_lyric_placeholder(line) {
+            INSTRUMENTAL_LYRIC_TEXT
+        } else {
+            line
+        };
         if times.is_empty() {
             times.push(0.0);
         }
@@ -1367,6 +1404,27 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!((lines[0].0 - 12.5).abs() < 0.01);
         assert_eq!(lines[1].1, "World");
+    }
+
+    #[test]
+    fn lrc_instrumental_placeholders_use_short_display_text() {
+        for raw in [
+            "此歌曲为没有填词的纯音乐，请您欣赏",
+            "此歌曲为没有填词的纯音乐请您欣赏",
+            "此歌曲为没有填词的纯音乐，请您欣赏。",
+            "此歌曲为纯音乐，请您欣赏",
+            "纯音乐，请欣赏",
+            "纯音乐，请您欣赏",
+        ] {
+            let lines = parse_lrc(&format!("[00:00.00]{raw}"));
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].1, INSTRUMENTAL_LYRIC_TEXT, "raw: {raw}");
+        }
+        let plain = parse_lrc("此歌曲为没有填词的纯音乐请您欣赏");
+        assert_eq!(plain.len(), 1);
+        assert_eq!(plain[0].1, INSTRUMENTAL_LYRIC_TEXT);
+        let normal = parse_lrc("[00:01.00]纯音乐很动人，请欣赏这段旋律");
+        assert_eq!(normal[0].1, "纯音乐很动人，请欣赏这段旋律");
     }
 
     #[test]

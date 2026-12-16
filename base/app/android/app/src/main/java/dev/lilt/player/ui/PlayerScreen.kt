@@ -129,6 +129,7 @@ import dev.lilt.player.LyricsSearchUiState
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.SleepUiState
+import dev.lilt.player.library.INSTRUMENTAL_LYRIC_TEXT
 import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.inspectLyrics
 import dev.lilt.player.library.lyricLineProgress
@@ -1042,6 +1043,34 @@ private fun CompactLyrics(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                     )
                 }
+            }
+            return@Column
+        }
+        val instrumentalOnly = document.lines.all { it.text == INSTRUMENTAL_LYRIC_TEXT }
+        if (instrumentalOnly) {
+            // A pure-music placeholder is a complete sentence rather than a
+            // lyric line; centre it on the screen without the chevron offset.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                ProgressLyricText(
+                    text = INSTRUMENTAL_LYRIC_TEXT,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    progressColor = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                    progress = {
+                        lyricLineProgress(document, activeIndex, playhead.position, offsetMs)
+                    },
+                    style = TextStyle(
+                        fontSize = activeSize.sp,
+                        lineHeight = (activeSize * 1.30f).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
             }
             return@Column
         }
