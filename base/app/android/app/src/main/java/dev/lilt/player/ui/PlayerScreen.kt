@@ -765,12 +765,52 @@ fun PlayerScreen(
     }
 }
 
+internal data class SeekBarStyle(
+    val activeStart: Color,
+    val activeEnd: Color,
+    val inactive: Color,
+    val tick: Color,
+    val haloIdle: Color,
+    val haloDragging: Color,
+    val thumb: Color,
+    val thumbDot: Color,
+    val elapsed: Color,
+    val elapsedDragging: Color,
+    val total: Color,
+    val timeStyle: TextStyle,
+    val previewSurface: Color,
+    val previewContent: Color,
+)
+
+@Composable
+private fun playerSeekBarStyle(): SeekBarStyle {
+    val scheme = MaterialTheme.colorScheme
+    return SeekBarStyle(
+        activeStart = lerp(scheme.primary, Color.White, 0.20f),
+        activeEnd = scheme.primary,
+        inactive = scheme.onSurface.copy(alpha = 0.13f),
+        tick = scheme.onSurface.copy(alpha = 0.20f),
+        haloIdle = scheme.primary.copy(alpha = 0.10f),
+        haloDragging = scheme.primary.copy(alpha = 0.18f),
+        thumb = scheme.primary,
+        thumbDot = scheme.onPrimary,
+        elapsed = scheme.onSurfaceVariant,
+        elapsedDragging = scheme.primary,
+        total = scheme.onSurfaceVariant,
+        timeStyle = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+        previewSurface = scheme.surface.copy(alpha = 0.97f),
+        previewContent = scheme.onSurface,
+    )
+}
+
 @Composable
 internal fun SeekBar(
     mediaId: Long,
     durationMs: Long,
     playhead: Playhead,
     onSeek: (Long) -> Unit,
+    style: SeekBarStyle = playerSeekBarStyle(),
+    enabled: Boolean = true,
 ) {
     var dragging by remember(mediaId) { mutableStateOf<Float?>(null) }
     // A seek only lands in the controller sample a moment later; holding the
@@ -803,10 +843,6 @@ internal fun SeekBar(
         ?: committed
         ?: (elapsedSeconds * 1_000L)
     val seekDescription = t("Playback position", "播放进度")
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
-    val railColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
-    val tickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -816,6 +852,7 @@ internal fun SeekBar(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = if (enabled) 1f else 0.35f }
                     .semantics {
                         contentDescription = seekDescription
                         progressBarRangeInfo = ProgressBarRangeInfo(
@@ -827,11 +864,13 @@ internal fun SeekBar(
                             0f..1f,
                         )
                         setProgress { next ->
+                            if (!enabled) return@setProgress false
                             onSeek((next.coerceIn(0f, 1f) * duration).toLong())
                             true
                         }
                     }
-                    .pointerInput(mediaId, duration) {
+                    .pointerInput(mediaId, duration, enabled) {
+                        if (!enabled) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             fun fractionAt(x: Float): Float =
@@ -868,7 +907,7 @@ internal fun SeekBar(
                 val rail = Size(size.width, railPx)
                 val radius = CornerRadius(railPx / 2f, railPx / 2f)
                 drawRoundRect(
-                    color = railColor,
+                    color = style.inactive,
                     topLeft = Offset(0f, centerY - railPx / 2f),
                     size = rail,
                     cornerRadius = radius,
@@ -876,7 +915,7 @@ internal fun SeekBar(
                 for (tick in listOf(0.27f, 0.545f, 0.79f)) {
                     if (draggingNow) {
                         drawLine(
-                            color = tickColor,
+                            color = style.tick,
                             start = Offset(size.width * tick, centerY - 4.5.dp.toPx()),
                             end = Offset(size.width * tick, centerY + 4.5.dp.toPx()),
                             strokeWidth = 1.dp.toPx(),
@@ -886,10 +925,7 @@ internal fun SeekBar(
                 val progressWidth = size.width * fraction
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            lerp(primaryColor, Color.White, 0.20f),
-                            primaryColor,
-                        ),
+                        colors = listOf(style.activeStart, style.activeEnd),
                     ),
                     topLeft = Offset(0f, centerY - railPx / 2f),
                     size = Size(progressWidth, railPx),
@@ -897,17 +933,17 @@ internal fun SeekBar(
                 )
                 val thumb = Offset(progressWidth.coerceIn(0f, size.width), centerY)
                 drawCircle(
-                    color = primaryColor.copy(alpha = if (draggingNow) 0.18f else 0.10f),
+                    color = if (draggingNow) style.haloDragging else style.haloIdle,
                     radius = 10.dp.toPx() * thumbScale,
                     center = thumb,
                 )
                 drawCircle(
-                    color = primaryColor,
+                    color = style.thumb,
                     radius = 5.5.dp.toPx() * thumbScale,
                     center = thumb,
                 )
                 drawCircle(
-                    color = onPrimaryColor,
+                    color = style.thumbDot,
                     radius = 2.0.dp.toPx() * thumbScale,
                     center = thumb,
                 )
@@ -919,7 +955,7 @@ internal fun SeekBar(
                 val maxX = (maxWidth - bubbleWidth).coerceAtLeast(0.dp)
                 val bubbleX = (maxWidth * preview - bubbleWidth / 2).coerceIn(0.dp, maxX)
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    color = style.previewSurface,
                     shape = RoundedCornerShape(10.dp),
                     tonalElevation = 3.dp,
                     shadowElevation = 8.dp,
@@ -933,6 +969,7 @@ internal fun SeekBar(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
                         ),
+                        color = style.previewContent,
                         maxLines = 1,
                     )
                 }
@@ -941,14 +978,13 @@ internal fun SeekBar(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 formatDuration(position),
-                style = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
-                color = if (dragging != null) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = style.timeStyle,
+                color = if (dragging != null) style.elapsedDragging else style.elapsed,
             )
             Text(
                 formatDuration(duration),
-                style = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = style.timeStyle,
+                color = style.total,
             )
         }
     }

@@ -48,8 +48,6 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -489,74 +487,32 @@ private fun LockScreenProgress(
     onSeek: (Long) -> Unit,
     compact: Boolean,
 ) {
-    val duration = state.durationMs.coerceAtLeast(0L)
-    var dragging by remember(state.mediaId) { mutableStateOf(false) }
-    var dragPosition by remember(state.mediaId) { mutableFloatStateOf(0f) }
-    // A seek reaches the controller sample a moment later; the released thumb
-    // is held until then instead of jumping back first.
-    var committed by remember(state.mediaId) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(committed) {
-        if (committed == null) return@LaunchedEffect
-        delay(SEEK_HOLD_MS)
-        committed = null
-    }
-    // A 100 ms step is about a pixel on a phone-width track: smooth to the eye
-    // and only ten recompositions of the slider instead of sixty.
-    val playheadTickMs by remember(playhead) {
-        derivedStateOf { (playhead.position / 100L) * 100L }
-    }
-    val position = when {
-        dragging -> dragPosition.toLong()
-        committed != null -> committed!!
-        else -> playheadTickMs
-    }
-    val colors = SliderDefaults.colors(
-        thumbColor = Color.White,
-        activeTrackColor = Color.White,
-        inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-        disabledThumbColor = Color.White.copy(alpha = 0.3f),
-        disabledActiveTrackColor = Color.White.copy(alpha = 0.3f),
-        disabledInactiveTrackColor = Color.White.copy(alpha = 0.12f),
+    // Same rail geometry and drag feedback as the normal player page, adapted
+    // to the lock screen's dark artwork backdrop.
+    val style = SeekBarStyle(
+        activeStart = Color.White,
+        activeEnd = Color.White,
+        inactive = Color.White.copy(alpha = 0.24f),
+        tick = Color.White.copy(alpha = 0.36f),
+        haloIdle = Color.White.copy(alpha = 0.10f),
+        haloDragging = Color.White.copy(alpha = 0.18f),
+        thumb = Color.White,
+        thumbDot = Color.Black.copy(alpha = 0.32f),
+        elapsed = Color.White.copy(alpha = 0.62f),
+        elapsedDragging = Color.White,
+        total = Color.White.copy(alpha = 0.62f),
+        timeStyle = TextStyle(fontSize = if (compact) 11.sp else 12.sp),
+        previewSurface = Color.Black.copy(alpha = 0.82f),
+        previewContent = Color.White,
     )
-    Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = if (duration > 0L) {
-                position.toFloat().coerceIn(0f, duration.toFloat())
-            } else {
-                0f
-            },
-            onValueChange = {
-                dragging = true
-                dragPosition = it
-            },
-            onValueChangeFinished = {
-                if (duration > 0L) {
-                    committed = dragPosition.toLong()
-                    onSeek(dragPosition.toLong())
-                }
-                dragging = false
-            },
-            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            enabled = duration > 0L && state.hasTrack,
-            colors = colors,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                formatDuration(position),
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = if (compact) 11.sp else 12.sp,
-            )
-            Text(
-                formatDuration(duration),
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = if (compact) 11.sp else 12.sp,
-            )
-        }
-    }
+    SeekBar(
+        mediaId = state.mediaId,
+        durationMs = state.durationMs,
+        playhead = playhead,
+        onSeek = onSeek,
+        style = style,
+        enabled = state.hasTrack && state.durationMs > 0L,
+    )
 }
 
 @Composable
