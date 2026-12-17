@@ -141,6 +141,70 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
     crate::ui::title_bar::handle_resize_edges(&ctx);
 }
 
+/// Recent-search panel shown under the focused empty search box on desktop.
+/// Mirrors Android's search landing state: recent queries can be picked again
+/// or cleared, with a short prompt when there is no history yet.
+fn search_history_popup(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette, anchor: Rect) {
+    let mut pick: Option<String> = None;
+    let mut clear = false;
+    let width = anchor.width().max(300.0);
+    egui::Area::new(egui::Id::new("search_history_popup"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(egui::pos2(anchor.left(), anchor.bottom() + 6.0))
+        .show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(palette.surface)
+                .stroke(Stroke::new(1.0, palette.border))
+                .corner_radius(10.0)
+                .inner_margin(Margin::symmetric(12, 10))
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    if app.state.recent_searches.is_empty() {
+                        ui.label(
+                            RichText::new(app.t(
+                                "Type to search songs, albums, artists, folders and playlists.",
+                                "输入关键词搜索歌曲、专辑、艺术家、文件夹和歌单。",
+                            ))
+                            .size(11.0)
+                            .color(palette.muted),
+                        );
+                        return;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(app.t("Recent searches", "最近搜索"))
+                                .size(11.0)
+                                .color(palette.muted),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if widgets::text_button(ui, app.t("Clear", "清空"), palette, true)
+                                .clicked()
+                            {
+                                clear = true;
+                            }
+                        });
+                    });
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for value in &app.state.recent_searches {
+                            if widgets::chip(ui, value, false, palette).clicked() {
+                                pick = Some(value.clone());
+                            }
+                        }
+                    });
+                });
+        });
+    if clear {
+        app.clear_search_history();
+        app.search_focus = true;
+    }
+    if let Some(value) = pick {
+        app.search = value;
+        app.search_group = crate::app::SearchGroup::All;
+        app.search_focus = true;
+    }
+}
+
 fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
     let height = ui.available_height();
     ui.allocate_ui_with_layout(
@@ -154,6 +218,8 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                 .stroke(Stroke::new(1.0, mix(palette.bg, palette.text, 0.09)))
                 .corner_radius(9.0)
                 .inner_margin(Margin::symmetric(11, 7));
+            let mut search_rect = None;
+            let mut search_focused = false;
             frame.show(ui, |ui| {
                 ui.set_width(search_width - 20.0);
                 ui.horizontal(|ui| {
@@ -179,10 +245,16 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     if response.changed() {
                         app.search_group = crate::app::SearchGroup::All;
                     }
+                    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        let query = app.search.trim().to_owned();
+                        app.record_search(&query);
+                    }
                     if app.search_focus {
                         response.request_focus();
                         app.search_focus = false;
                     }
+                    search_rect = Some(response.rect);
+                    search_focused = response.has_focus();
                     if !app.search.is_empty() {
                         if crate::widgets::text_button(ui, "×", palette, false).clicked() {
                             app.search.clear();
@@ -190,6 +262,11 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     }
                 });
             });
+            if search_focused && app.search.trim().is_empty() {
+                if let Some(anchor) = search_rect {
+                    search_history_popup(app, ui.ctx(), palette, anchor);
+                }
+            }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if icons::icon_button(

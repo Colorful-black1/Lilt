@@ -1511,6 +1511,10 @@ impl LiltApp {
     }
 
     pub fn play_context(&mut self, keys: Vec<String>, index: usize, name: &str) {
+        let searched = self.search.trim().to_owned();
+        if !searched.is_empty() {
+            self.record_search(&searched);
+        }
         self.clear_stop_after_current();
         let existing: Vec<String> = keys
             .iter()
@@ -4743,6 +4747,21 @@ impl LiltApp {
         )
     }
 
+    /// Records a completed search, newest first, keeping the same twelve-entry
+    /// cap and case-insensitive dedupe as Android's search history.
+    pub fn record_search(&mut self, query: &str) {
+        if record_recent_search(&mut self.state, query) {
+            self.dirty = true;
+        }
+    }
+
+    pub fn clear_search_history(&mut self) {
+        if !self.state.recent_searches.is_empty() {
+            self.state.recent_searches.clear();
+            self.dirty = true;
+        }
+    }
+
     pub fn search_results(&mut self) -> SearchResults {
         let query = self.search.trim().to_lowercase();
         let playlist_names: Vec<_> = self
@@ -5663,6 +5682,19 @@ fn is_replace(policy: ConflictPolicy) -> bool {
     matches!(policy, ConflictPolicy::Replace)
 }
 
+fn record_recent_search(state: &mut Persisted, query: &str) -> bool {
+    let query = query.trim();
+    if query.is_empty() {
+        return false;
+    }
+    state
+        .recent_searches
+        .retain(|value| !value.eq_ignore_ascii_case(query));
+    state.recent_searches.insert(0, query.to_owned());
+    state.recent_searches.truncate(12);
+    true
+}
+
 /// Inserts `key` right behind the queue's current position, leaving the
 /// playhead untouched and allowing duplicate entries. Returns the new index.
 fn insert_after_current(queue: &mut Queue, key: String, now: u64) -> usize {
@@ -6201,6 +6233,38 @@ fn ab_loop_target(ab: Option<AbLoop>, position: f64) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recent_searches_dedupe_newest_first_and_cap_at_twelve() {
+        let mut state = Persisted::default();
+        for index in 0..14 {
+            assert!(record_recent_search(&mut state, &format!("query {index}")));
+        }
+        assert_eq!(state.recent_searches.len(), 12);
+        assert_eq!(
+            state.recent_searches.first().map(String::as_str),
+            Some("query 13")
+        );
+        assert_eq!(
+            state.recent_searches.last().map(String::as_str),
+            Some("query 2")
+        );
+        assert!(record_recent_search(&mut state, "  QUERY 5  "));
+        assert_eq!(state.recent_searches.len(), 12);
+        assert_eq!(
+            state.recent_searches.first().map(String::as_str),
+            Some("QUERY 5")
+        );
+        assert_eq!(
+            state
+                .recent_searches
+                .iter()
+                .filter(|value| value.eq_ignore_ascii_case("query 5"))
+                .count(),
+            1
+        );
+        assert!(!record_recent_search(&mut state, "   "));
+    }
 
     #[test]
     fn insert_after_current_keeps_playhead_and_allows_duplicates() {

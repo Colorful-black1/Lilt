@@ -3794,6 +3794,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         palette.muted,
                     );
                     if response.clicked() {
+                        app.record_search(&query);
                         app.page = Page::Albums;
                         app.open_album(album.name.clone());
                         app.search.clear();
@@ -3835,6 +3836,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         tracks(app.lang(), artist.songs.len())
                     );
                     if crate::widgets::text_button(ui, &artist_label, palette, true).clicked() {
+                        app.record_search(&query);
                         app.page = Page::Artists;
                         app.open_artist(artist.name.clone());
                         app.search.clear();
@@ -3870,6 +3872,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.to_string_lossy().to_string());
                     if crate::widgets::text_button(ui, &name, palette, true).clicked() {
+                        app.record_search(&query);
                         app.open_folder(path.clone());
                         app.search.clear();
                     }
@@ -3911,6 +3914,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         );
                         if crate::widgets::text_button(ui, &playlist_label, palette, true).clicked()
                         {
+                            app.record_search(&query);
                             app.page = Page::Playlists;
                             app.open_playlist(playlist.id);
                             app.search.clear();

@@ -324,6 +324,7 @@ mod tests {
         state.settings.shuffle = true;
         state.settings.repeat = RepeatMode::One;
         state.settings.stats_unit = "minutes".to_owned();
+        state.recent_searches = vec!["glass".to_owned(), "aurora".to_owned()];
         state.listen_days.insert("2026-11-27".to_owned(), 540);
         state.playlists.push(Playlist {
             id: 7,
@@ -368,6 +369,7 @@ mod tests {
         assert!(parsed.data.settings.shuffle);
         assert_eq!(parsed.data.settings.repeat, RepeatMode::One);
         assert_eq!(parsed.data.settings.stats_unit, "minutes");
+        assert_eq!(parsed.data.recent_searches, vec!["glass", "aurora"]);
         assert_eq!(parsed.data.listen_days["2026-11-27"], 540);
         assert_eq!(parsed.data.playlists.len(), 1);
         assert_eq!(parsed.data.playlists[0].songs, vec!["a.mp3", "b.mp3"]);
@@ -382,6 +384,7 @@ mod tests {
         assert_eq!(summary.bookmarks, 1);
         assert_eq!(restored.settings.fade_in_ms, 750);
         assert_eq!(restored.settings.stats_unit, "minutes");
+        assert_eq!(restored.recent_searches, vec!["glass", "aurora"]);
         assert_eq!(restored.listen_days["2026-11-27"], 540);
         assert_eq!(restored.active_queue, 9);
     }
