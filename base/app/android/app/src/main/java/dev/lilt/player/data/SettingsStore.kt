@@ -21,6 +21,8 @@ fun normalizeStatsUnit(value: String?): String = when (value) {
     else -> "auto"
 }
 
+fun normalizeMinPlayPercent(value: Int): Int = value.coerceIn(1, 100)
+
 /** Small, local preferences. No account and no network. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("lilt_settings", Context.MODE_PRIVATE)
@@ -54,6 +56,8 @@ class SettingsStore(context: Context) {
     val statsUnit: StateFlow<String> =
         MutableStateFlow(normalizeStatsUnit(prefs.getString("stats_unit", "auto")))
     val previousAlways: StateFlow<Boolean> = MutableStateFlow(prefs.getBoolean("previous_always", false))
+    val minPlayPercent: StateFlow<Int> =
+        MutableStateFlow(normalizeMinPlayPercent(prefs.getInt("min_play_percent", 30)))
     val fadeInMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_in_ms", 0))
     val fadeOutMs: StateFlow<Int> = MutableStateFlow(prefs.getInt("fade_out_ms", 0))
     val sleepHours: StateFlow<Int> = MutableStateFlow(prefs.getInt("sleep_hours", 1))
@@ -252,6 +256,12 @@ class SettingsStore(context: Context) {
         (previousAlways as MutableStateFlow).value = value
     }
 
+    fun setMinPlayPercent(value: Int) {
+        val cleaned = normalizeMinPlayPercent(value)
+        prefs.edit { putInt("min_play_percent", cleaned) }
+        (minPlayPercent as MutableStateFlow).value = cleaned
+    }
+
     fun setFadeInMs(value: Int) {
         val cleaned = ((value.coerceIn(0, 4_000) + 125) / 250) * 250
         prefs.edit { putInt("fade_in_ms", cleaned) }
@@ -417,6 +427,7 @@ class SettingsStore(context: Context) {
         favoriteSortDescending = favoriteSortDescending.value,
         statsUnit = statsUnit.value,
         previousAlways = previousAlways.value,
+        minPlayPercent = minPlayPercent.value,
         fadeInMs = fadeInMs.value,
         fadeOutMs = fadeOutMs.value,
         sleepHours = sleepHours.value,
@@ -457,6 +468,7 @@ class SettingsStore(context: Context) {
         setFavoriteSortDescending(backup.favoriteSortDescending)
         setStatsUnit(backup.statsUnit)
         setPreviousAlways(backup.previousAlways)
+        setMinPlayPercent(backup.minPlayPercent)
         setFadeInMs(backup.fadeInMs)
         setFadeOutMs(backup.fadeOutMs)
         setSleepDefaults(

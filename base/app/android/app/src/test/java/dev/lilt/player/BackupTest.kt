@@ -72,6 +72,7 @@ class BackupTest {
             repeatMode = "one",
             statsUnit = "hours",
             previousAlways = true,
+            minPlayPercent = 50,
             fadeInMs = 750,
             floatingFontSize = 31.5f,
             floatingPlayedColor = 0xFF12AB34.toInt(),
@@ -117,6 +118,7 @@ class BackupTest {
         assertEquals("one", decoded.settings.repeatMode)
         assertEquals("hours", decoded.settings.statsUnit)
         assertTrue(decoded.settings.previousAlways)
+        assertEquals(50, decoded.settings.minPlayPercent)
         assertEquals(31.5f, decoded.settings.floatingFontSize, 0.001f)
         assertEquals(0xFF12AB34.toInt(), decoded.settings.floatingPlayedColor)
         assertEquals(0xFFF0E6DC.toInt(), decoded.settings.floatingUnplayedColor)
@@ -131,6 +133,13 @@ class BackupTest {
         val json = JSONObject(sampleBackup().encode())
         json.getJSONObject("settings").remove("previousAlways")
         assertFalse(LiltBackup.decode(json.toString()).settings.previousAlways)
+    }
+
+    @Test
+    fun olderBackupDefaultsPlayCountThresholdToThirtyPercent() {
+        val json = JSONObject(sampleBackup().encode())
+        json.getJSONObject("settings").remove("minPlayPercent")
+        assertEquals(30, LiltBackup.decode(json.toString()).settings.minPlayPercent)
     }
 
     @Test
@@ -199,6 +208,7 @@ class BackupTest {
                 repeatMode = "shuffle-ish",
                 lyricsFontSize = 99f,
                 fadeInMs = 99_999,
+                minPlayPercent = 999,
                 floatingFontSize = 2f,
             ),
         )
@@ -207,6 +217,7 @@ class BackupTest {
         assertEquals("off", decoded.settings.repeatMode)
         assertEquals(24f, decoded.settings.lyricsFontSize, 0.001f)
         assertEquals(4_000, decoded.settings.fadeInMs)
+        assertEquals(100, decoded.settings.minPlayPercent)
         assertEquals(18f, decoded.settings.floatingFontSize, 0.001f)
     }
 

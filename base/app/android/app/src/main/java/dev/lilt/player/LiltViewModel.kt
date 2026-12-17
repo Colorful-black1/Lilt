@@ -73,9 +73,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** A play is counted after this share of the track has been heard. */
-private const val PLAY_COUNT_PERCENT = 30L
-
 data class PlayerUiState(
     val mediaId: Long = -1,
     val title: String = "",
@@ -207,6 +204,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val favoriteSortDescending = settings.favoriteSortDescending
     val statsUnit = settings.statsUnit
     val previousAlways = settings.previousAlways
+    val minPlayPercent = settings.minPlayPercent
     val fadeInMs = settings.fadeInMs
     val fadeOutMs = settings.fadeOutMs
     val sleepHours = settings.sleepHours
@@ -411,7 +409,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         if (id <= 0 || id == countedMediaId) return
         val duration = player.duration
         if (duration <= 0) return
-        val threshold = (duration * PLAY_COUNT_PERCENT / 100).coerceAtLeast(1L)
+        val threshold = (duration * settings.minPlayPercent.value / 100).coerceAtLeast(1L)
         if (player.currentPosition >= threshold) {
             countedMediaId = id
             viewModelScope.launch { repository.recordPlayed(id) }
@@ -1102,6 +1100,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPreviousAlways(value: Boolean) = settings.setPreviousAlways(value)
+    fun setMinPlayPercent(value: Int) = settings.setMinPlayPercent(value)
     fun setFadeInMs(value: Int) = settings.setFadeInMs(value)
     fun setFadeOutMs(value: Int) = settings.setFadeOutMs(value)
 

@@ -169,6 +169,7 @@ fun SettingsScreen(
     val conflict by vm.queueConflict.collectAsStateWithLifecycle()
     val rememberPositions by vm.rememberQueuePositions.collectAsStateWithLifecycle()
     val previousAlways by vm.previousAlways.collectAsStateWithLifecycle()
+    val minPlayPercent by vm.minPlayPercent.collectAsStateWithLifecycle()
     val fadeIn by vm.fadeInMs.collectAsStateWithLifecycle()
     val fadeOut by vm.fadeOutMs.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
@@ -547,6 +548,24 @@ fun SettingsScreen(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoicePill(t("Restart after 10s", "10 秒后重播"), selected = !previousAlways) { vm.setPreviousAlways(false) }
                     ChoicePill(t("Always previous", "总是上一首"), selected = previousAlways) { vm.setPreviousAlways(true) }
+                }
+                SettingLabel(
+                    t("Play counts after", "计入播放的阈值"),
+                    t(
+                        "A play is counted after this much of a track.",
+                        "播放到该比例后计入一次播放。",
+                    ),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(10, 30, 50, 90).forEach { value ->
+                        ChoicePill(
+                            label = "$value%",
+                            selected = minPlayPercent == value,
+                        ) { vm.setMinPlayPercent(value) }
+                    }
                 }
                 FadeSlider(
                     title = t("Fade in on play", "播放淡入"),

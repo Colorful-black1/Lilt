@@ -382,6 +382,7 @@ data class BackupSettings(
     val favoriteSortDescending: Boolean = true,
     val statsUnit: String = "auto",
     val previousAlways: Boolean = false,
+    val minPlayPercent: Int = 30,
     val fadeInMs: Int = 0,
     val fadeOutMs: Int = 0,
     val sleepHours: Int = 1,
@@ -420,6 +421,7 @@ data class BackupSettings(
         put("favoriteSortDescending", favoriteSortDescending)
         put("statsUnit", statsUnit)
         put("previousAlways", previousAlways)
+        put("minPlayPercent", minPlayPercent)
         put("fadeInMs", fadeInMs)
         put("fadeOutMs", fadeOutMs)
         put("sleepHours", sleepHours)
@@ -490,6 +492,7 @@ data class BackupSettings(
                 favoriteSortDescending = json.booleanOr("favoriteSortDescending", true),
                 statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
                 previousAlways = json.booleanOr("previousAlways", false),
+                minPlayPercent = json.intOr("minPlayPercent", 30, 1, 100),
                 fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),
                 fadeOutMs = json.intOr("fadeOutMs", 0, 0, 4_000),
                 sleepHours = json.intOr("sleepHours", 1, 0, 23),
