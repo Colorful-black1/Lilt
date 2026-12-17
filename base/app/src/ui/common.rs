@@ -490,6 +490,10 @@ impl SongTable {
                                     app.play_context(context_keys.to_vec(), index, context_name);
                                     ui.close();
                                 }
+                                if ui.button(app.t("Play next", "下一首播放")).clicked() {
+                                    menu_action = Some(MenuAction::PlayNext(song.key.clone()));
+                                    ui.close();
+                                }
                                 if ui.button(app.t("Add to queue", "加入队列")).clicked() {
                                     menu_action = Some(MenuAction::Queue(song.key.clone()));
                                     ui.close();
@@ -564,6 +568,9 @@ impl SongTable {
 
             if let Some(action) = menu_action {
                 match action {
+                    MenuAction::PlayNext(key) => {
+                        app.play_next(&key);
+                    }
                     MenuAction::Queue(key) => {
                         app.add_to_active_queue(vec![key]);
                     }
@@ -996,6 +1003,7 @@ pub fn song_table_inline(
 }
 
 enum MenuAction {
+    PlayNext(String),
     Queue(String),
     Playlist(String),
     Tags(String),

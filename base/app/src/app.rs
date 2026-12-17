@@ -294,6 +294,9 @@ pub struct LiltApp {
     pub shuffle: bool,
     pub repeat: RepeatMode,
     pub pending_next: Option<usize>,
+    /// Queue index inserted by "Play next" that must be chosen before shuffle
+    /// resumes its normal order. Ephemeral like the active queue position.
+    forced_next: Option<usize>,
     pub counted_current: bool,
     listen_mark: Instant,
     listen_position: f64,
@@ -519,6 +522,7 @@ impl LiltApp {
             shuffle: saved_shuffle,
             repeat: saved_repeat,
             pending_next: None,
+            forced_next: None,
             counted_current: false,
             listen_mark: Instant::now(),
             listen_position: 0.0,
@@ -1461,6 +1465,9 @@ impl LiltApp {
         if auto && self.repeat == RepeatMode::One {
             return Some(current);
         }
+        if let Some(next) = forced_next_candidate(&mut self.forced_next, queue_len) {
+            return Some(next);
+        }
         if self.shuffle {
             if queue_len == 1 {
                 return Some(0);
@@ -1564,6 +1571,7 @@ impl LiltApp {
     }
 
     fn start_index(&mut self, index: usize, position: f64) {
+        self.forced_next = None;
         let was_playing = self.playing;
         let Some(queue) = self.active_queue() else {
             return;
@@ -2505,6 +2513,7 @@ impl LiltApp {
                 queue.position = 0.0;
                 queue.updated = now_secs();
             }
+            self.forced_next = None;
             let queue_len = self.active_queue().map(|q| q.songs.len()).unwrap_or(0);
             self.sync_shuffle_position(index, queue_len);
             if let Some(key) = self
@@ -2667,6 +2676,7 @@ impl LiltApp {
     }
 
     pub fn switch_queue(&mut self, id: u64, resume: bool) {
+        self.forced_next = None;
         let old_position = self.position();
         if let Some(old) = self.state.active_queue_mut() {
             old.position = old_position;
@@ -2701,6 +2711,7 @@ impl LiltApp {
     }
 
     pub fn delete_queue(&mut self, id: u64) {
+        self.forced_next = None;
         self.state.queues.retain(|q| q.id != id);
         if self.state.active_queue == id {
             self.state.active_queue = self.state.queues.first().map(|q| q.id).unwrap_or(0);
@@ -2766,6 +2777,9 @@ impl LiltApp {
     }
 
     pub fn remove_from_queue(&mut self, id: u64, key: &str) {
+        if id == self.state.active_queue {
+            self.forced_next = None;
+        }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == id) {
             if let Some(pos) = queue.songs.iter().position(|k| k == key) {
                 queue.songs.remove(pos);
@@ -2782,6 +2796,9 @@ impl LiltApp {
     }
 
     pub fn move_in_queue(&mut self, id: u64, from: usize, to: usize) {
+        if id == self.state.active_queue {
+            self.forced_next = None;
+        }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == id) {
             if from < queue.songs.len() {
                 let current_key = queue.songs.get(queue.index).cloned();
@@ -2842,6 +2859,9 @@ impl LiltApp {
         };
         let songs = playlist.songs.clone();
         let policy = self.state.settings.queue_conflict;
+        if queue_id == self.state.active_queue {
+            self.forced_next = None;
+        }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == queue_id) {
             match policy {
                 ConflictPolicy::Replace => {
@@ -2865,6 +2885,65 @@ impl LiltApp {
             self.t("Playlist loaded into queue", "歌单已装载到队列")
                 .to_owned(),
         );
+    }
+
+    /// Inserts a song right behind the current one and plays it next, matching
+    /// Android's "Play next". When there is no playable queue yet, starts
+    /// playing the song immediately instead.
+    pub fn play_next(&mut self, key: &str) -> bool {
+        if self.song_by_key(key).is_none() {
+            return false;
+        }
+        let active = self
+            .active_queue()
+            .map(|queue| (queue.songs.len(), queue.index));
+        match active {
+            Some((len, _)) if len > 0 => {
+                if self.pending_next.is_some() {
+                    self.drop_queued_next();
+                }
+                let insert_at = {
+                    let Some(queue) = self.state.active_queue_mut() else {
+                        return false;
+                    };
+                    insert_after_current(queue, key.to_owned(), now_secs())
+                };
+                self.forced_next = Some(insert_at);
+                self.dirty = true;
+                if self.playing && self.state.settings.gapless {
+                    self.queue_next();
+                }
+                self.notify(self.t("Will play next", "将在下一首播放").to_owned());
+                true
+            }
+            Some(_) => {
+                if let Some(queue) = self.state.active_queue_mut() {
+                    queue.songs.push(key.to_owned());
+                    queue.index = 0;
+                    queue.position = 0.0;
+                    queue.updated = now_secs();
+                }
+                self.forced_next = None;
+                self.dirty = true;
+                self.clear_stop_after_current();
+                self.start_index(0, 0.0);
+                true
+            }
+            None => {
+                let default_name = self.t("Play queue", "播放队列").to_owned();
+                append_to_active_queue_state(
+                    &mut self.state,
+                    vec![key.to_owned()],
+                    &default_name,
+                    now_secs(),
+                );
+                self.forced_next = None;
+                self.dirty = true;
+                self.clear_stop_after_current();
+                self.start_index(0, 0.0);
+                true
+            }
+        }
     }
 
     /// Appends [keys] to the current playback queue, matching Android's
@@ -5584,6 +5663,27 @@ fn is_replace(policy: ConflictPolicy) -> bool {
     matches!(policy, ConflictPolicy::Replace)
 }
 
+/// Inserts `key` right behind the queue's current position, leaving the
+/// playhead untouched and allowing duplicate entries. Returns the new index.
+fn insert_after_current(queue: &mut Queue, key: String, now: u64) -> usize {
+    let insert_at = queue.index.saturating_add(1).min(queue.songs.len());
+    queue.songs.insert(insert_at, key);
+    queue.updated = now;
+    insert_at
+}
+
+/// Peeks a pending "Play next" index while it is still in range and clears
+/// stale values so a removed/reordered queue cannot point past its end.
+fn forced_next_candidate(forced: &mut Option<usize>, queue_len: usize) -> Option<usize> {
+    let index = (*forced)?;
+    if index < queue_len {
+        Some(index)
+    } else {
+        *forced = None;
+        None
+    }
+}
+
 /// Adds `keys` to the end of the active queue without touching the playhead.
 /// The active queue keeps its saved order and duplicate entries, matching the
 /// Android live queue. When there is no active queue, a plain one is created
@@ -6101,6 +6201,46 @@ fn ab_loop_target(ab: Option<AbLoop>, position: f64) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn insert_after_current_keeps_playhead_and_allows_duplicates() {
+        let mut queue = Queue {
+            id: 1,
+            name: "Active".to_owned(),
+            songs: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+            index: 1,
+            position: 12.5,
+            updated: 1,
+        };
+        let inserted = insert_after_current(&mut queue, "b".to_owned(), 99);
+        assert_eq!(inserted, 2);
+        assert_eq!(
+            queue.songs,
+            vec!["a", "b", "b", "c"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(queue.index, 1);
+        assert_eq!(queue.position, 12.5);
+        assert_eq!(queue.updated, 99);
+
+        queue.index = 3;
+        let last = insert_after_current(&mut queue, "d".to_owned(), 100);
+        assert_eq!(last, 4);
+        assert_eq!(queue.songs.last().map(String::as_str), Some("d"));
+        assert_eq!(queue.index, 3);
+    }
+
+    #[test]
+    fn forced_next_candidate_clears_stale_indexes() {
+        let mut forced = Some(2);
+        assert_eq!(forced_next_candidate(&mut forced, 3), Some(2));
+        assert_eq!(forced, Some(2));
+        assert_eq!(forced_next_candidate(&mut forced, 2), None);
+        assert_eq!(forced, None);
+        assert_eq!(forced_next_candidate(&mut None, 4), None);
+    }
 
     #[test]
     fn add_to_active_queue_appends_duplicates_and_keeps_playhead() {
