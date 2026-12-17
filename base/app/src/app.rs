@@ -118,11 +118,6 @@ pub enum Modal {
         id: u64,
         name: String,
     },
-    AddToQueue {
-        keys: Vec<String>,
-        queue_id: Option<u64>,
-        new_name: String,
-    },
     AddToPlaylist {
         keys: Vec<String>,
         selected: Vec<u64>,
@@ -975,11 +970,8 @@ impl LiltApp {
                 "lyrics" => self.open_lyrics_editor(),
                 "sleep" => self.open_sleep_timer(),
                 "queue" => {
-                    self.modal = Some(Modal::AddToQueue {
-                        keys: self.selected_or_current_keys(),
-                        queue_id: self.active_queue().map(|q| q.id),
-                        new_name: String::new(),
-                    });
+                    let keys = self.selected_or_current_keys();
+                    self.add_to_active_queue(keys);
                 }
                 "load_queue" => {
                     if let Some(id) = self.active_queue().map(|q| q.id) {
@@ -2875,28 +2867,42 @@ impl LiltApp {
         );
     }
 
-    pub fn add_to_queue(&mut self, queue_id: u64, keys: Vec<String>) {
+    /// Appends [keys] to the current playback queue, matching Android's
+    /// one-tap add-to-queue: no auto-play, no queue switch and duplicates are
+    /// kept. Creates a plain active queue only when none exists yet.
+    pub fn add_to_active_queue(&mut self, keys: Vec<String>) -> usize {
         let valid: Vec<String> = keys
             .into_iter()
             .filter(|key| self.song_by_key(key).is_some())
             .collect();
-        let mut added = 0;
-        if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == queue_id) {
-            let mut existing: HashSet<String> = queue.songs.iter().cloned().collect();
-            for key in valid {
-                if existing.insert(key.clone()) {
-                    queue.songs.push(key);
-                    added += 1;
-                }
-            }
-            queue.updated = now_secs();
+        if valid.is_empty() {
+            return 0;
         }
+        let default_name = self.t("Play queue", "播放队列").to_owned();
+        let (added, evicted_oldest) =
+            append_to_active_queue_state(&mut self.state, valid, &default_name, now_secs());
         self.dirty = true;
-        self.notify(format!(
-            "{} {}",
-            added,
-            self.t("added to queue", "首歌曲已加入队列")
-        ));
+        if evicted_oldest {
+            self.notify(format!(
+                "{} {}",
+                self.t(
+                    "Queue limit reached. Removed an older queue.",
+                    "队列数量已达上限，已移除较旧队列"
+                ),
+                MAX_QUEUES
+            ));
+        }
+        let message = if added == 1 {
+            self.t("Added to queue", "已加入队列").to_owned()
+        } else {
+            format!(
+                "{} {}",
+                added,
+                self.t("songs added to queue", "首歌曲已加入队列")
+            )
+        };
+        self.notify(message);
+        added
     }
 
     pub fn open_add_to_playlist(&mut self, keys: Vec<String>) {
@@ -5578,6 +5584,62 @@ fn is_replace(policy: ConflictPolicy) -> bool {
     matches!(policy, ConflictPolicy::Replace)
 }
 
+/// Adds `keys` to the end of the active queue without touching the playhead.
+/// The active queue keeps its saved order and duplicate entries, matching the
+/// Android live queue. When there is no active queue, a plain one is created
+/// and activated without starting playback.
+fn append_to_active_queue_state(
+    state: &mut Persisted,
+    keys: Vec<String>,
+    default_name: &str,
+    now: u64,
+) -> (usize, bool) {
+    let added = keys.len();
+    if added == 0 {
+        return (0, false);
+    }
+    if let Some(queue) = state
+        .queues
+        .iter_mut()
+        .find(|queue| queue.id == state.active_queue)
+    {
+        let was_empty = queue.songs.is_empty();
+        queue.songs.extend(keys);
+        if was_empty {
+            queue.index = 0;
+            queue.position = 0.0;
+        }
+        queue.updated = now;
+        return (added, false);
+    }
+    let mut evicted_oldest = false;
+    if state.queues.len() >= MAX_QUEUES {
+        if let Some(victim) = state.queues.iter().min_by_key(|q| q.id).map(|q| q.id) {
+            state.queues.retain(|q| q.id != victim);
+            evicted_oldest = true;
+        }
+    }
+    let base = default_name.trim();
+    let base = if base.is_empty() { "Play queue" } else { base };
+    let mut name = base.to_owned();
+    let mut suffix = 2;
+    while state.queues.iter().any(|queue| queue.name == name) {
+        name = format!("{base} {suffix}");
+        suffix += 1;
+    }
+    let id = state.alloc_id();
+    state.queues.push(Queue {
+        id,
+        name,
+        songs: keys,
+        index: 0,
+        position: 0.0,
+        updated: now,
+    });
+    state.active_queue = id;
+    (added, evicted_oldest)
+}
+
 fn dedupe_songs(keys: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
     keys.into_iter()
@@ -6039,6 +6101,70 @@ fn ab_loop_target(ab: Option<AbLoop>, position: f64) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn add_to_active_queue_appends_duplicates_and_keeps_playhead() {
+        let mut state = Persisted::default();
+        state.queues.push(Queue {
+            id: 1,
+            name: "Active".to_owned(),
+            songs: vec!["a".to_owned(), "b".to_owned()],
+            index: 1,
+            position: 12.5,
+            updated: 1,
+        });
+        state.queues.push(Queue {
+            id: 2,
+            name: "Other".to_owned(),
+            songs: vec!["z".to_owned()],
+            index: 0,
+            position: 0.0,
+            updated: 1,
+        });
+        state.active_queue = 1;
+        let (added, evicted) = append_to_active_queue_state(
+            &mut state,
+            vec!["c".to_owned(), "b".to_owned(), "c".to_owned()],
+            "Play queue",
+            99,
+        );
+        assert_eq!(added, 3);
+        assert!(!evicted);
+        assert_eq!(state.active_queue, 1);
+        assert_eq!(
+            state.queues[0].songs,
+            vec!["a", "b", "c", "b", "c"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(state.queues[0].index, 1);
+        assert_eq!(state.queues[0].position, 12.5);
+        assert_eq!(state.queues[0].updated, 99);
+        assert_eq!(state.queues[1].songs, vec!["z".to_owned()]);
+        assert_eq!(state.queues[1].updated, 1);
+    }
+
+    #[test]
+    fn add_to_active_queue_creates_plain_queue_without_playhead() {
+        let mut state = Persisted::default();
+        let (added, evicted) = append_to_active_queue_state(
+            &mut state,
+            vec!["a".to_owned(), "a".to_owned()],
+            "播放队列",
+            77,
+        );
+        assert_eq!(added, 2);
+        assert!(!evicted);
+        assert_eq!(state.queues.len(), 1);
+        let queue = &state.queues[0];
+        assert_eq!(queue.name, "播放队列");
+        assert_eq!(queue.songs, vec!["a".to_owned(), "a".to_owned()]);
+        assert_eq!(queue.index, 0);
+        assert_eq!(queue.position, 0.0);
+        assert_eq!(queue.updated, 77);
+        assert_eq!(state.active_queue, queue.id);
+    }
 
     #[test]
     fn queue_dedupe_keeps_first_order() {

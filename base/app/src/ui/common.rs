@@ -103,11 +103,7 @@ pub fn selection_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 if ghost_button(ui, app.t("Queue", "队列"), Some(Icon::Queue), palette).clicked()
                 {
                     let keys = app.selection_or_current();
-                    app.modal = Some(crate::app::Modal::AddToQueue {
-                        keys,
-                        queue_id: app.active_queue().map(|q| q.id),
-                        new_name: String::new(),
-                    });
+                    app.add_to_active_queue(keys);
                 }
                 if ghost_button(ui, app.t("Playlist", "歌单"), Some(Icon::Plus), palette).clicked()
                 {
@@ -173,6 +169,7 @@ pub struct SongTable {
     title_x: f32,
     album_w: f32,
     more_w: f32,
+    quick_w: f32,
     duration_w: f32,
     plays_w: f32,
     album_x: f32,
@@ -189,16 +186,18 @@ impl SongTable {
         let show_album = show_album && width > 650.0;
         let album_w = if show_album { 200.0 } else { 0.0 };
         let more_w = 30.0;
+        let quick_w = 29.0;
         let duration_w = 54.0;
         let plays_w = if show_plays { 64.0 } else { 0.0 };
-        let album_x = width - more_w - duration_w - album_w - plays_w - 12.0;
-        let duration_x = width - more_w - duration_w - 4.0;
-        let plays_x = width - more_w - duration_w - plays_w - 12.0;
+        let album_x = width - more_w - quick_w - duration_w - album_w - plays_w - 12.0;
+        let duration_x = width - more_w - quick_w - duration_w - 4.0;
+        let plays_x = width - more_w - quick_w - duration_w - plays_w - 12.0;
         Self {
             width,
             title_x,
             album_w,
             more_w,
+            quick_w,
             duration_w,
             plays_w,
             album_x,
@@ -426,6 +425,49 @@ impl SongTable {
                 palette.faint,
             );
 
+            // Kugou-style quick add to queue, hidden on queue detail pages
+            // where the row is already part of a queue.
+            if queue_id.is_none() {
+                let quick_rect = Rect::from_center_size(
+                    egui::pos2(
+                        rect.right() - self.more_w - self.quick_w + 13.0,
+                        rect.center().y,
+                    ),
+                    Vec2::splat(26.0),
+                );
+                let queue_tooltip = app.t("Add to queue", "加入队列");
+                let quick_response = ui
+                    .scope_builder(egui::UiBuilder::new().max_rect(quick_rect), |ui| {
+                        let response = ui.interact(
+                            quick_rect,
+                            ui.id().with("queue-quick").with(&song.key),
+                            Sense::click(),
+                        );
+                        if response.hovered() {
+                            ui.painter()
+                                .rect_filled(quick_rect, 6.0, with_alpha(palette.text, 14));
+                        }
+                        icons::paint(
+                            ui.painter(),
+                            Rect::from_center_size(quick_rect.center(), Vec2::splat(13.0)),
+                            Icon::Queue,
+                            if response.hovered() {
+                                palette.accent
+                            } else {
+                                palette.muted
+                            },
+                            1.3,
+                        );
+                        response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(queue_tooltip)
+                    })
+                    .inner;
+                if quick_response.clicked() {
+                    app.add_to_active_queue(vec![song.key.clone()]);
+                }
+            }
+
             // More menu
             let more_rect = Rect::from_center_size(
                 egui::pos2(rect.right() - 17.0, rect.center().y),
@@ -523,11 +565,7 @@ impl SongTable {
             if let Some(action) = menu_action {
                 match action {
                     MenuAction::Queue(key) => {
-                        app.modal = Some(crate::app::Modal::AddToQueue {
-                            keys: vec![key],
-                            queue_id: app.active_queue().map(|q| q.id),
-                            new_name: String::new(),
-                        });
+                        app.add_to_active_queue(vec![key]);
                     }
                     MenuAction::Playlist(key) => {
                         app.open_add_to_playlist(vec![key]);
@@ -578,8 +616,8 @@ impl SongTable {
                 if let Some(pos) = response.interact_pointer_pos() {
                     if app.selection_mode || pos.x <= rect.left() + 34.0 {
                         app.toggle_selected(&song.key);
-                    } else if pos.x > rect.right() - 36.0 {
-                        // More button is handled above.
+                    } else if pos.x > rect.right() - self.more_w - self.quick_w {
+                        // Queue quick button and the more menu are handled above.
                     } else {
                         let index = context_keys
                             .iter()
@@ -1152,11 +1190,7 @@ pub fn album_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &st
                 }
                 if ghost_button(ui, app.t("Queue", "队列"), Some(Icon::Queue), palette).clicked()
                 {
-                    app.modal = Some(crate::app::Modal::AddToQueue {
-                        keys: keys.clone(),
-                        queue_id: app.active_queue().map(|q| q.id),
-                        new_name: String::new(),
-                    });
+                    app.add_to_active_queue(keys.clone());
                 }
             });
         });

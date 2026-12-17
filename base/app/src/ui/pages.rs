@@ -1130,8 +1130,8 @@ fn queue_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
             Icon::Queue,
             app.t("This queue is empty", "这个队列是空的"),
             app.t(
-                "Add songs from any list with the ··· menu.",
-                "在任意列表的 ··· 菜单中添加歌曲。",
+                "Tap the queue icon on any song row to add a track.",
+                "在任意歌曲行点队列图标即可加入。",
             ),
             palette,
         );

@@ -35,7 +35,6 @@ enum ModalAction {
     RenamePlaylist(u64, String),
     CreateQueue(String, Vec<String>),
     RenameQueue(u64, String),
-    AddQueue(u64, Vec<String>),
     AddPlaylists(Vec<u64>, Vec<String>, bool),
     AddSongs(u64, Vec<String>),
     LoadQueue(u64, u64),
@@ -183,68 +182,6 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             ui.horizontal(|ui| {
                                 if widgets::primary_button(ui, app.t("Save", "保存"), None, &palette).clicked() {
                                     action = Some(ModalAction::RenameQueue(*id, name.clone()));
-                                    close = true;
-                                }
-                                if widgets::ghost_button(ui, app.t("Cancel", "取消"), None, &palette).clicked() {
-                                    close = true;
-                                }
-                            });
-                        }
-                        Modal::AddToQueue {
-                            keys,
-                            queue_id,
-                            new_name,
-                        } => {
-                            modal_header(ui, &palette, app.t("Add to queue", "加入队列"), &mut close);
-                            ui.add_space(4.0);
-                            ui.label(
-                                RichText::new(format!("{} {}", keys.len(), app.t("songs", "首歌曲")))
-                                    .size(11.0)
-                                    .color(palette.muted),
-                            );
-                            ui.add_space(8.0);
-                            let queues = app.state.queues.clone();
-                            if !queues.is_empty() {
-                                // The list is capped and scrolls on its own so a
-                                // long queue list can never push the footer
-                                // buttons below the screen edge.
-                                let list_height =
-                                    (ui.ctx().content_rect().height() * 0.28).clamp(96.0, 240.0);
-                                egui::ScrollArea::vertical()
-                                    .id_salt("add_to_queue_scroll")
-                                    .max_height(list_height)
-                                    .auto_shrink([false, true])
-                                    .show(ui, |ui| {
-                                        for queue in &queues {
-                                            let selected = *queue_id == Some(queue.id);
-                                            let label = format!(
-                                                "{}  ·  {}",
-                                                queue.label(),
-                                                crate::i18n::tracks(
-                                                    app.lang(),
-                                                    queue.songs.len()
-                                                )
-                                            );
-                                            if ui.selectable_label(selected, label).clicked() {
-                                                action =
-                                                    Some(ModalAction::AddQueue(queue.id, keys.clone()));
-                                                close = true;
-                                            }
-                                        }
-                                    });
-                            }
-                            ui.add_space(10.0);
-                            ui.label(
-                                RichText::new(app.t("Or make a new queue", "或者新建队列"))
-                                    .size(10.5)
-                                    .color(palette.faint),
-                            );
-                            ui.add_space(4.0);
-                            text_field(ui, &palette, app.t("Name", "名称"), new_name);
-                            ui.add_space(10.0);
-                            ui.horizontal(|ui| {
-                                if widgets::primary_button(ui, app.t("Add", "加入"), Some(Icon::Plus), &palette).clicked() {
-                                    action = Some(ModalAction::CreateQueue(new_name.clone(), keys.clone()));
                                     close = true;
                                 }
                                 if widgets::ghost_button(ui, app.t("Cancel", "取消"), None, &palette).clicked() {
@@ -2006,10 +1943,6 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
             app.notify(app.t("Queue ready", "队列已就绪").to_owned());
         }
         ModalAction::RenameQueue(id, name) => app.rename_queue(id, name),
-        ModalAction::AddQueue(id, keys) => {
-            app.add_to_queue(id, keys);
-            app.state.active_queue = id;
-        }
         ModalAction::AddPlaylists(ids, keys, favorite) => {
             if favorite {
                 app.set_favorite_keys(&keys, true);
