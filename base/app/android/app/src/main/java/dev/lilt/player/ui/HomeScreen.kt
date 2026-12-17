@@ -515,8 +515,8 @@ private fun FolderBrowser(
     val seed = folderPath.hashCode().toLong()
     val currentId = player.mediaId
     val states by vm.songStates.collectAsStateWithLifecycle()
-    val sortId by vm.songSort.collectAsStateWithLifecycle()
-    val descending by vm.songSortDescending.collectAsStateWithLifecycle()
+    val sortId by vm.librarySort.collectAsStateWithLifecycle()
+    val descending by vm.librarySortDescending.collectAsStateWithLifecycle()
     val sort = SongSort.fromId(sortId)
     var sortMenu by remember { mutableStateOf(false) }
     val orderedSongs = remember(displaySongs, states, sort, descending) {
@@ -633,9 +633,9 @@ private fun FolderBrowser(
                             onPickSort = { picked ->
                                 val (nextSort, nextDescending) =
                                     resolveSongSort(sort, descending, picked)
-                                if (nextSort != sort) vm.setSongSort(nextSort.id)
+                                if (nextSort != sort) vm.setLibrarySort(nextSort.id)
                                 if (nextDescending != descending) {
-                                    vm.setSongSortDescending(nextDescending)
+                                    vm.setLibrarySortDescending(nextDescending)
                                 }
                                 if (picked != sort) sortMenu = false
                             },

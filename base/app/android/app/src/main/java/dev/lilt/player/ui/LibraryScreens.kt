@@ -161,15 +161,18 @@ fun LibraryBrowser(
     val states by vm.songStates.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
-    val sortId by vm.songSort.collectAsStateWithLifecycle()
-    val descending by vm.songSortDescending.collectAsStateWithLifecycle()
+    val librarySortId by vm.librarySort.collectAsStateWithLifecycle()
+    val libraryDescending by vm.librarySortDescending.collectAsStateWithLifecycle()
+    val favoriteSortId by vm.favoriteSort.collectAsStateWithLifecycle()
+    val favoriteDescending by vm.favoriteSortDescending.collectAsStateWithLifecycle()
 
     val section = fixedSection ?: LibrarySection.valueOf(sectionName)
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var playlistTarget by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
 
-    val sort = SongSort.fromId(sortId)
+    val librarySort = SongSort.fromId(librarySortId)
+    val favoriteSort = SongSort.fromId(favoriteSortId, fallback = SongSort.DateAdded)
     val albums = remember(songs) { LibraryGroups.albums(songs) }
     val artists = remember(songs) { LibraryGroups.artists(songs) }
     val favorites = remember(songs, favoriteIds) { songs.filter { it.mediaId in favoriteIds } }
@@ -271,12 +274,15 @@ fun LibraryBrowser(
                 emptyTitle = t("No songs yet", "还没有歌曲"),
                 emptyBody = t("Scan your device, then songs appear here.", "扫描设备后，歌曲会显示在这里。"),
                 countLabel = songCountLabel(songs.size),
-                sort = sort,
-                descending = descending,
+                sort = librarySort,
+                descending = libraryDescending,
                 onPickSort = { tapped ->
-                    val (nextSort, nextDescending) = resolveSongSort(sort, descending, tapped)
-                    if (nextSort != sort) vm.setSongSort(nextSort.id)
-                    if (nextDescending != descending) vm.setSongSortDescending(nextDescending)
+                    val (nextSort, nextDescending) =
+                        resolveSongSort(librarySort, libraryDescending, tapped)
+                    if (nextSort != librarySort) vm.setLibrarySort(nextSort.id)
+                    if (nextDescending != libraryDescending) {
+                        vm.setLibrarySortDescending(nextDescending)
+                    }
                 },
                 subtitle = { null },
                 selection = commonSelection,
@@ -308,12 +314,15 @@ fun LibraryBrowser(
                     emptyBody = t("Tap the heart beside a song to save it here.", "点击歌曲旁的心形即可收藏到这里。"),
                     emptyAction = favoritesAction,
                     countLabel = songCountLabel(favorites.size),
-                    sort = sort,
-                    descending = descending,
+                    sort = favoriteSort,
+                    descending = favoriteDescending,
                     onPickSort = { tapped ->
-                        val (nextSort, nextDescending) = resolveSongSort(sort, descending, tapped)
-                        if (nextSort != sort) vm.setSongSort(nextSort.id)
-                        if (nextDescending != descending) vm.setSongSortDescending(nextDescending)
+                        val (nextSort, nextDescending) =
+                            resolveSongSort(favoriteSort, favoriteDescending, tapped)
+                        if (nextSort != favoriteSort) vm.setFavoriteSort(nextSort.id)
+                        if (nextDescending != favoriteDescending) {
+                            vm.setFavoriteSortDescending(nextDescending)
+                        }
                     },
                     subtitle = { null },
                     selection = commonSelection,

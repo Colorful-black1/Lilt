@@ -405,11 +405,11 @@ impl DeviceProfile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SortMode {
+    #[default]
     Title,
     Artist,
     Album,
     Duration,
-    #[default]
     DateAdded,
     LastPlayed,
     Plays,
@@ -1505,7 +1505,8 @@ mod tests {
 
     #[test]
     fn sort_fields_choose_a_natural_direction() {
-        assert_eq!(SortMode::default(), SortMode::DateAdded);
+        assert_eq!(SortMode::default(), SortMode::Title);
+        assert!(!SortMode::Title.default_descending());
         assert!(SortMode::DateAdded.default_descending());
         assert!(SortMode::LastPlayed.default_descending());
         assert!(SortMode::Plays.default_descending());

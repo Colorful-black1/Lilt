@@ -101,6 +101,10 @@ class BackupTest {
         assertEquals(0, decoded.activeQueueIndex)
         assertTrue(decoded.songStates.single().favorite)
         assertEquals(456L, decoded.songStates.single().favoriteAt)
+        assertEquals("title", decoded.settings.songSort)
+        assertFalse(decoded.settings.songSortDescending)
+        assertEquals("date_added", decoded.settings.favoriteSort)
+        assertTrue(decoded.settings.favoriteSortDescending)
         assertEquals(540L, decoded.listenDays.single().seconds)
         assertEquals("Chorus", decoded.bookmarks.single().note)
         assertEquals(250, decoded.lyrics.single().offsetMs)
@@ -127,6 +131,38 @@ class BackupTest {
         val json = JSONObject(sampleBackup().encode())
         json.getJSONObject("settings").remove("previousAlways")
         assertFalse(LiltBackup.decode(json.toString()).settings.previousAlways)
+    }
+
+    @Test
+    fun backupRoundTripKeepsIndependentLibraryAndFavoriteSorts() {
+        val backup = sampleBackup().copy(
+            settings = sampleBackup().settings.copy(
+                songSort = "artist",
+                songSortDescending = true,
+                favoriteSort = "play_count",
+                favoriteSortDescending = false,
+            ),
+        )
+        val decoded = LiltBackup.decode(backup.encode())
+        assertEquals("artist", decoded.settings.songSort)
+        assertTrue(decoded.settings.songSortDescending)
+        assertEquals("play_count", decoded.settings.favoriteSort)
+        assertFalse(decoded.settings.favoriteSortDescending)
+    }
+
+    @Test
+    fun olderBackupIgnoresSharedSortAndUsesIndependentDefaults() {
+        val json = JSONObject(sampleBackup().encode())
+        val settings = json.getJSONObject("settings")
+        settings.put("songSort", "date_added")
+        settings.put("songSortDescending", true)
+        settings.remove("favoriteSort")
+        settings.remove("favoriteSortDescending")
+        val decoded = LiltBackup.decode(json.toString()).settings
+        assertEquals("title", decoded.songSort)
+        assertFalse(decoded.songSortDescending)
+        assertEquals("date_added", decoded.favoriteSort)
+        assertTrue(decoded.favoriteSortDescending)
     }
 
     @Test

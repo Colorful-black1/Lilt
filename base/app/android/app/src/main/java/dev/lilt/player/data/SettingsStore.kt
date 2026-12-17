@@ -40,10 +40,16 @@ class SettingsStore(context: Context) {
     val repeatMode: StateFlow<String> =
         MutableStateFlow(normalizeRepeatMode(prefs.getString("repeat_mode", "off")))
     val activeQueueId: StateFlow<Long> = MutableStateFlow(prefs.getLong("active_queue", -1L))
-    val songSort: StateFlow<String> =
-        MutableStateFlow(prefs.getString("song_sort", "date_added") ?: "date_added")
-    val songSortDescending: StateFlow<Boolean> =
-        MutableStateFlow(prefs.getBoolean("song_sort_desc", true))
+    /** Library (songs and folders) default: title ascending. */
+    val librarySort: StateFlow<String> =
+        MutableStateFlow(prefs.getString("library_sort", "title") ?: "title")
+    val librarySortDescending: StateFlow<Boolean> =
+        MutableStateFlow(prefs.getBoolean("library_sort_desc", false))
+    /** Favorites keep a separate order; default is newest favorited first. */
+    val favoriteSort: StateFlow<String> =
+        MutableStateFlow(prefs.getString("favorite_sort", "date_added") ?: "date_added")
+    val favoriteSortDescending: StateFlow<Boolean> =
+        MutableStateFlow(prefs.getBoolean("favorite_sort_desc", true))
     /** `auto`, `minutes` or `hours`. */
     val statsUnit: StateFlow<String> =
         MutableStateFlow(normalizeStatsUnit(prefs.getString("stats_unit", "auto")))
@@ -214,14 +220,24 @@ class SettingsStore(context: Context) {
         (activeQueueId as MutableStateFlow).value = id
     }
 
-    fun setSongSort(value: String) {
-        prefs.edit { putString("song_sort", value) }
-        (songSort as MutableStateFlow).value = value
+    fun setLibrarySort(value: String) {
+        prefs.edit { putString("library_sort", value) }
+        (librarySort as MutableStateFlow).value = value
     }
 
-    fun setSongSortDescending(value: Boolean) {
-        prefs.edit { putBoolean("song_sort_desc", value) }
-        (songSortDescending as MutableStateFlow).value = value
+    fun setLibrarySortDescending(value: Boolean) {
+        prefs.edit { putBoolean("library_sort_desc", value) }
+        (librarySortDescending as MutableStateFlow).value = value
+    }
+
+    fun setFavoriteSort(value: String) {
+        prefs.edit { putString("favorite_sort", value) }
+        (favoriteSort as MutableStateFlow).value = value
+    }
+
+    fun setFavoriteSortDescending(value: Boolean) {
+        prefs.edit { putBoolean("favorite_sort_desc", value) }
+        (favoriteSortDescending as MutableStateFlow).value = value
     }
 
     fun setStatsUnit(value: String) {
@@ -395,8 +411,10 @@ class SettingsStore(context: Context) {
         playbackSpeed = playbackSpeed.value,
         shuffle = shuffle.value,
         repeatMode = repeatMode.value,
-        songSort = songSort.value,
-        songSortDescending = songSortDescending.value,
+        songSort = librarySort.value,
+        songSortDescending = librarySortDescending.value,
+        favoriteSort = favoriteSort.value,
+        favoriteSortDescending = favoriteSortDescending.value,
         statsUnit = statsUnit.value,
         previousAlways = previousAlways.value,
         fadeInMs = fadeInMs.value,
@@ -433,8 +451,10 @@ class SettingsStore(context: Context) {
         setPlaybackSpeed(backup.playbackSpeed)
         setShuffle(backup.shuffle)
         setRepeatMode(backup.repeatMode)
-        setSongSort(backup.songSort)
-        setSongSortDescending(backup.songSortDescending)
+        setLibrarySort(backup.songSort)
+        setLibrarySortDescending(backup.songSortDescending)
+        setFavoriteSort(backup.favoriteSort)
+        setFavoriteSortDescending(backup.favoriteSortDescending)
         setStatsUnit(backup.statsUnit)
         setPreviousAlways(backup.previousAlways)
         setFadeInMs(backup.fadeInMs)

@@ -266,6 +266,7 @@ impl SongTable {
         playlist_id: Option<u64>,
         queue_id: Option<u64>,
         allow_reorder: bool,
+        sort: SortMode,
     ) {
         for position in range {
             let Some(song_index) = indices.get(position).copied() else {
@@ -589,7 +590,7 @@ impl SongTable {
                 }
             }
             if let Some(letter) = app.jump_letter {
-                if index_char_for(&song, app.sort) == Some(letter) {
+                if index_char_for(&song, sort) == Some(letter) {
                     ui.scroll_to_rect(rect, Some(Align::TOP));
                     app.jump_letter = None;
                 }
@@ -606,6 +607,7 @@ pub fn song_table_jump_offset(
     ui: &Ui,
     indices: &[usize],
     viewport_height: f32,
+    sort: SortMode,
 ) -> Option<f32> {
     let row_step = SONG_ROW_HEIGHT + ui.spacing().item_spacing.y;
     let mut target = None;
@@ -625,7 +627,7 @@ pub fn song_table_jump_offset(
             target = indices.iter().position(|index| {
                 app.songs
                     .get(*index)
-                    .and_then(|song| index_char_for(song, app.sort))
+                    .and_then(|song| index_char_for(song, sort))
                     == Some(letter)
             });
             if target.is_some() {
@@ -663,6 +665,42 @@ pub fn song_table_list(
     queue_id: Option<u64>,
     allow_reorder: bool,
 ) {
+    let sort = app.sort;
+    song_table_list_with_sort(
+        app,
+        ui,
+        palette,
+        id_salt,
+        indices,
+        context_name,
+        context_keys,
+        show_album,
+        show_plays,
+        playlist_id,
+        queue_id,
+        allow_reorder,
+        sort,
+    );
+}
+
+/// Same table, but with an explicit sort for lists such as Favorites whose
+/// A-Z rail and jump target follow their own order rather than the library's.
+#[allow(clippy::too_many_arguments)]
+pub fn song_table_list_with_sort(
+    app: &mut LiltApp,
+    ui: &mut Ui,
+    palette: &Palette,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    indices: &[usize],
+    context_name: &str,
+    context_keys: &[String],
+    show_album: bool,
+    show_plays: bool,
+    playlist_id: Option<u64>,
+    queue_id: Option<u64>,
+    allow_reorder: bool,
+    sort: SortMode,
+) {
     if indices.is_empty() {
         return;
     }
@@ -683,7 +721,7 @@ pub fn song_table_list(
         .id_salt(id_salt)
         .max_height(height)
         .auto_shrink([false, false]);
-    if let Some(offset) = song_table_jump_offset(app, ui, indices, height) {
+    if let Some(offset) = song_table_jump_offset(app, ui, indices, height, sort) {
         scroll = scroll.vertical_scroll_offset(offset);
     }
     if jump_top {
@@ -705,6 +743,7 @@ pub fn song_table_list(
             playlist_id,
             queue_id,
             allow_reorder,
+            sort,
         );
     });
     // Draw the floating buttons after the rows so they paint on top. The offset
@@ -902,6 +941,7 @@ pub fn song_table_inline(
     }
     let table = SongTable::new(ui, show_album, show_plays);
     table.header(app, ui, palette);
+    let sort = app.sort;
     table.rows(
         app,
         ui,
@@ -913,6 +953,7 @@ pub fn song_table_inline(
         playlist_id,
         queue_id,
         allow_reorder,
+        sort,
     );
 }
 

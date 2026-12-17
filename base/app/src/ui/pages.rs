@@ -363,6 +363,11 @@ fn favorites_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
+    let (sort, desc) = if favorites {
+        (app.favorite_sort, app.favorite_sort_desc)
+    } else {
+        (app.sort, app.sort_desc)
+    };
     let indices = if favorites {
         let rows: Vec<usize> = app
             .songs
@@ -371,9 +376,9 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
             .filter(|(_, song)| song.favorite)
             .map(|(index, _)| index)
             .collect();
-        sort_favorite_indices(&app.songs, rows, app.sort, app.sort_desc)
+        sort_favorite_indices(&app.songs, rows, sort, desc)
     } else {
-        filter_and_sort(&app.songs, "", app.sort, app.sort_desc, None, None)
+        filter_and_sort(&app.songs, "", sort, desc, None, None)
     };
     let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
     let count = indices.len();
@@ -473,7 +478,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
     // filename, artist and album. Duration/plays/date/track sorts have no
     // meaningful initial, so the rail is hidden instead of jumping to a title
     // position that does not match the visible order.
-    let sort_has_index = common::sort_has_index(app.sort);
+    let sort_has_index = common::sort_has_index(sort);
     ui.horizontal_top(|ui| {
         let rail_width = if sort_has_index { 20.0 } else { 0.0 };
         let rail_gap = if sort_has_index { 8.0 } else { 0.0 };
@@ -482,7 +487,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
             Vec2::new(table_width, available_height),
             Layout::top_down(Align::Min),
             |ui| {
-                common::song_table_list(
+                common::song_table_list_with_sort(
                     app,
                     ui,
                     palette,
@@ -503,6 +508,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                     None,
                     None,
                     false,
+                    sort,
                 );
             },
         );
@@ -513,7 +519,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
         ui.vertical(|ui| {
             let mut letters: Vec<char> = Vec::new();
             for index in &indices {
-                if let Some(letter) = common::index_char_for(&app.songs[*index], app.sort) {
+                if let Some(letter) = common::index_char_for(&app.songs[*index], sort) {
                     if !letters.contains(&letter) {
                         letters.push(letter);
                     }
@@ -531,7 +537,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
             for letter in letters {
                 let active = app
                     .current_song()
-                    .and_then(|song| common::index_char_for(song, app.sort))
+                    .and_then(|song| common::index_char_for(song, sort))
                     == Some(letter);
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(18.0, step), Sense::click());
@@ -724,8 +730,13 @@ fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
 }
 
 fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
-    let label = sort_label(app, app.sort, favorites);
-    let selected = format!("{label} {}", if app.sort_desc { "↓" } else { "↑" });
+    let (current_sort, current_desc) = if favorites {
+        (app.favorite_sort, app.favorite_sort_desc)
+    } else {
+        (app.sort, app.sort_desc)
+    };
+    let label = sort_label(app, current_sort, favorites);
+    let selected = format!("{label} {}", if current_desc { "↓" } else { "↑" });
     #[cfg(debug_assertions)]
     if std::env::var_os("LILT_SORT_MENU").is_some() {
         // Screenshot automation: open the sort picker without a click.
@@ -737,12 +748,12 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool)
         .width(130.0)
         .show_ui(ui, |ui| {
             for sort in SortMode::ALL {
-                let active = app.sort == sort;
+                let active = current_sort == sort;
                 let text = if active {
                     format!(
                         "{} {}",
                         sort_label(app, sort, favorites),
-                        if app.sort_desc { "↓" } else { "↑" }
+                        if current_desc { "↓" } else { "↑" }
                     )
                 } else {
                     sort_label(app, sort, favorites).to_owned()
@@ -751,7 +762,15 @@ fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool)
                     if active {
                         // Tapping the current field flips its direction and
                         // keeps the menu open so the next tap can flip back.
-                        app.sort_desc = !app.sort_desc;
+                        if favorites {
+                            app.favorite_sort_desc = !current_desc;
+                        } else {
+                            app.sort_desc = !current_desc;
+                        }
+                    } else if favorites {
+                        app.favorite_sort = sort;
+                        app.favorite_sort_desc = sort.default_descending();
+                        ui.close();
                     } else {
                         app.sort = sort;
                         app.sort_desc = sort.default_descending();

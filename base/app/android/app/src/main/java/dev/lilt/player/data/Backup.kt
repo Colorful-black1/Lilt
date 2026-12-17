@@ -374,8 +374,12 @@ data class BackupSettings(
     val playbackSpeed: Float = 1f,
     val shuffle: Boolean = false,
     val repeatMode: String = "off",
-    val songSort: String = "date_added",
-    val songSortDescending: Boolean = true,
+    /** Library (songs and folders) sort. */
+    val songSort: String = "title",
+    val songSortDescending: Boolean = false,
+    /** Favorites have their own sort, independent from the library. */
+    val favoriteSort: String = "date_added",
+    val favoriteSortDescending: Boolean = true,
     val statsUnit: String = "auto",
     val previousAlways: Boolean = false,
     val fadeInMs: Int = 0,
@@ -412,6 +416,8 @@ data class BackupSettings(
         put("repeatMode", repeatMode)
         put("songSort", songSort)
         put("songSortDescending", songSortDescending)
+        put("favoriteSort", favoriteSort)
+        put("favoriteSortDescending", favoriteSortDescending)
         put("statsUnit", statsUnit)
         put("previousAlways", previousAlways)
         put("fadeInMs", fadeInMs)
@@ -438,64 +444,75 @@ data class BackupSettings(
     }
 
     companion object {
-        fun fromJson(json: JSONObject): BackupSettings = BackupSettings(
-            language = json.stringOr("language", "en").takeIf { it == "zh" } ?: "en",
-            theme = json.stringOr("theme", "black")
-                .takeIf { it in setOf("black", "dark", "light", "system") } ?: "black",
-            accent = json.stringOr("accent", "ember")
-                .takeIf { it in setOf("ember", "sage", "sky", "rose", "violet") } ?: "ember",
-            themePack = json.stringOr("themePack", "classic")
-                .takeIf { it in setOf("classic", "genshin", "zzz", "neon", "soft", "custom") }
-                ?: "classic",
-            includeOnly = json.booleanOr("includeOnly", false),
-            queueConflict = json.stringOr("queueConflict", "replace")
-                .takeIf { it == "merge" } ?: "replace",
-            playbackSpeed = json.floatOr("playbackSpeed", 1f, 0.5f, 3f),
-            shuffle = json.booleanOr("shuffle", false),
-            repeatMode = normalizeRepeatMode(json.stringOr("repeatMode", "off")),
-            songSort = json.stringOr("songSort", "date_added").let { value ->
-                if (value in setOf(
-                        "title",
-                        "artist",
-                        "album",
-                        "duration",
-                        "date_added",
-                        "play_count",
-                        "last_played",
-                        "track",
-                        "file_name",
-                    )
-                ) {
-                    value
-                } else {
-                    "date_added"
-                }
-            },
-            songSortDescending = json.booleanOr("songSortDescending", true),
-            statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
-            previousAlways = json.booleanOr("previousAlways", false),
-            fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),
-            fadeOutMs = json.intOr("fadeOutMs", 0, 0, 4_000),
-            sleepHours = json.intOr("sleepHours", 1, 0, 23),
-            sleepMinutes = json.intOr("sleepMinutes", 30, 0, 59),
-            sleepTracks = json.intOr("sleepTracks", 10, 1, 99),
-            sleepWaitTillEnd = json.booleanOr("sleepWaitTillEnd", false),
-            sleepFade = json.booleanOr("sleepFade", true),
-            rememberQueuePositions = json.booleanOr("rememberQueuePositions", true),
-            lyricsFontSize = json.floatOr("lyricsFontSize", 15f, 12f, 24f),
-            lyricsOpacity = json.floatOr("lyricsOpacity", 1f, 0.35f, 1f),
-            visualizer = json.booleanOr("visualizer", true),
-            floatingLyrics = json.booleanOr("floatingLyrics", false),
-            floatingLyricsLocked = json.booleanOr("floatingLyricsLocked", false),
-            floatingFontSize = json.floatOr("floatingFontSize", 26f, 18f, 44f),
-            floatingPlayedColor = json.optionalOpaqueColor("floatingPlayedColor"),
-            floatingUnplayedColor = json.optionalOpaqueColor("floatingUnplayedColor"),
-            lockScreenPlayer = json.booleanOr("lockScreenPlayer", true),
-            onlineLyrics = json.booleanOr("onlineLyrics", true),
-            aiProvider = findAiProvider(json.stringOr("aiProvider", "deepseek")).id,
-            aiBaseUrl = json.stringOr("aiBaseUrl", "https://api.deepseek.com/v1"),
-            aiModel = json.stringOr("aiModel", "deepseek-v4-pro"),
+        private val SORT_IDS = setOf(
+            "title",
+            "artist",
+            "album",
+            "duration",
+            "date_added",
+            "play_count",
+            "last_played",
+            "track",
+            "file_name",
         )
+
+        private fun sortId(json: JSONObject, key: String, fallback: String): String =
+            json.stringOr(key, fallback).takeIf { it in SORT_IDS } ?: fallback
+
+        fun fromJson(json: JSONObject): BackupSettings {
+            // Before library and favorites had separate fields there was only
+            // one shared songSort value. Ignore it so it cannot re-couple the
+            // two lists; both start from the new independent defaults.
+            val legacySharedSort = !json.has("favoriteSort") &&
+                !json.has("favoriteSortDescending")
+            return BackupSettings(
+                language = json.stringOr("language", "en").takeIf { it == "zh" } ?: "en",
+                theme = json.stringOr("theme", "black")
+                    .takeIf { it in setOf("black", "dark", "light", "system") } ?: "black",
+                accent = json.stringOr("accent", "ember")
+                    .takeIf { it in setOf("ember", "sage", "sky", "rose", "violet") } ?: "ember",
+                themePack = json.stringOr("themePack", "classic")
+                    .takeIf { it in setOf("classic", "genshin", "zzz", "neon", "soft", "custom") }
+                    ?: "classic",
+                includeOnly = json.booleanOr("includeOnly", false),
+                queueConflict = json.stringOr("queueConflict", "replace")
+                    .takeIf { it == "merge" } ?: "replace",
+                playbackSpeed = json.floatOr("playbackSpeed", 1f, 0.5f, 3f),
+                shuffle = json.booleanOr("shuffle", false),
+                repeatMode = normalizeRepeatMode(json.stringOr("repeatMode", "off")),
+                songSort = if (legacySharedSort) "title" else sortId(json, "songSort", "title"),
+                songSortDescending = if (legacySharedSort) {
+                    false
+                } else {
+                    json.booleanOr("songSortDescending", false)
+                },
+                favoriteSort = sortId(json, "favoriteSort", "date_added"),
+                favoriteSortDescending = json.booleanOr("favoriteSortDescending", true),
+                statsUnit = normalizeStatsUnit(json.stringOr("statsUnit", "auto")),
+                previousAlways = json.booleanOr("previousAlways", false),
+                fadeInMs = json.intOr("fadeInMs", 0, 0, 4_000),
+                fadeOutMs = json.intOr("fadeOutMs", 0, 0, 4_000),
+                sleepHours = json.intOr("sleepHours", 1, 0, 23),
+                sleepMinutes = json.intOr("sleepMinutes", 30, 0, 59),
+                sleepTracks = json.intOr("sleepTracks", 10, 1, 99),
+                sleepWaitTillEnd = json.booleanOr("sleepWaitTillEnd", false),
+                sleepFade = json.booleanOr("sleepFade", true),
+                rememberQueuePositions = json.booleanOr("rememberQueuePositions", true),
+                lyricsFontSize = json.floatOr("lyricsFontSize", 15f, 12f, 24f),
+                lyricsOpacity = json.floatOr("lyricsOpacity", 1f, 0.35f, 1f),
+                visualizer = json.booleanOr("visualizer", true),
+                floatingLyrics = json.booleanOr("floatingLyrics", false),
+                floatingLyricsLocked = json.booleanOr("floatingLyricsLocked", false),
+                floatingFontSize = json.floatOr("floatingFontSize", 26f, 18f, 44f),
+                floatingPlayedColor = json.optionalOpaqueColor("floatingPlayedColor"),
+                floatingUnplayedColor = json.optionalOpaqueColor("floatingUnplayedColor"),
+                lockScreenPlayer = json.booleanOr("lockScreenPlayer", true),
+                onlineLyrics = json.booleanOr("onlineLyrics", true),
+                aiProvider = findAiProvider(json.stringOr("aiProvider", "deepseek")).id,
+                aiBaseUrl = json.stringOr("aiBaseUrl", "https://api.deepseek.com/v1"),
+                aiModel = json.stringOr("aiModel", "deepseek-v4-pro"),
+            )
+        }
     }
 }
 

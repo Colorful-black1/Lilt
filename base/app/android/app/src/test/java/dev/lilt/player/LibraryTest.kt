@@ -290,8 +290,12 @@ class LibraryTest {
     }
 
     @Test
-    fun unknownSortIdsFallBackToNewestFirst() {
-        assertEquals(SongSort.DateAdded, SongSort.fromId("not-a-sort"))
+    fun unknownSortIdsFallBackToLibraryTitleOrDefault() {
+        assertEquals(SongSort.Title, SongSort.fromId("not-a-sort"))
+        assertEquals(
+            SongSort.DateAdded,
+            SongSort.fromId("not-a-sort", fallback = SongSort.DateAdded),
+        )
     }
 
     @Test

@@ -17,7 +17,8 @@ enum class SongSort(val id: String) {
     ;
 
     companion object {
-        fun fromId(id: String): SongSort = entries.firstOrNull { it.id == id } ?: DateAdded
+        fun fromId(id: String, fallback: SongSort = Title): SongSort =
+            entries.firstOrNull { it.id == id } ?: fallback
     }
 }
 

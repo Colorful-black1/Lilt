@@ -201,8 +201,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val queueConflict = settings.queueConflict
     val playbackSpeed = settings.playbackSpeed
     val activeQueueId = settings.activeQueueId
-    val songSort = settings.songSort
-    val songSortDescending = settings.songSortDescending
+    val librarySort = settings.librarySort
+    val librarySortDescending = settings.librarySortDescending
+    val favoriteSort = settings.favoriteSort
+    val favoriteSortDescending = settings.favoriteSortDescending
     val statsUnit = settings.statsUnit
     val previousAlways = settings.previousAlways
     val fadeInMs = settings.fadeInMs
@@ -1110,8 +1112,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setCustomThemeImage(value: String?) = settings.setCustomThemeImage(value)
     fun setIncludeOnly(value: Boolean) = settings.setIncludeOnly(value)
     fun setQueueConflict(value: String) = settings.setQueueConflict(value)
-    fun setSongSort(value: String) = settings.setSongSort(value)
-    fun setSongSortDescending(value: Boolean) = settings.setSongSortDescending(value)
+    fun setLibrarySort(value: String) = settings.setLibrarySort(value)
+    fun setLibrarySortDescending(value: Boolean) = settings.setLibrarySortDescending(value)
+    fun setFavoriteSort(value: String) = settings.setFavoriteSort(value)
+    fun setFavoriteSortDescending(value: Boolean) = settings.setFavoriteSortDescending(value)
     fun setStatsUnit(value: String) = settings.setStatsUnit(value)
     fun setRememberQueuePositions(value: Boolean) = settings.setRememberQueuePositions(value)
     fun setLyricsFontSize(value: Float) = settings.setLyricsFontSize(value)
