@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -109,6 +110,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
@@ -440,8 +442,18 @@ fun SongRow(
     highlight: String? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
+    showQuickQueue: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val compact = LocalConfiguration.current.screenWidthDp < 400
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val addedToQueueMessage = t("Added to queue", "已加入队列")
+    val addToQueue = {
+        haptics.performHapticFeedback(ToggleHaptic)
+        onAction(SongAction.AddToQueue)
+        Toast.makeText(context, addedToQueueMessage, Toast.LENGTH_SHORT).show()
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -481,12 +493,17 @@ fun SongRow(
             Checkbox(checked = selected, onCheckedChange = null)
             return@Row
         }
-        Text(
-            formatDuration(song.durationMs),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (onToggleFavorite != null) {
+        // Kugou-style compact rows drop the duration on narrow phones so the
+        // one-tap queue control never squeezes the title.
+        if (!compact) {
+            Text(
+                formatDuration(song.durationMs),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val reordering = onMoveUp != null || onMoveDown != null
+        if (!reordering && onToggleFavorite != null) {
             // Same control as the player page so a row tap pops and turns red
             // instead of only swapping a tint.
             FavoriteButton(
@@ -495,7 +512,7 @@ fun SongRow(
                 onClick = onToggleFavorite,
             )
         }
-        if (onMoveUp != null || onMoveDown != null) {
+        if (reordering) {
             IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null) {
                 Icon(Icons.Rounded.KeyboardArrowUp, t("Move up", "上移"))
             }
@@ -504,13 +521,21 @@ fun SongRow(
             }
             return@Row
         }
-        Box {
-            if (onRemove != null) {
-                IconButton(onClick = onRemove) {
-                    Icon(Icons.Rounded.Delete, contentDescription = t("Remove", "移除"))
-                }
+        if (showQuickQueue) {
+            IconButton(
+                onClick = addToQueue,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.QueueMusic,
+                    contentDescription = t("Add to queue", "加入队列"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            IconButton(onClick = { menu = true }) {
+        }
+        Box {
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = t("More", "更多"))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -520,7 +545,7 @@ fun SongRow(
                 )
                 DropdownMenuItem(
                     text = { Text(t("Add to queue", "加入队列")) },
-                    onClick = { menu = false; onAction(SongAction.AddToQueue) },
+                    onClick = { menu = false; addToQueue() },
                 )
                 DropdownMenuItem(
                     text = { Text(t("Add to playlist", "加入歌单")) },
@@ -531,6 +556,13 @@ fun SongRow(
                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     onClick = { menu = false; onAction(SongAction.EditTags) },
                 )
+                if (onRemove != null) {
+                    DropdownMenuItem(
+                        text = { Text(t("Remove", "移除")) },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                        onClick = { menu = false; onRemove() },
+                    )
+                }
             }
         }
     }

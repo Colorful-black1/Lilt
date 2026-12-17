@@ -149,8 +149,8 @@ fun QueueDetailScreen(
                 EmptyState(
                     title = t("This queue is empty", "这个队列是空的"),
                     body = t(
-                        "Add songs from any list with the ··· menu.",
-                        "在任意列表的 ··· 菜单中添加歌曲。",
+                        "Tap the queue icon on any song row to add it.",
+                        "在任意歌曲行点队列图标即可加入。",
                     ),
                 )
             } else {
@@ -204,6 +204,7 @@ fun QueueDetailScreen(
                             } else {
                                 null
                             },
+                            showQuickQueue = false,
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
