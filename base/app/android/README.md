@@ -58,7 +58,7 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 
 ## Put it on a phone
 
-1. Copy `app/Lilt-0.2.4-debug.apk` to the phone by USB or a local file transfer.
+1. Copy `app/Lilt-0.2.5-debug.apk` to the phone by USB or a local file transfer.
 2. Tap the file in the phone's file manager. If Android asks, allow that file manager to
    install unknown apps.
 3. Open Lilt and allow audio access. The first scan starts automatically; the refresh
