@@ -50,7 +50,7 @@ pub struct CompanionSnapshot {
     pub volume: f32,
     pub shuffle: bool,
     pub repeat: RepeatMode,
-    pub lyrics: Vec<(f64, String)>,
+    pub lyrics: Arc<Vec<(f64, String)>>,
     pub lyrics_offset_ms: i64,
     pub lyrics_translation: bool,
     pub lyrics_opacity: u8,
@@ -402,6 +402,7 @@ fn snapshot_signature(snapshot: &CompanionSnapshot) -> u64 {
     snapshot.duration.to_bits().hash(&mut hasher);
     snapshot.volume.to_bits().hash(&mut hasher);
     snapshot.lyrics.len().hash(&mut hasher);
+    (Arc::as_ptr(&snapshot.lyrics) as usize).hash(&mut hasher);
     snapshot.lyrics_offset_ms.hash(&mut hasher);
     snapshot.lyrics_translation.hash(&mut hasher);
     snapshot.lyrics_opacity.hash(&mut hasher);

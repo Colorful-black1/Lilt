@@ -152,7 +152,9 @@ fun PlayerScreen(
         "Allow display over other apps to show floating lyrics.",
         "请允许显示在其他应用上层以显示悬浮歌词。",
     )
-    val state by vm.player.collectAsStateWithLifecycle()
+    val playerState = vm.player.collectAsStateWithLifecycle()
+    val state by playerState
+    val positionState = vm.positionMs.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
@@ -201,7 +203,9 @@ fun PlayerScreen(
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
 
-    val current = songs.firstOrNull { it.mediaId == state.mediaId }
+    val current = remember(songs, state.mediaId) {
+        songs.firstOrNull { it.mediaId == state.mediaId }
+    }
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
     val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
     var showQueue by remember { mutableStateOf(false) }
@@ -211,14 +215,15 @@ fun PlayerScreen(
 
     val visualizer by vm.visualizer.collectAsStateWithLifecycle()
     val colors = rememberCoverColors(state.albumId)
-    val lowEnergy = rememberLowBandEnergy(
+    val spectrumState = rememberSpectrumState(
         playing = state.isPlaying,
         mediaId = state.mediaId,
         enabled = visualizer,
     )
+    val lowEnergy = spectrumState.lowEnergy
     // One interpolated playhead per surface: the controller only samples twice
     // a second, so the seek rail and the karaoke fill read this instead.
-    val playhead = rememberPlayhead(state.positionMs, state.isPlaying, state.durationMs)
+    val playhead = rememberPlayhead(playerState, positionState)
     Box(Modifier.fillMaxSize()) {
         ImmersiveBackdrop(colors, playing = state.isPlaying, dim = 1f, energy = lowEnergy)
         Scaffold(
@@ -255,7 +260,7 @@ fun PlayerScreen(
                                 enabled = current != null,
                                 onClick = {
                                     menu = false
-                                    bookmarkPosition = state.positionMs
+                                    bookmarkPosition = positionState.value
                                     showBookmark = true
                                 },
                             )
@@ -480,8 +485,7 @@ fun PlayerScreen(
                             label = "spectrum",
                         ) {
                             SpectrumVisualizer(
-                                playing = state.isPlaying,
-                                mediaId = state.mediaId,
+                                bars = spectrumState.bars,
                                 colors = colors,
                                 modifier = Modifier
                                     .fillMaxWidth()

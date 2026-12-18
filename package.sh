@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Thin wrapper so Git Bash / WSL users can run ./package.sh <pc|apk|all>.
+# Thin wrapper so Git Bash / WSL users can run ./package.sh <pc|apk|release|all>.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

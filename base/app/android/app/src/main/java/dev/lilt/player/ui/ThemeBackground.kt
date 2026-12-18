@@ -1,6 +1,5 @@
 package dev.lilt.player.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,12 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 
@@ -28,10 +25,7 @@ import androidx.compose.ui.unit.dp
 fun LiltThemeBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val pack = LocalThemePack.current
     val scheme = MaterialTheme.colorScheme
-    val wallpaper = LocalCustomWallpaper.current
-    val bitmap = remember(wallpaper) {
-        wallpaper?.let { BitmapFactory.decodeFile(it) }
-    }
+    val wallpaper = LocalWallpaperTheme.current
     val brush = when (pack) {
         ThemePack.Genshin -> Brush.verticalGradient(
             listOf(Color(0xFFF2ECE0), Color(0xFFFAF6EE)),
@@ -57,9 +51,9 @@ fun LiltThemeBackground(modifier: Modifier = Modifier, content: @Composable () -
         )
     }
     Box(modifier = modifier.fillMaxSize().background(brush)) {
-        if (pack == ThemePack.Custom && bitmap != null) {
+        if (pack == ThemePack.Custom && wallpaper != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = wallpaper.image,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

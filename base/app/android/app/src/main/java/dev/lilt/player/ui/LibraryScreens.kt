@@ -197,23 +197,32 @@ fun LibraryBrowser(
     val bookmarkRows = remember(bookmarks, songsById) {
         bookmarks.mapNotNull { bookmark -> songsById[bookmark.mediaId]?.let { it to bookmark } }
     }
-    val recentLabels = mutableMapOf<Long, String>()
-    for (song in recent) {
-        val date = if (song.dateAdded <= 0) null else SimpleDateFormat(
-            "MMM d, yyyy",
-            Locale.getDefault(),
-        ).format(Date(song.dateAdded * 1000))
-        recentLabels[song.mediaId] = if (date == null) {
-            t("Added date unknown", "添加时间未知")
-        } else {
-            t("Added $date", "添加于 $date")
+    val language = LocalLanguage.current
+    val dateFormatter = remember(language) {
+        SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+    }
+    val recentLabels = remember(recent, language) {
+        recent.associate { song ->
+            val date = if (song.dateAdded <= 0) null else dateFormatter.format(Date(song.dateAdded * 1000))
+            song.mediaId to when {
+                date == null && language == "zh" -> "添加时间未知"
+                date == null -> "Added date unknown"
+                language == "zh" -> "添加于 $date"
+                else -> "Added $date"
+            }
         }
     }
-    val playLabels = mutableMapOf<Long, String>()
-    for (song in mostPlayed) {
-        val count = states[song.mediaId]?.playCount ?: 0
-        val plays = if (count == 1) t("1 play", "播放 1 次") else t("$count plays", "播放 $count 次")
-        playLabels[song.mediaId] = "$plays · ${song.artist}"
+    val playLabels = remember(mostPlayed, states, language) {
+        mostPlayed.associate { song ->
+            val count = states[song.mediaId]?.playCount ?: 0
+            val plays = when {
+                count == 1 && language == "zh" -> "播放 1 次"
+                count == 1 -> "1 play"
+                language == "zh" -> "播放 $count 次"
+                else -> "$count plays"
+            }
+            song.mediaId to "$plays · ${song.artist}"
+        }
     }
 
     LaunchedEffect(section) {
@@ -464,8 +473,9 @@ private fun SongListSection(
     }
     // Un-favouriting removes a row from the Favorites page mid-selection, so
     // forget ids that left the list: the count and the batch buttons stay true.
+    val orderedIds = remember(ordered) { ordered.map { it.mediaId }.toSet() }
     LaunchedEffect(ordered, selection.ids) {
-        val stale = selection.ids - ordered.map { it.mediaId }.toSet()
+        val stale = selection.ids - orderedIds
         if (stale.isNotEmpty()) {
             selection.onChange(selection.ids - stale)
         }
@@ -474,7 +484,9 @@ private fun SongListSection(
     val scope = rememberCoroutineScope()
     var sortMenu by remember { mutableStateOf(false) }
     var handledLocate by remember { mutableIntStateOf(0) }
-    val currentIndex = ordered.indexOfFirst { it.mediaId == player.mediaId }
+    val currentIndex = remember(ordered, player.mediaId) {
+        ordered.indexOfFirst { it.mediaId == player.mediaId }
+    }
 
     LaunchedEffect(locateRequest, currentIndex) {
         if (locateRequest == 0) {
@@ -780,7 +792,9 @@ private fun HistorySection(
     }
     val songs = rows.map { it.first }
     val listState = rememberLazyListState()
-    val currentIndex = rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    val currentIndex = remember(rows, player.mediaId) {
+        rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item {
@@ -840,7 +854,9 @@ private fun BookmarkSection(
         return
     }
     val listState = rememberLazyListState()
-    val currentIndex = rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    val currentIndex = remember(rows, player.mediaId) {
+        rows.indexOfFirst { it.first.mediaId == player.mediaId }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item {

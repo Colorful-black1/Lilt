@@ -67,6 +67,8 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _state = MutableStateFlow(LockScreenState())
     val state: StateFlow<LockScreenState> = _state.asStateFlow()
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     private val _lyrics = MutableStateFlow<LyricsEntity?>(null)
     val lyrics: StateFlow<LyricsEntity?> = _lyrics.asStateFlow()
@@ -103,7 +105,7 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             while (isActive) {
                 controller?.let { if (it.isPlaying) publish(it) }
-                delay(250)
+                delay(500)
             }
         }
     }
@@ -112,14 +114,16 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
         val item = player.currentMediaItem
         val mediaId = item?.mediaId?.toLongOrNull() ?: -1L
         loadLyrics(mediaId)
-        _state.value = LockScreenState(
+        val position = player.currentPosition.coerceAtLeast(0L)
+        _positionMs.value = position
+        val next = LockScreenState(
             mediaId = mediaId,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString().orEmpty(),
             album = item?.mediaMetadata?.albumTitle?.toString().orEmpty(),
             albumId = item?.mediaMetadata?.artworkUri?.lastPathSegment?.toLongOrNull() ?: -1L,
             isPlaying = player.isPlaying,
-            positionMs = player.currentPosition.coerceAtLeast(0L),
+            positionMs = position,
             durationMs = player.duration.takeIf { it > 0L } ?: 0L,
             repeatMode = player.repeatMode,
             shuffle = player.shuffleModeEnabled,
@@ -127,6 +131,12 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
             hasNext = player.hasNextMediaItem(),
             itemCount = player.mediaItemCount,
         )
+        // Only position samples change at 2 Hz; keep the lock-screen UI state
+        // stable so the surface does not recompose on every poll.
+        val previous = _state.value
+        if (next.copy(positionMs = previous.positionMs) != previous) {
+            _state.value = next
+        }
     }
 
     /**
@@ -164,6 +174,7 @@ class LockScreenViewModel(application: Application) : AndroidViewModel(applicati
             c.sendCustomCommand(clearAbLoop, Bundle.EMPTY)
         }
         c.seekTo(positionMs.coerceAtLeast(0L))
+        _positionMs.value = positionMs.coerceAtLeast(0L)
     }
 
     fun cyclePlaybackMode() {

@@ -10,7 +10,7 @@ use crate::icons::{self, Icon};
 use crate::library;
 use crate::model::{format_duration, LyricsSource, Page, PlaybackMode, Song};
 use crate::spectrum::BANDS;
-use crate::theme::{cover_palette, mix, with_alpha, CoverPalette, Palette, FAVORITE_RED};
+use crate::theme::{mix, with_alpha, CoverPalette, Palette, FAVORITE_RED};
 use crate::ui::motion;
 use crate::ui::player_theme::{paint_gradient_text, player_spectrum, PlayerTheme};
 use crate::widgets;
@@ -18,6 +18,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, UiBuilder, Vec2,
 };
+use std::sync::Arc;
 
 const MAX_CONTENT_WIDTH: f32 = 2200.0;
 const OUTER_MARGIN: f32 = 24.0;
@@ -38,15 +39,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     // backdrop starts directly below it instead of covering the window chrome.
     let screen = crate::ui::title_bar::content_rect(ctx);
     let palette = app.palette;
-    let current = app.current_song().cloned();
-    let seed = current
-        .as_ref()
-        .map(|s| s.album.clone())
-        .unwrap_or_else(|| "Lilt".to_owned());
-    let target_palette = current
-        .as_ref()
-        .map(|song| app.cover_palette_for(ctx, song))
-        .unwrap_or_else(|| cover_palette(&seed, palette.accent, true));
+    let (texture, target_palette) = app.prepare_now_playing_media(ctx);
+    let current = app.current_song();
+    let seed = current.map(|s| s.album.as_str()).unwrap_or("Lilt");
     let anim_seconds = if motion::reduce_motion() {
         0.0
     } else {
@@ -77,7 +72,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     } else {
         None
     };
-    let now = ctx.input(|input| input.time) as f32;
+    let now = app.visual_time as f32;
     let reduce_motion = motion::reduce_motion();
     let breath_id = egui::Id::unique("now_playing_breath_energy");
     let mut breath_energy = ctx
@@ -91,7 +86,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     };
     breath_energy += (target_energy - breath_energy) * (delta * 2.3).clamp(0.0, 1.0);
     ctx.data_mut(|data| data.insert_temp(breath_id, breath_energy));
-    let breath = if reduce_motion {
+    let breath = if reduce_motion || !app.playing {
         1.0
     } else {
         1.0 + 0.012 * breath_energy * (now * std::f32::consts::TAU / 12.0).sin()
@@ -117,7 +112,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let low_rate = if low_target > low_energy { 14.0 } else { 3.5 };
     low_energy += (low_target - low_energy) * (delta * low_rate).clamp(0.0, 1.0);
     ctx.data_mut(|data| data.insert_temp(low_id, low_energy));
-    let audio_pulse = if app.state.settings.audio_visualizer {
+    let audio_pulse = if app.state.settings.audio_visualizer && app.playing {
         low_energy
     } else {
         0.0
@@ -141,9 +136,6 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let ink_muted = theme.muted;
     let op = theme.widget_palette();
 
-    let texture = current
-        .as_ref()
-        .and_then(|song| app.load_cover_texture(ctx, song));
     let duration = app.duration();
     let position = app.position().min(duration);
     let fraction = if duration > 0.0 {
@@ -152,8 +144,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         0.0
     };
     let queue_next: Vec<(String, String, String)> = {
-        let queue = app.active_queue().cloned();
-        queue
+        app.active_queue()
             .map(|q| {
                 q.songs
                     .iter()
@@ -174,7 +165,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
             .unwrap_or_default()
     };
     let lyrics = app.lyrics.clone().unwrap_or_default();
-    let lyrics_song_key = current.as_ref().map(|song| song.key.clone());
+    let lyrics_song_key = current.map(|song| song.key.clone());
     let lyrics_status = lyrics_song_key
         .as_deref()
         .map(|key| app.lyrics_status_for(key))
@@ -282,9 +273,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 compact_header(
                                     ui,
                                     app,
-                                    current.as_ref(),
+                                    current,
                                     texture.as_ref(),
-                                    &seed,
+                                    seed,
                                     &theme,
                                     cover,
                                     audio_pulse,
@@ -380,13 +371,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                     }
                                     if screen.width() > 980.0 {
                                         ui.add_space(8.0);
-                                        quality_chip(
-                                            ui,
-                                            &theme,
-                                            current.as_ref(),
-                                            app.playing,
-                                            now,
-                                        );
+                                        quality_chip(ui, &theme, current, app.playing, now);
                                     }
                                 });
                             },
@@ -417,9 +402,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                 left_column(
                                     ui,
                                     app,
-                                    current.as_ref(),
+                                    current,
                                     texture.as_ref(),
-                                    &seed,
+                                    seed,
                                     &theme,
                                     audio_pulse,
                                     spectrum_values,
@@ -452,7 +437,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                             right_pane(
                                 ui,
                                 app,
-                                current.as_ref(),
+                                current,
                                 &lyrics,
                                 lyrics_timed,
                                 lyrics_offset_ms,
@@ -676,7 +661,7 @@ fn left_column(
         cover_rect,
         glow_energy,
         breath,
-        ui.ctx().input(|input| input.time) as f32,
+        app.visual_time as f32,
     );
     let cover_radius = if theme.hard { 0.0 } else { theme.radius_l };
     if let Some(texture) = texture {
@@ -1248,7 +1233,7 @@ fn right_pane(
     ui: &mut Ui,
     app: &LiltApp,
     current: Option<&Song>,
-    lyrics: &[(f64, String)],
+    lyrics: &Arc<Vec<(f64, String)>>,
     lyrics_timed: bool,
     lyrics_offset_ms: i64,
     lyrics_status: LyricsStatus,
@@ -1410,112 +1395,175 @@ fn right_pane(
     let active_line = if lyrics_timed {
         let lyric_position = library::lyrics_position(app.position(), *lyrics_offset_ms_out);
         lyrics
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, (time, _))| *time <= lyric_position + 0.1)
-            .map(|(index, _)| index)
+            .partition_point(|(time, _)| *time <= lyric_position + 0.1)
+            .checked_sub(1)
     } else {
         None
     };
     let auto_id = egui::Id::unique((
         "now_playing_lyric_auto",
-        current.map(|song| song.key.clone()),
+        current.map(|song| song.key.as_str()),
     ));
     let last_active: Option<usize> = ui.data(|data| data.get_temp(auto_id));
+
+    let width = ui.available_width().max(120.0);
+    let pad = (list_h * 0.36).clamp(28.0, 180.0);
+    let gap = ui.spacing().item_spacing.y;
+    let translation_enabled = app.state.settings.lyrics_translation;
+    let layout_id = egui::Id::unique("now_playing_lyrics_layout_v1");
+    let cached = ui.data(|data| data.get_temp::<Arc<LyricsLayoutCache>>(layout_id));
+    let cache = match cached {
+        Some(cache)
+            if Arc::ptr_eq(&cache.source, lyrics)
+                && cache.width == width
+                && cache.lyric_size == lyric_size
+                && cache.translation == translation_enabled
+                && cache.gap == gap
+                && cache.pad == pad
+                && cache.active_size == lyric_size + 3.0 =>
+        {
+            cache
+        }
+        _ => {
+            let cache = Arc::new(build_lyrics_layout(
+                ui,
+                lyrics.clone(),
+                width,
+                lyric_size,
+                translation_enabled,
+                gap,
+                pad,
+            ));
+            ui.data_mut(|data| data.insert_temp(layout_id, cache.clone()));
+            cache
+        }
+    };
+
+    let target_offset = (last_active != active_line)
+        .then(|| {
+            active_line.and_then(|index| {
+                cache
+                    .rows
+                    .get(index)
+                    .map(|row| (row.y + row.height * 0.5 - list_h * 0.5).max(0.0))
+            })
+        })
+        .flatten();
+
     let scroll_area = ScrollArea::vertical()
-        .id_salt(("now_playing_lyrics", current.map(|song| song.key.clone())))
+        .id_salt(("now_playing_lyrics", current.map(|song| song.key.as_str())))
         .max_height(list_h)
         .auto_shrink([false, false])
         .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden);
-    scroll_area.show(ui, |ui| {
-        let width = ui.available_width().max(120.0);
-        let pad = (list_h * 0.36).clamp(28.0, 180.0);
-        ui.add_space(pad);
-        for (index, (time, line)) in lyrics.iter().enumerate() {
-            let active = Some(index) == active_line;
-            let played = active_line.is_some_and(|current| index < current);
-            let base_color = if active {
-                // The active line starts in the unplayed ink and is filled
-                // with the accent colour as its timestamp advances.
-                unplayed_color
-            } else if played {
-                played_color
-            } else {
-                unplayed_color
-            };
-            let target_size = if active { lyric_size + 3.0 } else { lyric_size };
-            let size_id = egui::Id::unique((
-                "now_playing_lyric_size",
-                current.map(|song| song.key.clone()),
-                index,
-            ));
-            let emphasis_id = egui::Id::unique((
-                "now_playing_lyric_emphasis",
-                current.map(|song| song.key.clone()),
-                index,
-            ));
-            let size = if motion::reduce_motion() {
-                target_size
-            } else {
-                ui.ctx()
-                    .animate_value_with_time(size_id, target_size, motion::FAST_SECONDS)
-            };
-            let emphasis = if motion::reduce_motion() {
-                1.0
-            } else {
-                ui.ctx().animate_value_with_time(
-                    emphasis_id,
-                    if active { 1.0 } else { 0.76 },
-                    motion::FAST_SECONDS,
-                )
-            };
-            let color = with_alpha(
-                base_color,
-                (base_color.a() as f32 * emphasis).clamp(0.0, 255.0) as u8,
+    let scroll_area = if let Some(offset) = target_offset {
+        scroll_area.vertical_scroll_offset(offset)
+    } else {
+        scroll_area
+    };
+
+    let position = app.position();
+    let reduce_motion = motion::reduce_motion();
+    let auto_id_copy = auto_id;
+    scroll_area.show_viewport(ui, |ui, viewport| {
+        ui.set_height(cache.total_height);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let width = cache.width;
+        let min_y = viewport.min.y - 96.0;
+        let max_y = viewport.max.y + 96.0;
+        let first = cache.rows.partition_point(|row| row.y + row.height < min_y);
+        let last = cache.rows.partition_point(|row| row.y <= max_y);
+        if first < last {
+            let base_top = ui.max_rect().top();
+            let left = ui.max_rect().left();
+            let start_y = cache.rows[first].y;
+            let end_row = &cache.rows[last - 1];
+            let end_y = end_row.y + end_row.height;
+            let visible_rect = Rect::from_min_max(
+                Pos2::new(left, base_top + start_y),
+                Pos2::new(left + width, base_top + end_y),
             );
-            let display_line = if app.state.settings.lyrics_translation {
-                line.as_str()
-            } else {
-                library::lyric_original(line)
-            };
-            let progress = if active && lyrics_timed {
-                library::lyric_line_progress(lyrics, index, app.position(), *lyrics_offset_ms_out)
-            } else if played {
-                1.0
-            } else {
-                0.0
-            };
-            let progress_color = if active { active_color } else { color };
-            let response = lyric_line(
-                ui,
-                width,
-                display_line,
-                size,
-                color,
-                active,
-                progress,
-                progress_color,
-                theme,
-            );
-            response.context_menu(|ui| {
-                if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
-                    actions.candidates = true;
-                    ui.close();
+            child_ui(ui, visible_rect, Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for index in first..last {
+                    let row = &cache.rows[index];
+                    let (time, _) = &lyrics[index];
+                    let active = Some(index) == active_line;
+                    let played = active_line.is_some_and(|current| index < current);
+                    let animate_line = active || Some(index) == last_active;
+                    let base_color = if active {
+                        // The active line starts in the unplayed ink and is filled
+                        // with the accent colour as its timestamp advances.
+                        unplayed_color
+                    } else if played {
+                        played_color
+                    } else {
+                        unplayed_color
+                    };
+                    let emphasis = if reduce_motion {
+                        1.0
+                    } else if animate_line {
+                        let emphasis_id = egui::Id::unique((
+                            "now_playing_lyric_emphasis",
+                            current.map(|song| song.key.as_str()),
+                            index,
+                        ));
+                        ui.ctx().animate_value_with_time(
+                            emphasis_id,
+                            if active { 1.0 } else { 0.76 },
+                            motion::FAST_SECONDS,
+                        )
+                    } else if active {
+                        1.0
+                    } else {
+                        0.76
+                    };
+                    let color = with_alpha(
+                        base_color,
+                        (base_color.a() as f32 * emphasis).clamp(0.0, 255.0) as u8,
+                    );
+                    let progress = if active && lyrics_timed {
+                        library::lyric_line_progress(
+                            lyrics.as_slice(),
+                            index,
+                            position,
+                            *lyrics_offset_ms_out,
+                        )
+                    } else if played {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    let progress_color = if active { active_color } else { color };
+                    let response = paint_lyric_line(
+                        ui,
+                        width,
+                        row,
+                        color,
+                        active,
+                        progress,
+                        progress_color,
+                        theme,
+                    );
+                    response.context_menu(|ui| {
+                        if ui.button(app.t("Lyrics search…", "歌词搜索…")).clicked() {
+                            actions.candidates = true;
+                            ui.close();
+                        }
+                    });
+                    if response.clicked() && lyrics_timed {
+                        *seek = Some(
+                            (library::lyrics_seek_time(*time, *lyrics_offset_ms_out)
+                                / duration.max(1.0))
+                            .clamp(0.0, 1.0),
+                        );
+                    }
+                    if index + 1 < last {
+                        ui.add_space(cache.gap);
+                    }
                 }
             });
-            if response.clicked() && lyrics_timed {
-                *seek = Some(
-                    (library::lyrics_seek_time(*time, *lyrics_offset_ms_out) / duration.max(1.0))
-                        .clamp(0.0, 1.0),
-                );
-            }
-            if active && last_active != Some(index) {
-                ui.scroll_to_rect(response.rect, Some(Align::Center));
-            }
         }
-        ui.add_space(pad);
-        ui.data_mut(|data| data.insert_temp(auto_id, active_line));
+        ui.data_mut(|data| data.insert_temp(auto_id_copy, active_line));
     });
 }
 
@@ -1598,47 +1646,120 @@ fn pane_tab(ui: &mut Ui, label: &str, active: bool, theme: &PlayerTheme) -> egui
     response
 }
 
-fn lyric_line(
+struct LyricRowLayout {
+    y: f32,
+    height: f32,
+    main: Arc<egui::Galley>,
+    main_active: Arc<egui::Galley>,
+    translated: Option<Arc<egui::Galley>>,
+    translated_active: Option<Arc<egui::Galley>>,
+}
+
+struct LyricsLayoutCache {
+    source: Arc<Vec<(f64, String)>>,
+    width: f32,
+    lyric_size: f32,
+    active_size: f32,
+    translation: bool,
+    gap: f32,
+    pad: f32,
+    rows: Vec<LyricRowLayout>,
+    total_height: f32,
+}
+
+fn build_lyrics_layout(
+    ui: &Ui,
+    source: Arc<Vec<(f64, String)>>,
+    width: f32,
+    lyric_size: f32,
+    translation: bool,
+    gap: f32,
+    pad: f32,
+) -> LyricsLayoutCache {
+    let wrap_width = (width - 28.0).max(80.0);
+    let active_size = lyric_size + 3.0;
+    let painter = ui.painter();
+    let layout_one = |text: &str, size: f32| {
+        painter.layout(
+            text.to_owned(),
+            FontId::proportional(size),
+            Color32::WHITE,
+            wrap_width,
+        )
+    };
+    let mut rows = Vec::with_capacity(source.len());
+    let mut y = pad;
+    for (_, line) in source.iter() {
+        let display = if translation {
+            line.as_str()
+        } else {
+            library::lyric_original(line)
+        };
+        let (original, translated) = match display.split_once('\n') {
+            Some((original, translation)) if !translation.trim().is_empty() => {
+                (original, Some(translation))
+            }
+            _ => (display, None),
+        };
+        let main = layout_one(original, lyric_size);
+        let main_active = layout_one(original, active_size);
+        let sub_size = (lyric_size * 0.72).max(10.0);
+        let sub_active_size = (active_size * 0.72).max(10.0);
+        let translated_galley = translated.map(|text| layout_one(text, sub_size));
+        let translated_active = translated.map(|text| layout_one(text, sub_active_size));
+        let text_height = main.size().y
+            + translated_galley
+                .as_ref()
+                .map(|galley| galley.size().y + 2.0)
+                .unwrap_or(0.0);
+        let height = (text_height + lyric_size * 0.95).max(24.0);
+        rows.push(LyricRowLayout {
+            y,
+            height,
+            main,
+            main_active,
+            translated: translated_galley,
+            translated_active,
+        });
+        y += height + gap;
+    }
+    let total_height = (y - gap).max(0.0) + pad;
+    LyricsLayoutCache {
+        source,
+        width,
+        lyric_size,
+        active_size,
+        translation,
+        gap,
+        pad,
+        rows,
+        total_height,
+    }
+}
+
+fn paint_lyric_line(
     ui: &mut Ui,
     width: f32,
-    text: &str,
-    size: f32,
+    row: &LyricRowLayout,
     color: Color32,
     active: bool,
     progress: f32,
     progress_color: Color32,
     theme: &PlayerTheme,
 ) -> egui::Response {
-    let wrap_width = (width - 28.0).max(80.0);
-    let (original, translation) = match text.split_once('\n') {
-        Some((original, translation)) if !translation.trim().is_empty() => {
-            (original, Some(translation))
-        }
-        _ => (text, None),
+    let height = row.height;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    let main = if active { &row.main_active } else { &row.main };
+    let translated = if active {
+        row.translated_active.as_ref()
+    } else {
+        row.translated.as_ref()
     };
-    let main = ui.painter().layout(
-        original.to_owned(),
-        FontId::proportional(size),
-        color,
-        wrap_width,
-    );
-    let translated = translation.map(|translation| {
-        let muted = with_alpha(color, (color.a() as f32 * 0.66) as u8);
-        ui.painter().layout(
-            translation.to_owned(),
-            FontId::proportional((size * 0.72).max(10.0)),
-            muted,
-            wrap_width,
-        )
-    });
     let gap = 2.0;
     let text_height = main.size().y
         + translated
-            .as_ref()
             .map(|galley| galley.size().y + gap)
             .unwrap_or(0.0);
-    let height = (text_height + size * 0.95).max(24.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     if active {
         let highlight_w = (main.size().x + 58.0).min(width - 28.0).max(140.0);
         ui.painter().rect_filled(
@@ -1667,34 +1788,29 @@ fn lyric_line(
             Stroke::new(2.0, progress_color),
         );
     }
-    ui.painter().galley(main_position, main.clone(), color);
+    ui.painter()
+        .galley_with_override_text_color(main_position, main.clone(), color);
     if active {
         let progress = progress.clamp(0.0, 1.0);
         if progress > 0.0 && progress_color != color {
-            let played_galley = ui.painter().layout(
-                original.to_owned(),
-                FontId::proportional(size),
-                progress_color,
-                wrap_width,
-            );
             if progress >= 1.0 {
                 ui.painter().galley_with_override_text_color(
                     main_position,
-                    played_galley,
+                    main.clone(),
                     progress_color,
                 );
             } else {
                 let clip = Rect::from_min_max(
                     main_position,
                     Pos2::new(
-                        main_position.x + played_galley.size().x * progress,
-                        main_position.y + played_galley.size().y,
+                        main_position.x + main.size().x * progress,
+                        main_position.y + main.size().y,
                     ),
                 )
                 .intersect(ui.clip_rect());
                 ui.painter()
                     .with_clip_rect(clip)
-                    .galley_with_override_text_color(main_position, played_galley, progress_color);
+                    .galley_with_override_text_color(main_position, main.clone(), progress_color);
             }
         }
     }
@@ -1702,7 +1818,8 @@ fn lyric_line(
         y += text_height - galley.size().y;
         let position = Pos2::new(rect.center().x - galley.size().x * 0.5, y);
         let muted = with_alpha(color, (color.a() as f32 * 0.66) as u8);
-        ui.painter().galley(position, galley, muted);
+        ui.painter()
+            .galley_with_override_text_color(position, galley.clone(), muted);
     }
     response
 }

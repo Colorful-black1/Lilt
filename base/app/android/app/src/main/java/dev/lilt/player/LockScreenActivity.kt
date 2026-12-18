@@ -64,6 +64,7 @@ class LockScreenActivity : ComponentActivity() {
         setContent {
             val vm: LockScreenViewModel = viewModel()
             val state by vm.state.collectAsStateWithLifecycle()
+            val positionState = vm.positionMs.collectAsStateWithLifecycle()
             val lyrics by vm.lyrics.collectAsStateWithLifecycle()
             val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
             val accent by vm.accent.collectAsStateWithLifecycle()
@@ -71,6 +72,7 @@ class LockScreenActivity : ComponentActivity() {
             LiltTheme(theme = "dark", accentId = accent, language = language) {
                 LockScreenScreen(
                     state = state,
+                    positionMs = positionState,
                     lyrics = lyrics,
                     isFavorite = state.mediaId in favoriteIds,
                     onPlayPause = vm::togglePlayPause,

@@ -98,6 +98,15 @@ add-to-playlist dialog at the same frame for screenshot checks, and
 `LILT_LYRICS_VERSIONS=1` opens the lyrics version picker (use
 `LILT_SCREENSHOT_WAIT` to let the online search finish).
 
+## Performance diagnostics
+
+Run with `LILT_PERF=1` to log one summary line per second (average fps, logic
+ms/frame and UI ms/frame) to the terminal and, when developer mode is on,
+`developer.log`. The now-playing page only requests display-rate frames while
+playback, an entrance/drag or a page transition is active; paused pages stay
+idle. Release builds use thin LTO to keep egui layout/tessellation hot paths
+fast.
+
 ## First launch
 
 Lilt ships a small **starter library** of ten original instrumental WAV files with real

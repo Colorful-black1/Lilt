@@ -1,11 +1,11 @@
 package dev.lilt.player.ui
 
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -13,18 +13,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * One motion vocabulary for both the phone and the desktop build.
@@ -71,20 +71,35 @@ fun rememberReduceMotion(): Boolean {
 }
 
 /** A small press response for custom-drawn controls. */
+@Composable
 fun Modifier.pressScale(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.95f,
     enabled: Boolean = true,
-): Modifier = composed {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) pressedScale else 1f,
-        animationSpec = tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut),
-        label = "press-scale",
-    )
-    graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+): Modifier {
+    val scale = remember { Animatable(1f) }
+    val targetScale by rememberUpdatedState(pressedScale)
+    val isEnabled by rememberUpdatedState(enabled)
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collectLatest { interaction ->
+            val pressed = when (interaction) {
+                is PressInteraction.Press -> true
+                is PressInteraction.Release, is PressInteraction.Cancel -> false
+                else -> null
+            }
+            if (pressed != null) {
+                scale.animateTo(
+                    targetValue = if (pressed && isEnabled) targetScale else 1f,
+                    animationSpec = tween(LiltMotion.PressMs, easing = LiltMotion.EaseOut),
+                )
+            }
+        }
+    }
+    // Reading Animatable.value inside the layer lambda invalidates only the
+    // layer transform; the row never recomposes while the press animates.
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
     }
 }
 

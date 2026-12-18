@@ -267,11 +267,14 @@ impl SongTable {
         allow_reorder: bool,
         sort: SortMode,
     ) {
+        let mut pending_actions: Vec<MenuAction> = Vec::new();
+        let mut consume_scroll_to_current = false;
+        let mut consume_jump_letter = false;
         for position in range {
             let Some(song_index) = indices.get(position).copied() else {
                 continue;
             };
-            let Some(song) = app.songs.get(song_index).cloned() else {
+            let Some(song) = app.songs.get(song_index) else {
                 continue;
             };
             let is_current = app.current_key.as_deref() == Some(song.key.as_str());
@@ -281,7 +284,7 @@ impl SongTable {
             let hovered = response.hovered();
             if is_current && app.scroll_to_current {
                 ui.scroll_to_rect(rect, Some(Align::Center));
-                app.scroll_to_current = false;
+                consume_scroll_to_current = true;
             }
             if selected {
                 ui.painter()
@@ -464,7 +467,7 @@ impl SongTable {
                     })
                     .inner;
                 if quick_response.clicked() {
-                    app.add_to_active_queue(vec![song.key.clone()]);
+                    pending_actions.push(MenuAction::Queue(song.key.clone()));
                 }
             }
 
@@ -487,7 +490,7 @@ impl SongTable {
                                         .iter()
                                         .position(|k| k == &song.key)
                                         .unwrap_or(position);
-                                    app.play_context(context_keys.to_vec(), index, context_name);
+                                    menu_action = Some(MenuAction::PlayNow(index));
                                     ui.close();
                                 }
                                 if ui.button(app.t("Play next", "下一首播放")).clicked() {
@@ -567,62 +570,12 @@ impl SongTable {
             });
 
             if let Some(action) = menu_action {
-                match action {
-                    MenuAction::PlayNext(key) => {
-                        app.play_next(&key);
-                    }
-                    MenuAction::Queue(key) => {
-                        app.add_to_active_queue(vec![key]);
-                    }
-                    MenuAction::Playlist(key) => {
-                        app.open_add_to_playlist(vec![key]);
-                    }
-                    MenuAction::Tags(key) => {
-                        app.selected.clear();
-                        app.selected.insert(key);
-                        app.open_tag_editor();
-                    }
-                    MenuAction::Bookmark(key) => {
-                        app.modal = Some(crate::app::Modal::Bookmark {
-                            key,
-                            note: String::new(),
-                        });
-                    }
-                    MenuAction::Favorite(key) => app.toggle_favorite(&key),
-                    MenuAction::Album(name) => {
-                        app.page = Page::Albums;
-                        app.open_album(name);
-                    }
-                    MenuAction::Folder(path) => app.open_folder(path),
-                    MenuAction::RemovePlaylist(id, key) => app.remove_from_playlist(id, &key),
-                    MenuAction::RemoveQueue(id, key) => app.remove_from_queue(id, &key),
-                    MenuAction::MoveUp(position) => {
-                        if let Some(id) = playlist_id {
-                            if position > 0 {
-                                app.move_in_playlist(id, position, position - 1);
-                            }
-                        }
-                        if let Some(id) = queue_id {
-                            if position > 0 {
-                                app.move_in_queue(id, position, position - 1);
-                            }
-                        }
-                    }
-                    MenuAction::MoveDown(position) => {
-                        if let Some(id) = playlist_id {
-                            app.move_in_playlist(id, position, position + 1);
-                        }
-                        if let Some(id) = queue_id {
-                            app.move_in_queue(id, position, position + 1);
-                        }
-                    }
-                }
+                pending_actions.push(action);
             }
-
             if response.clicked() {
                 if let Some(pos) = response.interact_pointer_pos() {
                     if app.selection_mode || pos.x <= rect.left() + 34.0 {
-                        app.toggle_selected(&song.key);
+                        pending_actions.push(MenuAction::ToggleSelect(song.key.clone()));
                     } else if pos.x > rect.right() - self.more_w - self.quick_w {
                         // Queue quick button and the more menu are handled above.
                     } else {
@@ -630,16 +583,32 @@ impl SongTable {
                             .iter()
                             .position(|k| k == &song.key)
                             .unwrap_or(position);
-                        app.play_context(context_keys.to_vec(), index, context_name);
+                        pending_actions.push(MenuAction::PlayNow(index));
                     }
                 }
             }
             if let Some(letter) = app.jump_letter {
-                if index_char_for(&song, sort) == Some(letter) {
+                if index_char_for(song, sort) == Some(letter) {
                     ui.scroll_to_rect(rect, Some(Align::TOP));
-                    app.jump_letter = None;
+                    consume_jump_letter = true;
                 }
             }
+        }
+        if consume_scroll_to_current {
+            app.scroll_to_current = false;
+        }
+        if consume_jump_letter {
+            app.jump_letter = None;
+        }
+        for action in pending_actions {
+            apply_row_action(
+                app,
+                action,
+                context_name,
+                context_keys,
+                playlist_id,
+                queue_id,
+            );
         }
     }
 }
@@ -1003,6 +972,7 @@ pub fn song_table_inline(
 }
 
 enum MenuAction {
+    PlayNow(usize),
     PlayNext(String),
     Queue(String),
     Playlist(String),
@@ -1015,16 +985,78 @@ enum MenuAction {
     RemoveQueue(u64, String),
     MoveUp(usize),
     MoveDown(usize),
+    ToggleSelect(String),
+}
+
+fn apply_row_action(
+    app: &mut LiltApp,
+    action: MenuAction,
+    context_name: &str,
+    context_keys: &[String],
+    playlist_id: Option<u64>,
+    queue_id: Option<u64>,
+) {
+    match action {
+        MenuAction::PlayNow(index) => {
+            app.play_context(context_keys.to_vec(), index, context_name);
+        }
+        MenuAction::PlayNext(key) => {
+            app.play_next(&key);
+        }
+        MenuAction::Queue(key) => {
+            app.add_to_active_queue(vec![key]);
+        }
+        MenuAction::Playlist(key) => {
+            app.open_add_to_playlist(vec![key]);
+        }
+        MenuAction::Tags(key) => {
+            app.selected.clear();
+            app.selected.insert(key);
+            app.open_tag_editor();
+        }
+        MenuAction::Bookmark(key) => {
+            app.modal = Some(crate::app::Modal::Bookmark {
+                key,
+                note: String::new(),
+            });
+        }
+        MenuAction::Favorite(key) => app.toggle_favorite(&key),
+        MenuAction::Album(name) => {
+            app.page = Page::Albums;
+            app.open_album(name);
+        }
+        MenuAction::Folder(path) => app.open_folder(path),
+        MenuAction::RemovePlaylist(id, key) => app.remove_from_playlist(id, &key),
+        MenuAction::RemoveQueue(id, key) => app.remove_from_queue(id, &key),
+        MenuAction::MoveUp(position) => {
+            if let Some(id) = playlist_id {
+                if position > 0 {
+                    app.move_in_playlist(id, position, position - 1);
+                }
+            }
+            if let Some(id) = queue_id {
+                if position > 0 {
+                    app.move_in_queue(id, position, position - 1);
+                }
+            }
+        }
+        MenuAction::MoveDown(position) => {
+            if let Some(id) = playlist_id {
+                app.move_in_playlist(id, position, position + 1);
+            }
+            if let Some(id) = queue_id {
+                app.move_in_queue(id, position, position + 1);
+            }
+        }
+        MenuAction::ToggleSelect(key) => app.toggle_selected(&key),
+    }
 }
 
 pub fn album_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, indices: &[usize]) {
     if indices.is_empty() {
         return;
     }
-    let albums: Vec<AlbumEntry> = indices
-        .iter()
-        .filter_map(|i| app.albums.get(*i).cloned())
-        .collect();
+    let mut clicked_album: Option<String> = None;
     let available = ui.available_width();
     let columns = if available > 840.0 {
         4
@@ -1036,13 +1068,16 @@ pub fn album_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, indices: &[
     let gap = 14.0;
     let card_w = ((available - gap * (columns - 1) as f32) / columns as f32).max(110.0);
     let mut index = 0;
-    while index < albums.len() {
+    while index < indices.len() {
         ui.horizontal(|ui| {
             for _ in 0..columns {
-                if index >= albums.len() {
+                if index >= indices.len() {
                     break;
                 }
-                let album = &albums[index];
+                let Some(album) = indices.get(index).and_then(|slot| app.albums.get(*slot)) else {
+                    index += 1;
+                    continue;
+                };
                 let card_h = card_w + 48.0;
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(card_w, card_h), Sense::click());
@@ -1091,14 +1126,17 @@ pub fn album_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, indices: &[
                     palette.muted,
                 );
                 if response.clicked() {
-                    app.page = Page::Albums;
-                    app.open_album(album.name.clone());
+                    clicked_album = Some(album.name.clone());
                 }
                 ui.add_space(gap);
                 index += 1;
             }
         });
         ui.add_space(gap);
+    }
+    if let Some(name) = clicked_album {
+        app.page = Page::Albums;
+        app.open_album(name);
     }
 }
 
@@ -1231,8 +1269,7 @@ pub fn album_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &st
 }
 
 pub fn artist_list(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    let artists = app.artists.clone();
-    if artists.is_empty() {
+    if app.artists.is_empty() {
         widgets::empty_state(
             ui,
             Icon::Music,
@@ -1242,64 +1279,74 @@ pub fn artist_list(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         );
         return;
     }
-    for (index, artist) in artists.iter().enumerate() {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 62.0), Sense::click());
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 9.0, palette.surface_hi);
-        }
-        let avatar = Rect::from_center_size(
-            egui::pos2(rect.left() + 28.0, rect.center().y),
-            Vec2::splat(40.0),
-        );
-        ui.painter()
-            .circle_filled(avatar.center(), 20.0, with_alpha(palette.accent, 26));
-        ui.painter().text(
-            avatar.center(),
-            Align2::CENTER_CENTER,
-            initials(&artist.name),
-            FontId::proportional(14.0),
-            palette.accent,
-        );
-        let clip = ui.painter().with_clip_rect(Rect::from_min_max(
-            egui::pos2(rect.left() + 58.0, rect.top() + 8.0),
-            egui::pos2(rect.right() - 40.0, rect.bottom() - 4.0),
-        ));
-        clip.text(
-            egui::pos2(rect.left() + 58.0, rect.top() + 22.0),
-            Align2::LEFT_CENTER,
-            &artist.name,
-            FontId::proportional(14.0),
-            palette.text,
-        );
-        clip.text(
-            egui::pos2(rect.left() + 58.0, rect.top() + 41.0),
-            Align2::LEFT_CENTER,
-            format!(
-                "{}  ·  {}",
-                crate::i18n::albums(app.lang(), artist.album_count),
-                tracks(app.lang(), artist.songs.len())
-            ),
-            FontId::proportional(10.5),
-            palette.muted,
-        );
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(
-                egui::pos2(rect.right() - 20.0, rect.center().y),
-                Vec2::splat(13.0),
-            ),
-            Icon::ChevronRight,
-            palette.faint,
-            1.4,
-        );
-        if response.clicked() {
-            let name = artist.name.clone();
-            app.page = Page::Artists;
-            app.open_artist(name);
-            let _ = index;
-        }
-        widgets::divider(ui, palette);
+    let mut clicked_artist: Option<String> = None;
+    let artist_count = app.artists.len();
+    egui::ScrollArea::vertical()
+        .id_salt("artists_scroll")
+        .max_height(ui.available_height())
+        .auto_shrink([false, false])
+        .show_rows(ui, 62.0, artist_count, |ui, range| {
+            for index in range {
+                let artist = &app.artists[index];
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 62.0), Sense::click());
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 9.0, palette.surface_hi);
+                }
+                let avatar = Rect::from_center_size(
+                    egui::pos2(rect.left() + 28.0, rect.center().y),
+                    Vec2::splat(40.0),
+                );
+                ui.painter()
+                    .circle_filled(avatar.center(), 20.0, with_alpha(palette.accent, 26));
+                ui.painter().text(
+                    avatar.center(),
+                    Align2::CENTER_CENTER,
+                    initials(&artist.name),
+                    FontId::proportional(14.0),
+                    palette.accent,
+                );
+                let clip = ui.painter().with_clip_rect(Rect::from_min_max(
+                    egui::pos2(rect.left() + 58.0, rect.top() + 8.0),
+                    egui::pos2(rect.right() - 40.0, rect.bottom() - 4.0),
+                ));
+                clip.text(
+                    egui::pos2(rect.left() + 58.0, rect.top() + 22.0),
+                    Align2::LEFT_CENTER,
+                    &artist.name,
+                    FontId::proportional(14.0),
+                    palette.text,
+                );
+                clip.text(
+                    egui::pos2(rect.left() + 58.0, rect.top() + 41.0),
+                    Align2::LEFT_CENTER,
+                    format!(
+                        "{}  ·  {}",
+                        crate::i18n::albums(app.lang(), artist.album_count),
+                        tracks(app.lang(), artist.songs.len())
+                    ),
+                    FontId::proportional(10.5),
+                    palette.muted,
+                );
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        egui::pos2(rect.right() - 20.0, rect.center().y),
+                        Vec2::splat(13.0),
+                    ),
+                    Icon::ChevronRight,
+                    palette.faint,
+                    1.4,
+                );
+                if response.clicked() {
+                    clicked_artist = Some(artist.name.clone());
+                }
+                widgets::divider(ui, palette);
+            }
+        });
+    if let Some(name) = clicked_artist {
+        app.page = Page::Artists;
+        app.open_artist(name);
     }
 }
 
@@ -1433,8 +1480,7 @@ pub fn artist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &s
 }
 
 pub fn playlist_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    let playlists = app.state.playlists.clone();
-    if playlists.is_empty() {
+    if app.state.playlists.is_empty() {
         widgets::empty_state(
             ui,
             Icon::List,
@@ -1458,6 +1504,8 @@ pub fn playlist_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     let gap = 14.0;
     let card_w = ((available - gap * (columns - 1) as f32) / columns as f32).max(200.0);
     let mut index = 0;
+    let mut clicked_playlist: Option<u64> = None;
+    let playlists = &app.state.playlists;
     while index < playlists.len() {
         ui.horizontal(|ui| {
             for _ in 0..columns {
@@ -1529,14 +1577,17 @@ pub fn playlist_grid(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     palette.muted,
                 );
                 if response.clicked() {
-                    app.open_playlist(playlist.id);
-                    app.page = Page::Playlists;
+                    clicked_playlist = Some(playlist.id);
                 }
                 ui.add_space(gap);
                 index += 1;
             }
         });
         ui.add_space(gap);
+    }
+    if let Some(id) = clicked_playlist {
+        app.open_playlist(id);
+        app.page = Page::Playlists;
     }
 }
 
@@ -1560,6 +1611,7 @@ pub fn folder_grid(
     let gap = 12.0;
     let card_w = ((available - gap * (columns - 1) as f32) / columns as f32).max(210.0);
     let mut index = 0;
+    let mut clicked_folder: Option<std::path::PathBuf> = None;
     while index < paths.len() {
         ui.horizontal(|ui| {
             for _ in 0..columns {
@@ -1567,13 +1619,13 @@ pub fn folder_grid(
                     break;
                 }
                 let path = &paths[index];
-                let info = app.folders.get(path).cloned();
+                let info = app.folders.get(path);
                 let name = path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| path.to_string_lossy().to_string());
-                let count = info.as_ref().map(|i| i.total_songs).unwrap_or(0);
-                let duration = info.as_ref().map(|i| i.total_duration).unwrap_or(0.0);
+                let count = info.map(|i| i.total_songs).unwrap_or(0);
+                let duration = info.map(|i| i.total_duration).unwrap_or(0.0);
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(card_w, 78.0), Sense::click());
                 let hovered = response.hovered();
@@ -1644,13 +1696,16 @@ pub fn folder_grid(
                     1.4,
                 );
                 if response.clicked() {
-                    app.open_folder(path.clone());
+                    clicked_folder = Some(path.clone());
                 }
                 ui.add_space(gap);
                 index += 1;
             }
         });
         ui.add_space(gap);
+    }
+    if let Some(path) = clicked_folder {
+        app.open_folder(path);
     }
 }
 

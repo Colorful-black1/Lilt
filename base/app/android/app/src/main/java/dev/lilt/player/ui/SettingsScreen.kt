@@ -184,7 +184,6 @@ fun SettingsScreen(
     val floatingPlayedColor by vm.floatingPlayedColor.collectAsStateWithLifecycle()
     val floatingUnplayedColor by vm.floatingUnplayedColor.collectAsStateWithLifecycle()
     val lockScreenPlayer by vm.lockScreenPlayer.collectAsStateWithLifecycle()
-    val playerState by vm.player.collectAsStateWithLifecycle()
     val onlineLyrics by vm.onlineLyrics.collectAsStateWithLifecycle()
     val lyricsProvider by vm.lyricsProvider.collectAsStateWithLifecycle()
     val lyricsSimplified by vm.lyricsSimplified.collectAsStateWithLifecycle()
@@ -1076,29 +1075,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-                TextButton(
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, LockScreenActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                putExtra(LockScreenActivity.EXTRA_PREVIEW, true)
-                            },
-                        )
-                    },
-                    enabled = playerState.mediaId > 0L,
-                ) {
-                    Text(t("Preview lock screen", "预览锁屏界面"))
-                }
-                if (playerState.mediaId <= 0L) {
-                    Text(
-                        t(
-                            "Play a song first to preview the lock screen.",
-                            "先播放一首歌再预览锁屏界面。",
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                LockScreenPreviewControl(vm)
             }
             }
 
@@ -1245,6 +1222,35 @@ fun SettingsScreen(
 
 private const val LYRICS_PREVIEW_TITLE = "Glass horizon, open wide"
 private const val LYRICS_PREVIEW_BODY = "A steady pulse beneath the floor"
+
+@Composable
+private fun LockScreenPreviewControl(vm: LiltViewModel) {
+    val playerState by vm.player.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            context.startActivity(
+                Intent(context, LockScreenActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(LockScreenActivity.EXTRA_PREVIEW, true)
+                },
+            )
+        },
+        enabled = playerState.mediaId > 0L,
+    ) {
+        Text(t("Preview lock screen", "预览锁屏界面"))
+    }
+    if (playerState.mediaId <= 0L) {
+        Text(
+            t(
+                "Play a song first to preview the lock screen.",
+                "先播放一首歌再预览锁屏界面。",
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
 private fun requestOverlayPermission(context: Context) {
     val intent = Intent(

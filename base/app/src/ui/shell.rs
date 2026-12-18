@@ -29,104 +29,116 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
 
     crate::ui::title_bar::render(app, ui, &palette);
 
-    egui::Panel::top("top_bar")
-        .exact_size(56.0)
-        .show_separator_line(false)
-        .frame(
-            egui::Frame::NONE
-                .fill(chrome(palette.bg))
-                .inner_margin(Margin::symmetric(16, 0)),
-        )
-        .show(ui, |ui| {
-            top_bar(app, ui, &palette, compact);
-            let rect = ui.max_rect();
-            ui.painter().line_segment(
-                [
-                    egui::pos2(rect.left(), rect.bottom()),
-                    egui::pos2(rect.right(), rect.bottom()),
-                ],
-                Stroke::new(1.0, mix(palette.bg, palette.text, 0.08)),
-            );
+    // Once the now-playing overlay has finished its entrance cross-fade it
+    // covers everything below the caption bar. Skip laying out and painting the
+    // library shell underneath it; immediate-mode egui would otherwise pay for
+    // both surfaces on every 60 fps player frame.
+    let enter_done = crate::ui::motion::reduce_motion()
+        || app.now_playing_since.is_some_and(|started| {
+            started.elapsed().as_secs_f32() >= crate::ui::motion::PLAYER_ENTER_SECONDS
         });
+    let player_only = app.now_playing && enter_done && app.screenshot.is_none();
 
-    egui::Panel::bottom("player_bar")
-        .exact_size(64.0)
-        .show_separator_line(false)
-        .frame(
-            egui::Frame::NONE
-                .fill(chrome(palette.surface))
-                // Horizontal padding only: the 4 px progress strip and the
-                // 56 px transport row below it add up to the unchanged 64 px
-                // bar, so the transport stays on the panel centre line.
-                .inner_margin(Margin::symmetric(16, 0)),
-        )
-        .show(ui, |ui| {
-            player_bar(app, &ctx, ui, &palette, compact);
-        });
+    if !player_only {
+        egui::Panel::top("top_bar")
+            .exact_size(56.0)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(chrome(palette.bg))
+                    .inner_margin(Margin::symmetric(16, 0)),
+            )
+            .show(ui, |ui| {
+                top_bar(app, ui, &palette, compact);
+                let rect = ui.max_rect();
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(rect.left(), rect.bottom()),
+                        egui::pos2(rect.right(), rect.bottom()),
+                    ],
+                    Stroke::new(1.0, mix(palette.bg, palette.text, 0.08)),
+                );
+            });
 
-    egui::Panel::left("sidebar")
-        // Density changes spacing inside the page, but the navigation column
-        // stays put across theme packs so switching themes never shifts the
-        // content area sideways.
-        .exact_size(if compact { 68.0 } else { 208.0 })
-        .resizable(false)
-        .show_separator_line(false)
-        .frame(
-            egui::Frame::NONE
-                .fill(chrome(palette.sidebar))
-                .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
-        )
-        .show(ui, |ui| {
-            sidebar(app, ui, &palette, compact);
-            let rect = ui.max_rect();
-            ui.painter().line_segment(
-                [
-                    egui::pos2(rect.right(), rect.top()),
-                    egui::pos2(rect.right(), rect.bottom()),
-                ],
-                Stroke::new(1.0, mix(palette.sidebar, palette.text, 0.06)),
-            );
-        });
+        egui::Panel::bottom("player_bar")
+            .exact_size(64.0)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(chrome(palette.surface))
+                    // Horizontal padding only: the 4 px progress strip and the
+                    // 56 px transport row below it add up to the unchanged 64 px
+                    // bar, so the transport stays on the panel centre line.
+                    .inner_margin(Margin::symmetric(16, 0)),
+            )
+            .show(ui, |ui| {
+                player_bar(app, &ctx, ui, &palette, compact);
+            });
 
-    if !app.now_playing {
-        queue_overlay(app, &ctx, &palette, palette.surface, 62);
-    }
+        egui::Panel::left("sidebar")
+            // Density changes spacing inside the page, but the navigation column
+            // stays put across theme packs so switching themes never shifts the
+            // content area sideways.
+            .exact_size(if compact { 68.0 } else { 208.0 })
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(chrome(palette.sidebar))
+                    .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
+            )
+            .show(ui, |ui| {
+                sidebar(app, ui, &palette, compact);
+                let rect = ui.max_rect();
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(rect.right(), rect.top()),
+                        egui::pos2(rect.right(), rect.bottom()),
+                    ],
+                    Stroke::new(1.0, mix(palette.sidebar, palette.text, 0.06)),
+                );
+            });
 
-    // Fade the new page contents in without covering them with a full-screen
-    // scrim. The old light-theme transition washed the whole page with
-    // `palette.bg` at high alpha, which read as a bright white flash.
-    let page_opacity = if let Some(started) = app.page_transition_at {
-        let t = (started.elapsed().as_secs_f32() / crate::ui::motion::PAGE_FADE_SECONDS)
-            .clamp(0.0, 1.0);
-        if t >= 1.0 || crate::ui::motion::reduce_motion() {
-            app.page_transition_at = None;
-            1.0
-        } else {
-            0.80 + 0.20 * crate::ui::motion::ease_out_cubic(t)
+        if !app.now_playing {
+            queue_overlay(app, &ctx, &palette, palette.surface, 62);
         }
-    } else {
-        1.0
-    };
 
-    egui::CentralPanel::default()
-        .frame(
-            egui::Frame::NONE
-                .fill(crate::ui::skin::content_fill(&palette, has_wallpaper))
-                .inner_margin(Margin::symmetric(
-                    if compact {
-                        18
-                    } else {
-                        palette.density.content_pad.round() as i8
-                    },
-                    16,
-                )),
-        )
-        .show(ui, |ui| {
-            ui.set_opacity(page_opacity);
-            crate::ui::skin::paint_content(ui, &palette);
-            crate::ui::library_onboarding::scan_feedback(app, ui, &palette);
-            crate::ui::pages::render_page(app, ui, &palette, compact);
-        });
+        // Fade the new page contents in without covering them with a full-screen
+        // scrim. The old light-theme transition washed the whole page with
+        // `palette.bg` at high alpha, which read as a bright white flash.
+        let page_opacity = if let Some(started) = app.page_transition_at {
+            let t = (started.elapsed().as_secs_f32() / crate::ui::motion::PAGE_FADE_SECONDS)
+                .clamp(0.0, 1.0);
+            if t >= 1.0 || crate::ui::motion::reduce_motion() {
+                app.page_transition_at = None;
+                1.0
+            } else {
+                0.80 + 0.20 * crate::ui::motion::ease_out_cubic(t)
+            }
+        } else {
+            1.0
+        };
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::NONE
+                    .fill(crate::ui::skin::content_fill(&palette, has_wallpaper))
+                    .inner_margin(Margin::symmetric(
+                        if compact {
+                            18
+                        } else {
+                            palette.density.content_pad.round() as i8
+                        },
+                        16,
+                    )),
+            )
+            .show(ui, |ui| {
+                ui.set_opacity(page_opacity);
+                crate::ui::skin::paint_content(ui, &palette);
+                crate::ui::library_onboarding::scan_feedback(app, ui, &palette);
+                crate::ui::pages::render_page(app, ui, &palette, compact);
+            });
+    }
 
     if app.now_playing {
         crate::ui::dialogs::now_playing(app, &ctx);

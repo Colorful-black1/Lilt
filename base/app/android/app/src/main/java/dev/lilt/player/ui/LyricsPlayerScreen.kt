@@ -114,7 +114,8 @@ fun LyricsPlayerScreen(
     // One state for the whole player, narrowed through derived states so a
     // position-only sample never restarts this screen.
     val playerState = vm.player.collectAsStateWithLifecycle()
-    val playhead = rememberPlayhead(playerState)
+    val positionState = vm.positionMs.collectAsStateWithLifecycle()
+    val playhead = rememberPlayhead(playerState, positionState)
     val track by remember {
         derivedStateOf {
             val state = playerState.value
@@ -168,11 +169,13 @@ fun LyricsPlayerScreen(
     val alpha = lyricsOpacity.coerceIn(0.35f, 1f)
     val albumId = song?.albumId ?: track.albumId
     val colors = rememberCoverColors(albumId)
-    val lowEnergy = rememberLowBandEnergy(
+    val spectrumState = rememberSpectrumState(
         playing = playback.isPlaying,
         mediaId = activeMediaId,
         enabled = visualizer,
+        emitBars = false,
     )
+    val lowEnergy = spectrumState.lowEnergy
     // The heart follows the playing track even when that track is missing from
     // the filtered library list, otherwise a tap writes the database and the
     // icon never fills.
@@ -504,7 +507,10 @@ private fun LyricsLines(
             if (document.timed) {
                 item { Spacer(Modifier.height(maxHeight / 2)) }
             }
-            itemsIndexed(document.lines) { index, line ->
+            itemsIndexed(
+                document.lines,
+                key = { index, line -> "$index:${line.timeMs}" },
+            ) { index, line ->
                 val isActive = index == active
                 val played = active >= 0 && index < active
                 val targetSize = if (isActive) {
@@ -526,23 +532,11 @@ private fun LyricsLines(
                     animationSpec = tween(210, easing = LiltMotion.EaseOut),
                     label = "lyric-emphasis",
                 )
-                val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.035f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.90f,
-                        stiffness = 420f,
-                    ),
-                    label = "lyric-scale",
-                )
-                val activeBackground by animateColorAsState(
-                    targetValue = if (isActive) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(220, easing = LiltMotion.EaseOut),
-                    label = "lyric-background",
-                )
+                val activeBackground = if (isActive) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                } else {
+                    Color.Transparent
+                }
                 val color = when {
                     isActive -> MaterialTheme.colorScheme.primary.copy(alpha = alpha * emphasis)
                     played -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -554,11 +548,6 @@ private fun LyricsLines(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(activeBackground, RoundedCornerShape(14.dp))
-                        .graphicsLayer {
-                            scaleX = lineScale
-                            scaleY = lineScale
-                        }
-                        .clip(RoundedCornerShape(14.dp))
                         .clickable(enabled = document.timed) { onSeekLine(line.timeMs) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

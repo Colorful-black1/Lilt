@@ -42,6 +42,46 @@ class Playhead internal constructor(private val frame: State<Long>) {
  */
 internal const val SEEK_HOLD_MS = 650L
 
+@Composable
+fun rememberPlayhead(player: State<PlayerUiState>, position: State<Long>): Playhead {
+    val frame = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player, position) {
+        snapshotFlow {
+            val state = player.value
+            PlayheadSample(position.value, state.isPlaying, state.durationMs)
+        }
+            .distinctUntilChanged()
+            .collectLatest { sample ->
+                frame.longValue = sample.positionMs
+                if (!sample.isPlaying) return@collectLatest
+                followPlayhead(frame, sample.positionMs, sample.durationMs)
+            }
+    }
+    return remember(frame) { Playhead(frame) }
+}
+
+/**
+ * A playhead for a caller that owns the play/pause flags but receives the
+ * position as a separate state. The position is read inside snapshotFlow, so
+ * the caller does not recompose on every controller sample.
+ */
+@Composable
+fun rememberPlayhead(isPlaying: Boolean, durationMs: Long, position: State<Long>): Playhead {
+    val frame = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isPlaying, durationMs, position) {
+        snapshotFlow {
+            PlayheadSample(position.value, isPlaying, durationMs)
+        }
+            .distinctUntilChanged()
+            .collectLatest { sample ->
+                frame.longValue = sample.positionMs
+                if (!sample.isPlaying) return@collectLatest
+                followPlayhead(frame, sample.positionMs, sample.durationMs)
+            }
+    }
+    return remember(frame) { Playhead(frame) }
+}
+
 /**
  * A playhead driven by the shared player state. That state is read inside an
  * effect, so a position-only sample never recomposes the caller.

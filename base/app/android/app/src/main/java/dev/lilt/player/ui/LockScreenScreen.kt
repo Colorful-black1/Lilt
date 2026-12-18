@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -93,6 +94,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun LockScreenScreen(
     state: LockScreenState,
+    positionMs: State<Long>,
     lyrics: LyricsEntity?,
     isFavorite: Boolean,
     onPlayPause: () -> Unit,
@@ -105,22 +107,6 @@ fun LockScreenScreen(
 ) {
     BackHandler(onBack = onUnlock)
     val language = LocalLanguage.current
-    val now by produceState(initialValue = LocalDateTime.now()) {
-        while (true) {
-            value = LocalDateTime.now()
-            delay(1_000L)
-        }
-    }
-    val dateFormatter = remember(language) {
-        DateTimeFormatter.ofPattern(
-            if (language == "zh") "M月d日 EEE" else "EEE, MMM d",
-            if (language == "zh") Locale.CHINA else Locale.ENGLISH,
-        )
-    }
-    val dateText = remember(language, now.year, now.monthValue, now.dayOfMonth) {
-        dateFormatter.format(now)
-    }
-    val timeText = "%02d:%02d".format(now.hour, now.minute)
     var dragDistance by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val unlockThreshold = with(LocalDensity.current) { 104.dp.toPx() }
@@ -196,7 +182,7 @@ fun LockScreenScreen(
             // The lock surface re-reads the player four times a second; the
             // karaoke wipe and the slider read this instead so they move once
             // per frame.
-            val playhead = rememberPlayhead(state.positionMs, state.isPlaying, state.durationMs)
+            val playhead = rememberPlayhead(state.isPlaying, state.durationMs, positionMs)
             val coverSize = if (compact) {
                 minOf(maxWidth * 0.42f, maxHeight * 0.20f).coerceIn(92.dp, 148.dp)
             } else {
@@ -204,7 +190,6 @@ fun LockScreenScreen(
                 // lyric window instead of a larger artwork square.
                 minOf(maxWidth * 0.62f, maxHeight * 0.26f).coerceIn(150.dp, 200.dp)
             }
-            val clockSize = if (compact) 48.sp else 64.sp
             val playSize = if (compact) 64.dp else 76.dp
             val sideSize = if (compact) 48.dp else 52.dp
             val transportIcon = if (compact) 32.dp else 36.dp
@@ -213,20 +198,7 @@ fun LockScreenScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-                Text(
-                    dateText,
-                    color = Color.White.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    timeText,
-                    color = Color.White,
-                    fontSize = clockSize,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-2).sp,
-                    maxLines = 1,
-                )
+                LockScreenClock(language, compact)
                 Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
                 Box(
                     modifier = Modifier
@@ -309,6 +281,40 @@ fun LockScreenScreen(
             }
         }
     }
+}
+
+@Composable
+private fun LockScreenClock(language: String, compact: Boolean) {
+    val now by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(1_000L)
+        }
+    }
+    val dateFormatter = remember(language) {
+        DateTimeFormatter.ofPattern(
+            if (language == "zh") "M月d日 EEE" else "EEE, MMM d",
+            if (language == "zh") Locale.CHINA else Locale.ENGLISH,
+        )
+    }
+    val dateText = remember(language, now.year, now.monthValue, now.dayOfMonth) {
+        dateFormatter.format(now)
+    }
+    val timeText = "%02d:%02d".format(now.hour, now.minute)
+    Text(
+        dateText,
+        color = Color.White.copy(alpha = 0.72f),
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        timeText,
+        color = Color.White,
+        fontSize = if (compact) 48.sp else 64.sp,
+        fontWeight = FontWeight.Light,
+        letterSpacing = (-2).sp,
+        maxLines = 1,
+    )
 }
 
 /**
@@ -609,7 +615,7 @@ private fun LockScreenTransport(
 @Composable
 private fun UnlockHint(onUnlock: () -> Unit) {
     val reduceMotion = LocalReduceMotion.current
-    val alpha = if (reduceMotion) 0.85f else unlockPulseAlpha()
+    val alphaState = rememberUnlockPulseAlpha(reduceMotion)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -618,12 +624,15 @@ private fun UnlockHint(onUnlock: () -> Unit) {
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.Center) {
+        Row(
+            modifier = Modifier.graphicsLayer { alpha = alphaState.value },
+            horizontalArrangement = Arrangement.Center,
+        ) {
             repeat(3) { index ->
                 Icon(
                     Icons.Rounded.KeyboardArrowUp,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = alpha * (0.58f + index * 0.15f)),
+                    tint = Color.White.copy(alpha = 0.58f + index * 0.15f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -638,9 +647,10 @@ private fun UnlockHint(onUnlock: () -> Unit) {
 
 /** The breathing alpha of the unlock pill; motion-reduced builds skip it. */
 @Composable
-private fun unlockPulseAlpha(): Float {
+private fun rememberUnlockPulseAlpha(reduceMotion: Boolean): State<Float> {
+    if (reduceMotion) return remember { mutableFloatStateOf(0.85f) }
     val transition = rememberInfiniteTransition(label = "unlock")
-    val alpha by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0.4f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -649,5 +659,4 @@ private fun unlockPulseAlpha(): Float {
         ),
         label = "unlock-alpha",
     )
-    return alpha
 }

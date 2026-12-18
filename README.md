@@ -71,9 +71,10 @@ cargo build --release
 在**仓库根目录**执行（PowerShell）：
 
 ```powershell
-.\package.ps1 pc     # 桌面版：构建并打包到 dist/
-.\package.ps1 apk    # Android 版：构建 debug APK
-.\package.ps1 all    # 两者都做
+.\package.ps1 pc       # 桌面版：构建并打包到 dist/
+.\package.ps1 apk      # Android 版：构建 debug APK
+.\package.ps1 release  # Android 版：构建经 R8 压缩的 release APK（当前使用开发签名）
+.\package.ps1 all      # pc + apk
 ```
 
 如果系统禁止运行脚本，改用：
@@ -187,3 +188,5 @@ Pop-Location
 - 桌面版功能、快捷键与数据目录：`base/app/README.md`
 - Android 版权限、功能范围与限制：`base/app/android/README.md`
 - 目标行为对照与数值来源：`base/app/MECHANICS.md`、`base/app/findings/feature-map.md`
+- 界面帧率优化方案与实施记录：`plans/001-ui-frame-rate-optimization.md`
+- 性能测量：桌面端设置环境变量 `LILT_PERF=1` 可在开发者日志/终端输出每秒的 fps 与 logic/ui 耗时；Android 端 `:benchmark` 模块提供 Macrobenchmark 启动与帧耗时基准（profileable 的 `benchmark` 构建类型）

@@ -417,7 +417,7 @@ impl PlayerTheme {
                         [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
                         Stroke::new(1.0, with_alpha(Color32::WHITE, 5)),
                     );
-                    y += 4.0;
+                    y += 12.0;
                 }
                 hazard_strip(
                     &painter,
@@ -459,7 +459,7 @@ impl PlayerTheme {
                 );
                 // Star field: deterministic points, no per-frame allocation.
                 let mut seed = 0x9E37_79B9u32;
-                for _ in 0..42 {
+                for _ in 0..18 {
                     seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     let x = rect.left() + (seed as f32 / u32::MAX as f32) * rect.width();
                     seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -470,7 +470,7 @@ impl PlayerTheme {
                         with_alpha(Color32::WHITE, 22 + (seed % 30) as u8),
                     );
                 }
-                let step = 72.0;
+                let step = 144.0;
                 let mut x = rect.left();
                 while x < rect.right() {
                     painter.line_segment(
@@ -657,7 +657,7 @@ pub fn paint_gradient_text(
     // concrete colour here would freeze the whole title white.
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
     let width = galley.size().x;
-    let steps = 14;
+    let steps = 5;
     for index in 0..steps {
         let t0 = index as f32 / steps as f32;
         let t1 = (index + 1) as f32 / steps as f32;
@@ -841,7 +841,7 @@ pub fn player_spectrum(
         );
     }
 
-    let count = ((inner.width() / 8.4) as usize).clamp(24, 56);
+    let count = ((inner.width() / 8.4) as usize).clamp(24, 32);
     let levels_id = ui
         .scope_id()
         .with(("player_spectrum_levels", theme.pack as u8));
@@ -878,7 +878,7 @@ pub fn player_spectrum(
         levels[index] += (target - levels[index]) * (dt * rate).clamp(0.0, 1.0);
         if levels[index] >= peaks[index] {
             peaks[index] = levels[index];
-        } else if !reduce_motion {
+        } else if playing && !reduce_motion {
             peaks[index] = (peaks[index] - dt * 0.34).max(levels[index]);
         } else {
             peaks[index] = levels[index];

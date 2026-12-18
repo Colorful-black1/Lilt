@@ -200,6 +200,27 @@ pub struct ArtistEntry {
     pub album_count: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SongListKind {
+    Songs,
+    Favorites,
+    Most,
+    Recent,
+    History,
+}
+
+#[derive(Clone)]
+pub struct SongListCache {
+    revision: u64,
+    kind: SongListKind,
+    sort: SortMode,
+    desc: bool,
+    indices: Arc<[usize]>,
+    keys: Arc<[String]>,
+    letters: Arc<[(char, usize)]>,
+    total_duration: f64,
+}
+
 #[derive(Clone, Debug)]
 pub enum ScanEvent {
     Progress(usize, String),
@@ -257,6 +278,12 @@ struct PlayFade {
 pub struct LiltApp {
     pub state: Persisted,
     pub songs: Vec<Song>,
+    /// Key -> index into `songs`, kept in sync by `rebuild_groups` so lookups
+    /// from per-frame UI code are O(1) instead of scanning the whole library.
+    pub song_index: HashMap<String, usize>,
+    /// Bumped when display fields (tags, favorite state, play stats) change.
+    song_display_rev: u64,
+    song_list_cache: Option<SongListCache>,
     pub folders: FolderIndex,
     pub albums: Vec<AlbumEntry>,
     pub artists: Vec<ArtistEntry>,
@@ -305,7 +332,7 @@ pub struct LiltApp {
     pub ab_loop: Option<AbLoop>,
     /// One-shot "pause at the end of the current track" flag.
     pub stop_after_current: bool,
-    pub lyrics: Option<Vec<(f64, String)>>,
+    pub lyrics: Option<Arc<Vec<(f64, String)>>>,
     pub lyrics_for: Option<String>,
     pub lyrics_fetcher: LyricsFetcher,
     pub lyrics_fetch_cache: FetchCache,
@@ -341,6 +368,19 @@ pub struct LiltApp {
     pub theme_key: (ThemeMode, Accent, ThemePack, bool, bool),
     pub cover_cache: HashMap<String, Option<egui::TextureHandle>>,
     pub cover_palette_cache: HashMap<String, CoverPalette>,
+    /// Per-track media cache for the now-playing page: avoids cloning the Song
+    /// and recomputing the cover key/palette on every 60 fps frame.
+    now_playing_media_key: Option<(
+        Option<String>,
+        u64,
+        (ThemeMode, Accent, ThemePack, bool, bool),
+    )>,
+    now_playing_cover: Option<egui::TextureHandle>,
+    pub now_playing_palette: CoverPalette,
+    /// Playback-only visual clock. Frozen while paused so the drifting backdrop
+    /// and spectrum do not keep requesting frames for a stationary page.
+    pub visual_time: f64,
+    last_logic_at: Option<Instant>,
 
     pub sleep_deadline: Option<Instant>,
     pub sleep_total: u64,
@@ -364,6 +404,11 @@ pub struct LiltApp {
     /// queue or an edited queue invalidates the order.
     pub shuffle_key: Option<u64>,
     pub frame_count: u64,
+    perf_enabled: bool,
+    perf_frames: u32,
+    perf_logic_ms: f64,
+    perf_ui_ms: f64,
+    perf_window_start: Instant,
     pub screenshot_started: Instant,
     pub screenshot: Option<PathBuf>,
     pub screenshot_requested: bool,
@@ -489,6 +534,9 @@ impl LiltApp {
         let mut app = Self {
             state,
             songs: Vec::new(),
+            song_index: HashMap::new(),
+            song_display_rev: 0,
+            song_list_cache: None,
             folders: FolderIndex::default(),
             albums: Vec::new(),
             artists: Vec::new(),
@@ -561,6 +609,11 @@ impl LiltApp {
             theme_key,
             cover_cache: HashMap::new(),
             cover_palette_cache: HashMap::new(),
+            now_playing_media_key: None,
+            now_playing_cover: None,
+            now_playing_palette: theme::cover_palette("Lilt", palette.accent, true),
+            visual_time: 0.0,
+            last_logic_at: None,
             sleep_deadline: None,
             sleep_total: 0,
             sleep_songs_left: None,
@@ -577,6 +630,11 @@ impl LiltApp {
             shuffle_pos: 0,
             shuffle_key: None,
             frame_count: 0,
+            perf_enabled: std::env::var_os("LILT_PERF").is_some(),
+            perf_frames: 0,
+            perf_logic_ms: 0.0,
+            perf_ui_ms: 0.0,
+            perf_window_start: Instant::now(),
             screenshot_started: Instant::now(),
             screenshot,
             screenshot_requested: false,
@@ -1003,8 +1061,18 @@ impl LiltApp {
         false
     }
 
+    pub fn touch_song_display_rev(&mut self) {
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+    }
+
     pub fn rebuild_groups(&mut self) {
         self.search_cache = None;
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+        self.song_index.clear();
+        self.song_index.reserve(self.songs.len());
+        for (index, song) in self.songs.iter().enumerate() {
+            self.song_index.insert(song.key.clone(), index);
+        }
         let mut album_map: HashMap<String, AlbumEntry> = HashMap::new();
         let mut artist_map: HashMap<String, ArtistEntry> = HashMap::new();
         for (index, song) in self.songs.iter().enumerate() {
@@ -1047,6 +1115,90 @@ impl LiltApp {
         artists.sort_by(|a, b| pinyin_sort_key(&a.name).cmp(&pinyin_sort_key(&b.name)));
         self.albums = albums;
         self.artists = artists;
+    }
+
+    pub fn ensure_song_list(&mut self, kind: SongListKind, sort: SortMode, desc: bool) {
+        if let Some(cache) = &self.song_list_cache {
+            if cache.revision == self.song_display_rev
+                && cache.kind == kind
+                && cache.sort == sort
+                && cache.desc == desc
+            {
+                return;
+            }
+        }
+        let indices = match kind {
+            SongListKind::Songs => filter_and_sort(&self.songs, "", sort, desc, None, None),
+            SongListKind::Favorites => {
+                let rows: Vec<usize> = self
+                    .songs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, song)| song.favorite)
+                    .map(|(index, _)| index)
+                    .collect();
+                sort_favorite_indices(&self.songs, rows, sort, desc)
+            }
+            SongListKind::Most => {
+                let mut rows = filter_and_sort(&self.songs, "", SortMode::Plays, true, None, None);
+                rows.retain(|index| self.songs[*index].play_count > 0);
+                rows
+            }
+            SongListKind::Recent => {
+                filter_and_sort(&self.songs, "", SortMode::DateAdded, true, None, None)
+            }
+            SongListKind::History => {
+                let mut rows =
+                    filter_and_sort(&self.songs, "", SortMode::LastPlayed, true, None, None);
+                rows.retain(|index| self.songs[*index].last_played.is_some());
+                rows
+            }
+        };
+        let keys: Vec<String> = indices
+            .iter()
+            .map(|index| self.songs[*index].key.clone())
+            .collect();
+        let total_duration: f64 = indices
+            .iter()
+            .map(|index| self.songs[*index].duration)
+            .sum();
+        let mut letters: Vec<(char, usize)> = Vec::new();
+        if crate::ui::common::sort_has_index(sort) {
+            for (position, index) in indices.iter().enumerate() {
+                if let Some(letter) = crate::ui::common::index_char_for(&self.songs[*index], sort) {
+                    if !letters.iter().any(|(existing, _)| *existing == letter) {
+                        letters.push((letter, position));
+                    }
+                }
+            }
+            letters.sort_by_key(|(letter, _)| *letter);
+        }
+        self.song_list_cache = Some(SongListCache {
+            revision: self.song_display_rev,
+            kind,
+            sort,
+            desc,
+            indices: indices.into(),
+            keys: keys.into(),
+            letters: letters.into(),
+            total_duration,
+        });
+    }
+
+    pub fn song_list_snapshot(
+        &mut self,
+        kind: SongListKind,
+        sort: SortMode,
+        desc: bool,
+    ) -> (Arc<[usize]>, Arc<[String]>, Arc<[(char, usize)]>, f64) {
+        self.ensure_song_list(kind, sort, desc);
+        let cache = self.song_list_cache.as_ref().expect("song list cache");
+        (
+            cache.indices.clone(),
+            cache.keys.clone(),
+            cache.letters.clone(),
+            cache.total_duration,
+        )
     }
 
     pub fn save_now(&mut self) {
@@ -1240,7 +1392,10 @@ impl LiltApp {
     }
 
     pub fn song_by_key(&self, key: &str) -> Option<&Song> {
-        self.songs.iter().find(|s| s.key == key)
+        self.song_index
+            .get(key)
+            .and_then(|index| self.songs.get(*index))
+            .filter(|song| song.key == key)
     }
 
     pub fn current_song(&self) -> Option<&Song> {
@@ -1660,6 +1815,7 @@ impl LiltApp {
         if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
             song.last_played = Some(now_secs());
         }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
     }
 
     pub fn toggle_play(&mut self) {
@@ -2248,6 +2404,7 @@ impl LiltApp {
             song.favorite = value;
             song.favorite_at = favorite_sort_time(value, favorite_at, song.added);
         }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
         self.dirty = true;
         self.notify(if value {
             self.t("Added to favorites", "已加入收藏").to_owned()
@@ -2285,6 +2442,7 @@ impl LiltApp {
                 song.play_count += 1;
                 song.last_played = Some(now);
             }
+            self.song_display_rev = self.song_display_rev.wrapping_add(1);
             self.dirty = true;
         }
     }
@@ -3074,6 +3232,7 @@ impl LiltApp {
                 song.favorite_at = favorite_sort_time(value, favorite_at, song.added);
             }
         }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
         self.dirty = true;
     }
 
@@ -3250,7 +3409,7 @@ impl LiltApp {
         self.lyrics_inflight.remove(key);
         self.lyrics_status.remove(key);
         if self.current_key.as_deref() == Some(key) {
-            self.lyrics = Some(library::parse_lrc(&text));
+            self.lyrics = Some(Arc::new(library::parse_lrc(&text)));
             self.lyrics_for = Some(key.to_owned());
         }
         self.dirty = true;
@@ -5034,6 +5193,40 @@ impl LiltApp {
     pub fn clear_cover_cache(&mut self) {
         self.cover_cache.clear();
         self.cover_palette_cache.clear();
+        self.now_playing_media_key = None;
+        self.now_playing_cover = None;
+    }
+
+    /// Prepare the cover texture and palette for the current track once, so the
+    /// now-playing page can borrow the Song and lyrics instead of cloning them
+    /// on every frame.
+    pub fn prepare_now_playing_media(
+        &mut self,
+        ctx: &egui::Context,
+    ) -> (Option<egui::TextureHandle>, CoverPalette) {
+        let key = (
+            self.current_key.clone(),
+            self.song_display_rev,
+            self.theme_key,
+        );
+        if self.now_playing_media_key.as_ref() == Some(&key) {
+            return (self.now_playing_cover.clone(), self.now_playing_palette);
+        }
+        let song = self
+            .current_key
+            .clone()
+            .and_then(|key| self.song_by_key(&key).cloned());
+        let cover = song
+            .as_ref()
+            .and_then(|song| self.load_cover_texture(ctx, song));
+        let palette = song
+            .as_ref()
+            .map(|song| self.cover_palette_for(ctx, song))
+            .unwrap_or_else(|| theme::cover_palette("Lilt", self.palette.accent, true));
+        self.now_playing_media_key = Some(key);
+        self.now_playing_cover = cover.clone();
+        self.now_playing_palette = palette;
+        (cover, palette)
     }
 
     fn media_info(&self) -> MediaInfo {
@@ -5067,12 +5260,12 @@ impl LiltApp {
             .as_deref()
             .map(|key| self.lyrics_offset_for(key))
             .unwrap_or(0);
-        // Only the desktop-lyrics viewport reads the lines, so a mini-player-only
-        // session does not deep-clone the whole sheet on every frame.
+        // Only the desktop-lyrics viewport reads the lines; the Arc keeps the
+        // snapshot cheap even when both windows are open.
         let lyrics = if self.state.settings.desktop_lyrics {
             self.lyrics.clone().unwrap_or_default()
         } else {
-            Vec::new()
+            Arc::new(Vec::new())
         };
         let duration = current.as_ref().map(|song| song.duration).unwrap_or(0.0);
         let played_color = self
@@ -5531,7 +5724,7 @@ impl LiltApp {
         self.lyrics_fetcher
             .send(FetchCommand::Focus(song.key.clone()));
         self.lyrics_status.remove(&song.key);
-        self.lyrics = library::load_lyrics(&song).map(|text| library::parse_lrc(&text));
+        self.lyrics = library::load_lyrics(&song).map(|text| Arc::new(library::parse_lrc(&text)));
         if self.lyrics.is_none() {
             self.maybe_auto_fetch_lyrics(&song);
         }
@@ -5937,59 +6130,139 @@ fn sort_song_indices_for(
     desc: bool,
     favorites: bool,
 ) -> Vec<usize> {
-    indices.sort_by(|a, b| {
-        let sa = &songs[*a];
-        let sb = &songs[*b];
-        let ordering = match sort {
-            SortMode::Title => {
-                pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title()))
+    // Precompute the expensive pinyin keys once per song instead of locking the
+    // global collation cache on every comparison.
+    match sort {
+        SortMode::Title => {
+            if desc {
+                indices.sort_by_cached_key(|&i| {
+                    std::cmp::Reverse(pinyin_sort_key(songs[i].display_title()))
+                });
+            } else {
+                indices.sort_by_cached_key(|&i| pinyin_sort_key(songs[i].display_title()));
             }
-            SortMode::Artist => pinyin_sort_key(sa.display_artist())
-                .cmp(&pinyin_sort_key(sb.display_artist()))
-                .then(pinyin_sort_key(sa.display_album()).cmp(&pinyin_sort_key(sb.display_album())))
-                .then(sa.track.cmp(&sb.track)),
-            SortMode::Album => pinyin_sort_key(sa.display_album())
-                .cmp(&pinyin_sort_key(sb.display_album()))
-                .then(sa.disc.cmp(&sb.disc))
-                .then(sa.track.cmp(&sb.track))
-                .then(
-                    pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title())),
-                ),
-            SortMode::Duration => sa
-                .duration
-                .partial_cmp(&sb.duration)
-                .unwrap_or(std::cmp::Ordering::Equal),
-            SortMode::DateAdded => {
-                if favorites {
-                    sa.favorite_at.cmp(&sb.favorite_at)
-                } else {
-                    sa.added.cmp(&sb.added)
-                }
-            }
-            SortMode::LastPlayed => sa
-                .last_played
-                .unwrap_or(0)
-                .cmp(&sb.last_played.unwrap_or(0)),
-            SortMode::Plays => sa.play_count.cmp(&sb.play_count),
-            SortMode::Track => sa.disc.cmp(&sb.disc).then(sa.track.cmp(&sb.track)).then(
-                pinyin_sort_key(sa.display_title()).cmp(&pinyin_sort_key(sb.display_title())),
-            ),
-            SortMode::Filename => sa
-                .path
-                .file_name()
-                .map(|n| pinyin_sort_key(&n.to_string_lossy()))
-                .cmp(
-                    &sb.path
-                        .file_name()
-                        .map(|n| pinyin_sort_key(&n.to_string_lossy())),
-                ),
-        };
-        if desc {
-            ordering.reverse()
-        } else {
-            ordering
         }
-    });
+        SortMode::Artist => {
+            if desc {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    std::cmp::Reverse((
+                        pinyin_sort_key(song.display_artist()),
+                        pinyin_sort_key(song.display_album()),
+                        song.track,
+                    ))
+                });
+            } else {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    (
+                        pinyin_sort_key(song.display_artist()),
+                        pinyin_sort_key(song.display_album()),
+                        song.track,
+                    )
+                });
+            }
+        }
+        SortMode::Album => {
+            if desc {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    std::cmp::Reverse((
+                        pinyin_sort_key(song.display_album()),
+                        song.disc,
+                        song.track,
+                        pinyin_sort_key(song.display_title()),
+                    ))
+                });
+            } else {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    (
+                        pinyin_sort_key(song.display_album()),
+                        song.disc,
+                        song.track,
+                        pinyin_sort_key(song.display_title()),
+                    )
+                });
+            }
+        }
+        SortMode::Duration => {
+            indices.sort_by(|a, b| {
+                let ordering = songs[*a]
+                    .duration
+                    .partial_cmp(&songs[*b].duration)
+                    .unwrap_or(std::cmp::Ordering::Equal);
+                if desc {
+                    ordering.reverse()
+                } else {
+                    ordering
+                }
+            });
+        }
+        SortMode::DateAdded => {
+            if desc {
+                indices.sort_by_cached_key(|&i| {
+                    std::cmp::Reverse(if favorites {
+                        songs[i].favorite_at
+                    } else {
+                        songs[i].added
+                    })
+                });
+            } else {
+                indices.sort_by_cached_key(|&i| {
+                    if favorites {
+                        songs[i].favorite_at
+                    } else {
+                        songs[i].added
+                    }
+                });
+            }
+        }
+        SortMode::LastPlayed => {
+            if desc {
+                indices
+                    .sort_by_cached_key(|&i| std::cmp::Reverse(songs[i].last_played.unwrap_or(0)));
+            } else {
+                indices.sort_by_cached_key(|&i| songs[i].last_played.unwrap_or(0));
+            }
+        }
+        SortMode::Plays => {
+            if desc {
+                indices.sort_by_cached_key(|&i| std::cmp::Reverse(songs[i].play_count));
+            } else {
+                indices.sort_by_cached_key(|&i| songs[i].play_count);
+            }
+        }
+        SortMode::Track => {
+            if desc {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    std::cmp::Reverse((
+                        song.disc,
+                        song.track,
+                        pinyin_sort_key(song.display_title()),
+                    ))
+                });
+            } else {
+                indices.sort_by_cached_key(|&i| {
+                    let song = &songs[i];
+                    (song.disc, song.track, pinyin_sort_key(song.display_title()))
+                });
+            }
+        }
+        SortMode::Filename => {
+            let filename_key = |song: &Song| {
+                song.path
+                    .file_name()
+                    .map(|name| pinyin_sort_key(&name.to_string_lossy()))
+            };
+            if desc {
+                indices.sort_by_cached_key(|&i| std::cmp::Reverse(filename_key(&songs[i])));
+            } else {
+                indices.sort_by_cached_key(|&i| filename_key(&songs[i]));
+            }
+        }
+    }
     indices
 }
 
@@ -6018,6 +6291,16 @@ impl eframe::App for LiltApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let perf_started = self.perf_enabled.then(Instant::now);
+        let now = Instant::now();
+        let dt = self
+            .last_logic_at
+            .map(|last| now.duration_since(last).as_secs_f64().min(0.1))
+            .unwrap_or(0.0);
+        self.last_logic_at = Some(now);
+        if self.playing {
+            self.visual_time += dt;
+        }
         self.apply_window_geometry(ctx);
         self.update_desktop(ctx, frame);
         self.handle_companion_actions(ctx);
@@ -6071,11 +6354,19 @@ impl eframe::App for LiltApp {
             || self.update_rx.is_some()
             || (self.desktop.is_none() && self.screenshot.is_none() && self.desktop_attempts < 3)
         {
-            ctx.request_repaint_after(Duration::from_millis(100));
+            ctx.request_repaint_after(Duration::from_millis(if self.now_playing {
+                100
+            } else {
+                200
+            }));
+        }
+        if let Some(started) = perf_started {
+            self.perf_logic_ms += started.elapsed().as_secs_f64() * 1000.0;
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let perf_started = self.perf_enabled.then(Instant::now);
         let ctx = ui.ctx().clone();
         let force_render = self.screenshot.is_some();
         let hidden = !force_render
@@ -6093,15 +6384,45 @@ impl eframe::App for LiltApp {
         self.remember_companion_geometry();
         self.handle_screenshot(&ctx);
         if self.now_playing && !hidden && self.screenshot.is_none() {
-            // The now-playing page has a slow cover breath, drifting backdrop
-            // and a live spectrum. Keep it at display cadence while visible.
-            ctx.request_repaint_after(Duration::from_millis(16));
+            // Keep display cadence only while something on the player page is
+            // actually moving: playback, entrance, a drag, or the page fade.
+            // A paused player is stationary and must not request 60 fps frames.
+            let enter_running = self.now_playing_since.is_some_and(|started| {
+                started.elapsed().as_secs_f32() < crate::ui::motion::PLAYER_ENTER_SECONDS + 0.02
+            });
+            if self.playing
+                || enter_running
+                || self.page_transition_at.is_some()
+                || ctx.egui_is_using_pointer()
+            {
+                ctx.request_repaint();
+            }
         }
         if self.page_transition_at.is_some() && !hidden {
-            ctx.request_repaint_after(Duration::from_millis(16));
+            ctx.request_repaint();
         }
         if self.close_after_screenshot {
             ctx.request_repaint();
+        }
+        if let Some(started) = perf_started {
+            self.perf_ui_ms += started.elapsed().as_secs_f64() * 1000.0;
+            self.perf_frames += 1;
+            let elapsed = self.perf_window_start.elapsed();
+            if elapsed >= Duration::from_secs(1) {
+                let fps = self.perf_frames as f64 / elapsed.as_secs_f64();
+                let msg = format!(
+                    "perf: {:.1} fps, logic {:.2} ms/frame, ui {:.2} ms/frame",
+                    fps,
+                    self.perf_logic_ms / self.perf_frames as f64,
+                    self.perf_ui_ms / self.perf_frames as f64
+                );
+                crate::console::log(&msg);
+                eprintln!("{msg}");
+                self.perf_frames = 0;
+                self.perf_logic_ms = 0.0;
+                self.perf_ui_ms = 0.0;
+                self.perf_window_start = Instant::now();
+            }
         }
     }
 }

@@ -303,17 +303,16 @@ fun AlbumArt(
     modifier: Modifier = Modifier,
     corner: Dp = 10.dp,
     showNote: Boolean = true,
+    crossfade: Boolean = true,
 ) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = artCache.get(albumId), albumId) {
-        value = loadAlbumArt(albumId, context.contentResolver)
+    val cached = remember(albumId) { artCache.get(albumId) }
+    val bitmap by produceState<Bitmap?>(initialValue = cached, albumId) {
+        if (cached == null) {
+            value = loadAlbumArt(albumId, context.contentResolver)
+        }
     }
-    Crossfade(
-        targetState = bitmap,
-        animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
-        label = "album-art",
-        modifier = modifier.clip(RoundedCornerShape(corner)),
-    ) { image ->
+    val content: @Composable (Bitmap?) -> Unit = { image ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -335,6 +334,18 @@ fun AlbumArt(
                     modifier = Modifier.size(28.dp),
                 )
             }
+        }
+    }
+    if (crossfade) {
+        Crossfade(
+            targetState = bitmap,
+            animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+            label = "album-art",
+            modifier = modifier.clip(RoundedCornerShape(corner)),
+        ) { image -> content(image) }
+    } else {
+        Box(modifier = modifier.clip(RoundedCornerShape(corner))) {
+            content(bitmap)
         }
     }
 }
@@ -471,7 +482,12 @@ fun SongRow(
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArt(albumId = song.albumId, modifier = Modifier.size(46.dp), corner = 8.dp)
+        AlbumArt(
+            albumId = song.albumId,
+            modifier = Modifier.size(46.dp),
+            corner = 8.dp,
+            crossfade = false,
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             SongTitle(
@@ -510,6 +526,7 @@ fun SongRow(
                 favorite = isFavorite,
                 enabled = true,
                 onClick = onToggleFavorite,
+                compact = true,
             )
         }
         if (reordering) {
@@ -841,6 +858,7 @@ fun PlayerQueueBar(
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
     val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
+    val positionState = vm.positionMs.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
     var showSaveQueue by remember { mutableStateOf(false) }
 
@@ -855,6 +873,7 @@ fun PlayerQueueBar(
         }
         MiniPlayer(
             state = state,
+            positionMs = positionState,
             isFavorite = state.mediaId in favoriteIds,
             onOpen = onOpenPlayer,
             onToggle = vm::togglePlayPause,
@@ -898,6 +917,7 @@ fun PlayerQueueBar(
 @Composable
 fun MiniPlayer(
     state: PlayerUiState,
+    positionMs: androidx.compose.runtime.State<Long>,
     isFavorite: Boolean,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
@@ -932,9 +952,9 @@ fun MiniPlayer(
                 // The bar is a deferred read: the playhead moves every frame,
                 // and only the indicator's draw phase should notice.
                 val playhead = rememberPlayhead(
-                    positionMs = state.positionMs,
                     isPlaying = state.isPlaying,
                     durationMs = state.durationMs,
+                    position = positionMs,
                 )
                 LinearProgressIndicator(
                     progress = {
@@ -1230,8 +1250,39 @@ fun FavoriteButton(
     activeTint: Color = FavoriteRed,
     inactiveTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconSize: Dp = 24.dp,
+    compact: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val haptics = LocalHapticFeedback.current
+    val tint = when {
+        !enabled -> inactiveTint.copy(alpha = 0.38f)
+        favorite -> activeTint
+        else -> inactiveTint
+    }
+    if (compact) {
+        // Dense song rows use a static heart: no per-row Animatable, coroutine
+        // or crossfade layer just to render an unselected icon.
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(ToggleHaptic)
+                onClick()
+            },
+            enabled = enabled,
+            modifier = modifier,
+        ) {
+            Icon(
+                if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (favorite) {
+                    t("Remove favorite", "取消收藏")
+                } else {
+                    t("Favorite", "收藏")
+                },
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+        return
+    }
     val pop = remember { Animatable(1f) }
     var wasFavorite by remember { mutableStateOf(favorite) }
     LaunchedEffect(favorite) {
@@ -1244,16 +1295,11 @@ fun FavoriteButton(
         }
         wasFavorite = favorite
     }
-    val tint by animateColorAsState(
-        targetValue = when {
-            !enabled -> inactiveTint.copy(alpha = 0.38f)
-            favorite -> activeTint
-            else -> inactiveTint
-        },
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
         animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
         label = "favorite-tint",
     )
-    val haptics = LocalHapticFeedback.current
     IconButton(
         onClick = {
             haptics.performHapticFeedback(ToggleHaptic)
@@ -1269,7 +1315,7 @@ fun FavoriteButton(
             } else {
                 t("Favorite", "收藏")
             },
-            tint = tint,
+            tint = animatedTint,
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {
@@ -1391,8 +1437,8 @@ fun ConfirmDialog(
 @Composable
 fun LoadingSkeleton(rows: Int = 6, modifier: Modifier = Modifier) {
     val reduceMotion = LocalReduceMotion.current
-    val pulse = if (reduceMotion) {
-        0.55f
+    val pulseState = if (reduceMotion) {
+        null
     } else {
         rememberInfiniteTransition(label = "skeleton").animateFloat(
             initialValue = 0.32f,
@@ -1402,22 +1448,29 @@ fun LoadingSkeleton(rows: Int = 6, modifier: Modifier = Modifier) {
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "skeleton-pulse",
-        ).value
+        )
     }
-    val block = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = pulse)
+    val block = MaterialTheme.colorScheme.surfaceVariant
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         repeat(rows) { index ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(block))
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .graphicsLayer { alpha = pulseState?.value ?: 0.55f }
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(block),
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Box(
                         Modifier
                             .fillMaxWidth(if (index % 2 == 0) 0.58f else 0.72f)
                             .height(13.dp)
+                            .graphicsLayer { alpha = pulseState?.value ?: 0.55f }
                             .clip(RoundedCornerShape(7.dp))
                             .background(block),
                     )
@@ -1426,8 +1479,9 @@ fun LoadingSkeleton(rows: Int = 6, modifier: Modifier = Modifier) {
                         Modifier
                             .fillMaxWidth(if (index % 3 == 0) 0.36f else 0.48f)
                             .height(9.dp)
+                            .graphicsLayer { alpha = (pulseState?.value ?: 0.55f) * 0.68f }
                             .clip(RoundedCornerShape(5.dp))
-                            .background(block.copy(alpha = pulse * 0.68f)),
+                            .background(block),
                     )
                 }
             }

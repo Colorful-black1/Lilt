@@ -254,6 +254,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _player = MutableStateFlow(PlayerUiState())
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     private val _sleep = MutableStateFlow(SleepUiState())
     val sleep: StateFlow<SleepUiState> = _sleep.asStateFlow()
@@ -425,7 +427,9 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             }
             queueIdsDirty = false
         }
-        _player.value = PlayerUiState(
+        val position = player.currentPosition.coerceAtLeast(0)
+        _positionMs.value = position
+        val next = PlayerUiState(
             mediaId = item?.mediaId?.toLongOrNull() ?: -1L,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),
             artist = item?.mediaMetadata?.artist?.toString().orEmpty(),
@@ -433,7 +437,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             albumId = item?.mediaMetadata?.artworkUri?.lastPathSegment?.toLongOrNull() ?: -1L,
             artworkUri = item?.mediaMetadata?.artworkUri,
             isPlaying = player.isPlaying,
-            positionMs = player.currentPosition.coerceAtLeast(0),
+            positionMs = position,
             durationMs = player.duration.takeIf { it > 0 } ?: 0,
             shuffle = shuffleState(player),
             repeatMode = player.repeatMode,
@@ -443,6 +447,14 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             index = player.currentMediaItemIndex.coerceAtLeast(0),
             queueIds = cachedQueueIds,
         )
+        // Position samples change twice a second; only emit a new UI state when
+        // a track flag or metadata field actually changed. Screens that collect
+        // `player` (Home, Settings, lists) no longer recompose at 2 Hz while a
+        // song is playing; live progress uses the separate `positionMs` flow.
+        val previous = _player.value
+        if (next.copy(positionMs = previous.positionMs) != previous) {
+            _player.value = next
+        }
     }
 
     fun scan() {
@@ -767,6 +779,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
         controller?.seekTo(positionMs)
         controller?.let(::publish)
+        _positionMs.value = positionMs.coerceAtLeast(0)
     }
 
     /**

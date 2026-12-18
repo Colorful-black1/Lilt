@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "LiltAndroid"
 include(":app")
+include(":benchmark")

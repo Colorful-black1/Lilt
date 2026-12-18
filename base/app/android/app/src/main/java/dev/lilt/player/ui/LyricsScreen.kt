@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import dev.lilt.player.library.formatAdjustedTimestamp
 import dev.lilt.player.library.lyricsSeekMs
 import dev.lilt.player.library.parseLrc
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,7 +76,16 @@ fun LyricsScreen(vm: LiltViewModel, mediaId: Long, onBack: () -> Unit) {
     var offsetMs by remember(mediaId) { mutableIntStateOf(0) }
     var offsetTouched by remember(mediaId) { mutableStateOf(false) }
     val value = draft ?: stored?.text.orEmpty()
-    val parsed = remember(value) { parseLrc(value) }
+    // Typing should not synchronously re-parse a long lyric sheet on the main
+    // thread for every keystroke; coalesce edits and parse off-main instead.
+    val parsed by produceState(initialValue = remember { parseLrc(value) }, value) {
+        if (value.isBlank()) {
+            this.value = parseLrc("")
+            return@produceState
+        }
+        delay(120)
+        this.value = withContext(Dispatchers.Default) { parseLrc(value) }
+    }
 
     LaunchedEffect(mediaId, stored) {
         if (!offsetTouched) offsetMs = stored?.offsetMs ?: 0

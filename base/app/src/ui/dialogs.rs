@@ -2056,6 +2056,7 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
                     song.last_played = None;
                     song.last_position = 0.0;
                 }
+                app.touch_song_display_rev();
                 app.counted_current = false;
                 app.mark_dirty();
                 app.save_now();

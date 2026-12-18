@@ -526,7 +526,9 @@ private fun FolderBrowser(
     // The LazyColumn interleaves breadcrumb / play-all / folder items before the
     // "Tracks here" section, so the playing row's absolute item index is the
     // number of preceding items plus one title plus the row's position.
-    val currentSongIdx = orderedSongs.indexOfFirst { it.mediaId == currentId }
+    val currentSongIdx = remember(orderedSongs, currentId) {
+        orderedSongs.indexOfFirst { it.mediaId == currentId }
+    }
     val beforeTracksTitle = 1 +
         (if (allHere.isNotEmpty()) 1 else 0) +
         (if (folders.isNotEmpty()) 1 + folders.size else 0)

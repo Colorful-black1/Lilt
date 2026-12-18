@@ -15,8 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -286,54 +288,113 @@ fun ArtworkStage(
 }
 
 /**
- * 16 bars straight from the decoder tap. A paused player keeps the last
- * snapshot, so the display freezes instead of inventing motion.
+ * Shared 20 Hz spectrum sampler for one player surface.
+ *
+ * Only runs while [playing] and [enabled] are true. Pausing decays the low-band
+ * energy to zero and then stops the coroutine, so a stationary player page asks
+ * for no frames and allocates nothing. Read [bars] and [lowEnergy] in a draw or
+ * graphics-layer phase, never inside composition.
  */
+@Stable
+class SpectrumState(
+    val bars: State<FloatArray>,
+    val lowEnergy: State<Float>,
+)
+
 @Composable
-fun SpectrumVisualizer(
+fun rememberSpectrumState(
     playing: Boolean,
     mediaId: Long,
-    colors: CoverColors,
-    modifier: Modifier = Modifier,
-) {
-    val currentPlaying by rememberUpdatedState(playing)
-    val bars by produceState(initialValue = FloatArray(AudioSpectrum.BANDS), mediaId) {
-        val smooth = FloatArray(AudioSpectrum.BANDS)
-        while (isActive) {
-            if (currentPlaying) {
-                val raw = AudioSpectrum.snapshot()
-                for (index in smooth.indices) {
-                    smooth[index] = max(raw[index], smooth[index] * 0.82f)
+    enabled: Boolean,
+    emitBars: Boolean = true,
+): SpectrumState {
+    val barsState = remember(mediaId) { mutableStateOf(FloatArray(AudioSpectrum.BANDS)) }
+    val energyState = remember(mediaId) { mutableFloatStateOf(0f) }
+    val smoothBars = remember(mediaId) { FloatArray(AudioSpectrum.BANDS) }
+    val smoothEnergy = remember(mediaId) { floatArrayOf(0f) }
+    LaunchedEffect(playing, mediaId, enabled) {
+        if (!enabled) {
+            barsState.value = FloatArray(AudioSpectrum.BANDS)
+            energyState.floatValue = 0f
+            smoothEnergy[0] = 0f
+            smoothBars.fill(0f)
+            return@LaunchedEffect
+        }
+        if (!playing) {
+            var decay = energyState.floatValue
+            if (decay > 0.001f) {
+                var steps = 0
+                while (isActive && decay > 0.001f && steps < 12) {
+                    decay *= 0.6f
+                    if (decay < 0.001f) decay = 0f
+                    energyState.floatValue = decay
+                    smoothEnergy[0] = decay
+                    steps++
+                    delay(40)
                 }
-                value = smooth.copyOf()
+                energyState.floatValue = 0f
+                smoothEnergy[0] = 0f
             }
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            val raw = AudioSpectrum.current()
+            if (emitBars) {
+                for (index in smoothBars.indices) {
+                    smoothBars[index] = max(raw[index], smoothBars[index] * 0.82f)
+                }
+                barsState.value = smoothBars.copyOf()
+            }
+            val low = (raw[0] + raw[1] + raw[2]) / 3f
+            val target = low.coerceIn(0f, 1f)
+            val previous = smoothEnergy[0]
+            val next = if (target > previous) target else max(target, previous * 0.86f)
+            smoothEnergy[0] = next
+            if (next != energyState.floatValue) energyState.floatValue = next
             delay(50)
         }
     }
+    return remember(barsState, energyState) { SpectrumState(barsState, energyState) }
+}
+
+/**
+ * 16 bars straight from the decoder tap. A paused player keeps the last
+ * snapshot, so the display freezes instead of inventing motion. The bars are
+ * read inside [Canvas]'s draw lambda so a sample invalidates drawing only.
+ */
+@Composable
+fun SpectrumVisualizer(
+    bars: State<FloatArray>,
+    colors: CoverColors,
+    modifier: Modifier = Modifier,
+) {
     val pack = LocalThemePack.current
     val scheme = MaterialTheme.colorScheme
-    val spectrum = when (pack) {
-        ThemePack.Genshin -> listOf(Color(0xFF2C7C78), Color(0xFF63BDB7), Color(0xFFC9A24A))
-        ThemePack.Zzz -> listOf(Color(0xFFC9B72E), Color(0xFFF5E04A), Color(0xFFFFF27A))
-        ThemePack.Neon -> listOf(Color(0xFF3EE8FF), Color(0xFF9B5CFF), Color(0xFFFF2F87))
-        ThemePack.Soft -> listOf(Color(0xFFA9C6B2), Color(0xFF7FA88F), Color(0xFF4F7A63))
-        ThemePack.Custom -> listOf(
-            scheme.primary.copy(alpha = 0.72f),
-            scheme.secondary,
-            scheme.primary,
-        )
-        ThemePack.Classic -> listOf(
-            colors.tint.copy(alpha = 0.96f),
-            colors.glow.copy(alpha = 0.72f),
-            colors.tint.copy(alpha = 0.30f),
-        )
+    val spectrum = remember(pack, colors, scheme) {
+        when (pack) {
+            ThemePack.Genshin -> listOf(Color(0xFF2C7C78), Color(0xFF63BDB7), Color(0xFFC9A24A))
+            ThemePack.Zzz -> listOf(Color(0xFFC9B72E), Color(0xFFF5E04A), Color(0xFFFFF27A))
+            ThemePack.Neon -> listOf(Color(0xFF3EE8FF), Color(0xFF9B5CFF), Color(0xFFFF2F87))
+            ThemePack.Soft -> listOf(Color(0xFFA9C6B2), Color(0xFF7FA88F), Color(0xFF4F7A63))
+            ThemePack.Custom -> listOf(
+                scheme.primary.copy(alpha = 0.72f),
+                scheme.secondary,
+                scheme.primary,
+            )
+            ThemePack.Classic -> listOf(
+                colors.tint.copy(alpha = 0.96f),
+                colors.glow.copy(alpha = 0.72f),
+                colors.tint.copy(alpha = 0.30f),
+            )
+        }
     }
     val hard = pack == ThemePack.Zzz
     Canvas(modifier.height(54.dp)) {
-        val count = bars.size.coerceAtLeast(1)
+        val values = bars.value
+        val count = values.size.coerceAtLeast(1)
         val gap = 4.dp.toPx()
         val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
-        val anySignal = bars.any { it > 0.02f }
+        val anySignal = values.any { it > 0.02f }
         if (!anySignal) {
             val lineHeight = 1.5.dp.toPx()
             drawRoundRect(
@@ -351,8 +412,8 @@ fun SpectrumVisualizer(
             startY = size.height,
             endY = 0f,
         )
-        for (index in bars.indices) {
-            val level = bars[index].coerceIn(0f, 1f)
+        for (index in values.indices) {
+            val level = values[index].coerceIn(0f, 1f)
             val height = (minHeight + (maxHeight - minHeight) * level).coerceAtMost(maxHeight)
             val x = index * (barWidth + gap)
             if (!hard) {
@@ -380,37 +441,6 @@ fun SpectrumVisualizer(
             }
         }
     }
-}
-
-/**
- * Smoothed energy of the first three bands. Bass hits lift the cover halo and
- * the backdrop, while silence decays instead of freezing. The visualizer
- * setting switches the sampler off entirely, so no analyser work runs when the
- * user has turned the feature off.
- *
- * The result is a [State] on purpose: it changes twenty times a second and must
- * only be read from a draw phase, never from composition.
- */
-@Composable
-fun rememberLowBandEnergy(playing: Boolean, mediaId: Long, enabled: Boolean): State<Float> {
-    val currentPlaying by rememberUpdatedState(playing)
-    val currentEnabled by rememberUpdatedState(enabled)
-    val energy = produceState(0f, mediaId, enabled) {
-        if (!currentEnabled) {
-            value = 0f
-            return@produceState
-        }
-        var smooth = 0f
-        while (isActive) {
-            val raw = AudioSpectrum.snapshot()
-            val low = (raw[0] + raw[1] + raw[2]) / 3f
-            val target = if (currentPlaying) low.coerceIn(0f, 1f) else 0f
-            smooth = if (target > smooth) target else max(target, smooth * 0.86f)
-            value = smooth
-            delay(50)
-        }
-    }
-    return energy
 }
 
 /**

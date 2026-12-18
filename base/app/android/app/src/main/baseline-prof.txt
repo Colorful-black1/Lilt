@@ -1,0 +1,17 @@
+# Baseline profile rules for Lilt.
+# These class rules pre-verify and AOT-compile the hot UI/data classes on
+# Android 7+ via androidx.profileinstaller. Regenerate with the :benchmark
+# module on a connected device once available.
+Ldev/lilt/player/MainActivity;
+Ldev/lilt/player/LiltViewModel;
+Ldev/lilt/player/playback/PlaybackService;
+Ldev/lilt/player/data/MusicRepository;
+Ldev/lilt/player/ui/HomeScreenKt;
+Ldev/lilt/player/ui/LibraryScreensKt;
+Ldev/lilt/player/ui/PlayerScreenKt;
+Ldev/lilt/player/ui/LyricsPlayerScreenKt;
+Ldev/lilt/player/ui/ComponentsKt;
+Ldev/lilt/player/ui/PlayerArtKt;
+Ldev/lilt/player/ui/PlayheadKt;
+Ldev/lilt/player/ui/ThemeKt;
+Ldev/lilt/player/ui/MotionKt;

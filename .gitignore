@@ -49,3 +49,5 @@ desktop.ini
 .env
 .env.*
 /.workbuddy/
+
+/base/app/android/benchmark/build/

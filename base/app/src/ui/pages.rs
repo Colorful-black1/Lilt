@@ -368,21 +368,16 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
     } else {
         (app.sort, app.sort_desc)
     };
-    let indices = if favorites {
-        let rows: Vec<usize> = app
-            .songs
-            .iter()
-            .enumerate()
-            .filter(|(_, song)| song.favorite)
-            .map(|(index, _)| index)
-            .collect();
-        sort_favorite_indices(&app.songs, rows, sort, desc)
-    } else {
-        filter_and_sort(&app.songs, "", sort, desc, None, None)
-    };
-    let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
+    let (indices, keys, letters, total) = app.song_list_snapshot(
+        if favorites {
+            crate::app::SongListKind::Favorites
+        } else {
+            crate::app::SongListKind::Songs
+        },
+        sort,
+        desc,
+    );
     let count = indices.len();
-    let total: f64 = indices.iter().map(|i| app.songs[*i].duration).sum();
     page_header(
         app,
         ui,
@@ -407,7 +402,7 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                 } else {
                     app.t("All songs", "所有歌曲").to_owned()
                 };
-                app.play_context(keys.clone(), 0, &name);
+                app.play_context(keys.to_vec(), 0, &name);
             }
             if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
                 .clicked()
@@ -418,15 +413,14 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                 } else {
                     app.t("All songs", "所有歌曲").to_owned()
                 };
-                app.play_shuffled_context(keys.clone(), &name);
+                app.play_shuffled_context(keys.to_vec(), &name);
             }
             sort_menu(app, ui, palette, favorites);
         },
     );
     ui.horizontal(|ui| {
         if widgets::chip(ui, app.t("Select all", "全选"), false, palette).clicked() {
-            let all: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
-            app.select_all(all);
+            app.select_all(keys.to_vec());
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if widgets::chip(
@@ -496,13 +490,13 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
                     } else {
                         "songs_scroll"
                     },
-                    &indices,
+                    indices.as_ref(),
                     if favorites {
                         app.t("Favorites", "我喜欢")
                     } else {
                         app.t("Songs", "歌曲")
                     },
-                    &keys,
+                    keys.as_ref(),
                     true,
                     false,
                     None,
@@ -517,24 +511,11 @@ fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favor
         }
         ui.add_space(4.0);
         ui.vertical(|ui| {
-            let mut letters: Vec<char> = Vec::new();
-            for index in &indices {
-                if let Some(letter) = common::index_char_for(&app.songs[*index], sort) {
-                    if !letters.contains(&letter) {
-                        letters.push(letter);
-                    }
-                }
-            }
-            letters.sort();
-            // Compress the rail so every initial fits the available column: a
-            // 828-track library has 27 initials, which used to be cut off
-            // mid-alphabet in short windows. The letters shrink with the step
-            // instead of overflowing behind the player bar.
             ui.spacing_mut().item_spacing.y = 0.0;
             let rail_height = (available_height - 6.0).max(40.0);
             let step = (rail_height / letters.len().max(1) as f32).clamp(7.0, 20.0);
             let font_size = (step * 0.92).clamp(6.5, 9.0);
-            for letter in letters {
+            for &(letter, _) in letters.iter() {
                 let active = app
                     .current_song()
                     .and_then(|song| common::index_char_for(song, sort))
@@ -849,13 +830,7 @@ fn artists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         ),
         |_app, _ui| {},
     );
-    egui::ScrollArea::vertical()
-        .id_salt("artists_scroll")
-        .max_height(ui.available_height())
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            common::artist_list(app, ui, palette);
-        });
+    common::artist_list(app, ui, palette);
 }
 
 fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -1380,14 +1355,12 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
         PlayedKind::Recent => (SortMode::DateAdded, true),
         PlayedKind::History => (SortMode::LastPlayed, true),
     };
-    let mut indices = filter_and_sort(&app.songs, "", sort, desc, None, None);
-    if kind == PlayedKind::History {
-        indices.retain(|i| app.songs[*i].last_played.is_some());
-    }
-    if kind == PlayedKind::Most {
-        indices.retain(|i| app.songs[*i].play_count > 0);
-    }
-    let keys: Vec<String> = indices.iter().map(|i| app.songs[*i].key.clone()).collect();
+    let list_kind = match kind {
+        PlayedKind::Most => crate::app::SongListKind::Most,
+        PlayedKind::Recent => crate::app::SongListKind::Recent,
+        PlayedKind::History => crate::app::SongListKind::History,
+    };
+    let (indices, keys, _letters, _total) = app.song_list_snapshot(list_kind, sort, desc);
     let count = indices.len();
     page_header(
         app,
@@ -1451,9 +1424,9 @@ fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKi
         ui,
         palette,
         format!("played_scroll_{:?}", kind),
-        &indices,
+        indices.as_ref(),
         title,
-        &keys,
+        keys.as_ref(),
         true,
         kind == PlayedKind::Most,
         None,
@@ -3585,6 +3558,13 @@ fn sound_output_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     let results = app.search_results();
     let query = app.search.clone();
+    enum SearchNav {
+        Album(String),
+        Artist(String),
+        Folder(std::path::PathBuf),
+        Playlist(u64),
+    }
+    let mut search_nav: Option<SearchNav> = None;
     page_header(
         app,
         ui,
@@ -3754,7 +3734,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     app.search_group = SearchGroup::Albums;
                 }
                 ui.add_space(5.0);
-                let albums = app.albums.clone();
+                let albums = &app.albums;
                 for index in results.albums.iter().take(if selected == SearchGroup::All {
                     8
                 } else {
@@ -3794,10 +3774,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         palette.muted,
                     );
                     if response.clicked() {
-                        app.record_search(&query);
-                        app.page = Page::Albums;
-                        app.open_album(album.name.clone());
-                        app.search.clear();
+                        search_nav = Some(SearchNav::Album(album.name.clone()));
                     }
                 }
                 ui.add_space(8.0);
@@ -3819,7 +3796,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     app.search_group = SearchGroup::Artists;
                 }
                 ui.add_space(4.0);
-                let artists = app.artists.clone();
+                let artists = &app.artists;
                 for index in results
                     .artists
                     .iter()
@@ -3836,10 +3813,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         tracks(app.lang(), artist.songs.len())
                     );
                     if crate::widgets::text_button(ui, &artist_label, palette, true).clicked() {
-                        app.record_search(&query);
-                        app.page = Page::Artists;
-                        app.open_artist(artist.name.clone());
-                        app.search.clear();
+                        search_nav = Some(SearchNav::Artist(artist.name.clone()));
                     }
                 }
                 ui.add_space(8.0);
@@ -3861,7 +3835,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     app.search_group = SearchGroup::Folders;
                 }
                 ui.add_space(4.0);
-                let folders = results.folders.clone();
+                let folders = &results.folders;
                 for path in folders.iter().take(if selected == SearchGroup::All {
                     8
                 } else {
@@ -3872,9 +3846,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.to_string_lossy().to_string());
                     if crate::widgets::text_button(ui, &name, palette, true).clicked() {
-                        app.record_search(&query);
-                        app.open_folder(path.clone());
-                        app.search.clear();
+                        search_nav = Some(SearchNav::Folder(path.clone()));
                     }
                 }
                 ui.add_space(8.0);
@@ -3896,7 +3868,7 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     app.search_group = SearchGroup::Playlists;
                 }
                 ui.add_space(4.0);
-                let playlists = app.state.playlists.clone();
+                let playlists = &app.state.playlists;
                 for id in results
                     .playlists
                     .iter()
@@ -3914,15 +3886,31 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                         );
                         if crate::widgets::text_button(ui, &playlist_label, palette, true).clicked()
                         {
-                            app.record_search(&query);
-                            app.page = Page::Playlists;
-                            app.open_playlist(playlist.id);
-                            app.search.clear();
+                            search_nav = Some(SearchNav::Playlist(playlist.id));
                         }
                     }
                 }
             }
         });
+    if let Some(action) = search_nav {
+        app.record_search(&query);
+        app.search.clear();
+        match action {
+            SearchNav::Album(name) => {
+                app.page = Page::Albums;
+                app.open_album(name);
+            }
+            SearchNav::Artist(name) => {
+                app.page = Page::Artists;
+                app.open_artist(name);
+            }
+            SearchNav::Folder(path) => app.open_folder(path),
+            SearchNav::Playlist(id) => {
+                app.page = Page::Playlists;
+                app.open_playlist(id);
+            }
+        }
+    }
 }
 
 fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -> Option<ThemePack> {

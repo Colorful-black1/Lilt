@@ -32,10 +32,19 @@ android {
             signingConfig = signingConfigs.getByName("development")
         }
         release {
-            // The distributed APK is a sideloaded debug build; keep the same
-            // key so the next release can be installed over the previous one.
             signingConfig = signingConfigs.getByName("development")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        create("benchmark") {
+            // Profileable, non-debuggable build used by Macrobenchmark and
+            // Baseline Profile generation. It mirrors release but stays signed
+            // with the development key for local/CI measurement.
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("development")
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -91,6 +100,7 @@ dependencies {
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")
     ksp("androidx.room:room-compiler:2.7.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

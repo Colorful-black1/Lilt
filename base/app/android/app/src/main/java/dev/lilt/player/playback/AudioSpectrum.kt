@@ -50,7 +50,14 @@ object AudioSpectrum {
         lastUpdateMs = android.os.SystemClock.elapsedRealtime()
     }
 
-    fun snapshot(): FloatArray = bars.copyOf()
+    /**
+     * The latest 16-band snapshot. The array reference is replaced atomically
+     * by the audio processor and must be treated as read-only by the UI.
+     */
+    fun current(): FloatArray = bars
+
+    /** Copy-returning compatibility wrapper; prefer [current] to avoid churn. */
+    fun snapshot(): FloatArray = bars
 
     fun currentLevel(): Float = level
 

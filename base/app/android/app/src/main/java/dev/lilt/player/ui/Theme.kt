@@ -2,22 +2,37 @@ package dev.lilt.player.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val LocalLanguage = staticCompositionLocalOf { "en" }
+
+/** Decoded once off the main thread and shared by the theme and background. */
+data class WallpaperTheme(
+    val image: ImageBitmap,
+    val colorScheme: ColorScheme,
+)
+
+val LocalWallpaperTheme = staticCompositionLocalOf<WallpaperTheme?> { null }
 
 @Composable
 fun t(en: String, zh: String): String =
@@ -118,23 +133,40 @@ fun LiltTheme(
         if (dark) "dark" else "light"
     } else theme
     val accent = accentColor(accentId)
-    val customBitmap = remember(customWallpaper) {
-        customWallpaper?.let { BitmapFactory.decodeFile(it) }
+    val wallpaperTheme by produceState<WallpaperTheme?>(initialValue = null, customWallpaper) {
+        val path = customWallpaper
+        if (path.isNullOrBlank()) {
+            value = null
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            val bitmap = runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+                ?: return@withContext null
+            WallpaperTheme(
+                image = bitmap.asImageBitmap(),
+                colorScheme = customColorScheme(bitmap),
+            )
+        }
     }
-    val colorScheme = if (pack == ThemePack.Custom) {
-        customColorScheme(customBitmap)
-    } else {
-        packColorScheme(pack, accent) ?: scheme(chosen, accent)
+    val colorScheme = remember(pack, chosen, accent, wallpaperTheme) {
+        if (pack == ThemePack.Custom) {
+            wallpaperTheme?.colorScheme ?: customColorScheme(null)
+        } else {
+            packColorScheme(pack, accent) ?: scheme(chosen, accent)
+        }
     }
     val baseDensity = LocalDensity.current
-    val scaledDensity = Density(
-        density = baseDensity.density * packDensityScale(pack),
-        fontScale = baseDensity.fontScale,
-    )
+    val scaledDensity = remember(baseDensity, pack) {
+        Density(
+            density = baseDensity.density * packDensityScale(pack),
+            fontScale = baseDensity.fontScale,
+        )
+    }
     CompositionLocalProvider(
         LocalLanguage provides language,
         LocalThemePack provides pack,
         LocalCustomWallpaper provides customWallpaper,
+        LocalWallpaperTheme provides wallpaperTheme,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {
         CompositionLocalProvider(LocalDensity provides scaledDensity) {

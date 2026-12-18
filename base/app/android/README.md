@@ -45,6 +45,20 @@ The installable debug APK is written to:
 app/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For a profileable, R8-minified build (recommended for real performance checks,
+Macrobenchmark and Baseline Profile generation):
+
+```
+.\gradlew.bat assembleRelease          # signed with the development key for sideloading
+.\gradlew.bat :benchmark:assembleBenchmark
+.\gradlew.bat :benchmark:connectedBenchmarkAndroidTest   # requires a connected device
+```
+
+The app ships `src/main/baseline-prof.txt` with `androidx.profileinstaller`.
+The `:benchmark` module contains cold/warm startup and frame-timing scenarios
+(`StartupTimingMetric`, `FrameTimingMetric`) targeting the `benchmark` build
+type so measurements run with release-like ART/JIT behaviour.
+
 Install it on a connected phone or emulator:
 
 ```

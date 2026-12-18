@@ -4,9 +4,10 @@
     Build and package Lilt.
 
 .DESCRIPTION
-    pc   Build the desktop app and create dist/Lilt-<version>-win64/ plus a portable zip.
-    apk  Build the Android debug APK.
-    all  Do both.
+    pc       Build the desktop app and create dist/Lilt-<version>-win64/ plus a portable zip.
+    apk      Build the Android debug APK.
+    release  Build the Android minified release APK (signed with the dev key).
+    all      Do pc + apk.
 
 .EXAMPLE
     .\package.ps1 pc
@@ -16,7 +17,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("pc", "apk", "all")]
+    [ValidateSet("pc", "apk", "release", "all")]
     [string]$Target
 )
 
@@ -87,16 +88,44 @@ function Invoke-ApkPackage {
     }
 }
 
+function Invoke-ReleasePackage {
+    Push-Location (Join-Path $repo "base/app/android")
+    try {
+        Write-Host "==> Building Android release APK (minified)" -ForegroundColor Cyan
+        .\gradlew.bat assembleRelease --console=plain
+        if ($LASTEXITCODE -ne 0) { throw "gradlew assembleRelease failed" }
+
+        $apk = Join-Path (Get-Location) "app\build\outputs\apk\release\app-release.apk"
+        if (-not (Test-Path $apk)) { throw "APK not found: $apk" }
+
+        $gradle = Get-Content "app\build.gradle.kts" -Raw
+        $versionName = [regex]::Match($gradle, 'versionName\s*=\s*"([^"]+)"').Groups[1].Value
+        if (-not $versionName) { $versionName = "1.0" }
+
+        $copy = Join-Path $repo "base/app/Lilt-$versionName-release.apk"
+        Copy-Item $apk $copy -Force
+
+        $apkInfo = Get-Item $apk
+        Write-Host ("Release APK: {0} ({1:N1} MB)" -f $apkInfo.FullName, ($apkInfo.Length / 1MB)) -ForegroundColor Green
+        Write-Host ("Copy: {0}" -f $copy) -ForegroundColor Green
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 if (-not $Target) {
-    Write-Host "Usage: .\package.ps1 <pc|apk|all>" -ForegroundColor Yellow
-    Write-Host "  pc   desktop portable package -> dist/"
-    Write-Host "  apk  Android debug APK         -> base/app/android/app/build/outputs/apk/debug/"
-    Write-Host "  all  build both"
+    Write-Host "Usage: .\package.ps1 <pc|apk|release|all>" -ForegroundColor Yellow
+    Write-Host "  pc       desktop portable package -> dist/"
+    Write-Host "  apk      Android debug APK         -> base/app/android/app/build/outputs/apk/debug/"
+    Write-Host "  release  Android release APK       -> base/app/android/app/build/outputs/apk/release/"
+    Write-Host "  all      build pc and debug apk"
     exit 1
 }
 
 switch ($Target) {
-    "pc"  { Invoke-PcPackage }
-    "apk" { Invoke-ApkPackage }
-    "all" { Invoke-PcPackage; Invoke-ApkPackage }
+    "pc"      { Invoke-PcPackage }
+    "apk"     { Invoke-ApkPackage }
+    "release" { Invoke-ReleasePackage }
+    "all"     { Invoke-PcPackage; Invoke-ApkPackage }
 }
