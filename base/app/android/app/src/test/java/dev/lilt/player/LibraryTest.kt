@@ -19,9 +19,15 @@ import dev.lilt.player.library.accentArgb
 import dev.lilt.player.library.activeLrcLine
 import dev.lilt.player.library.balanceOffsetsDb
 import dev.lilt.player.library.clampFloatingFontSize
+import dev.lilt.player.library.clampFloatingWidthDp
 import dev.lilt.player.library.clampLyricsOffset
 import dev.lilt.player.library.favoriteStateAfter
+import dev.lilt.player.library.floatingLyricCycleProgress
 import dev.lilt.player.library.floatingLyricLines
+import dev.lilt.player.library.floatingLyricLoopOffset
+import dev.lilt.player.library.floatingLyricOffset
+import dev.lilt.player.library.floatingLyricPageIndex
+import dev.lilt.player.library.floatingLyricPageRanges
 import dev.lilt.player.library.floatingLyricProgress
 import dev.lilt.player.library.formatAdjustedTimestamp
 import dev.lilt.player.library.letterOf
@@ -503,6 +509,83 @@ class LibraryTest {
         assertEquals(1f / 3f, floatingLyricProgress(document, 16_000, 0), 0.001f)
         assertEquals(1f, floatingLyricProgress(parseLrc("One\nTwo"), 9_000, 0), 0.001f)
         assertEquals(0f, floatingLyricProgress(null, 9_000, 0), 0.001f)
+    }
+
+    @Test
+    fun floatingLyricWidthStaysWithinConfiguredBounds() {
+        assertEquals(200, clampFloatingWidthDp(80))
+        assertEquals(200, clampFloatingWidthDp(200))
+        assertEquals(420, clampFloatingWidthDp(420))
+        assertEquals(560, clampFloatingWidthDp(560))
+        assertEquals(560, clampFloatingWidthDp(900))
+    }
+
+    @Test
+    fun floatingLyricOffsetFollowsProgressOnlyWhenTextOverflows() {
+        assertEquals(0f, floatingLyricOffset(240f, 360f, 0.5f), 0.001f)
+        assertEquals(0f, floatingLyricOffset(360f, 360f, 1f), 0.001f)
+        assertEquals(0f, floatingLyricOffset(800f, 300f, 0f), 0.001f)
+        assertEquals(250f, floatingLyricOffset(800f, 300f, 0.5f), 0.001f)
+        assertEquals(500f, floatingLyricOffset(800f, 300f, 1f), 0.001f)
+        assertEquals(500f, floatingLyricOffset(800f, 300f, 2f), 0.001f)
+        assertEquals(0f, floatingLyricOffset(800f, 300f, -1f), 0.001f)
+    }
+
+    @Test
+    fun untimedFloatingLyricsLoopWithHoldsAndPauseNaturally() {
+        // 100 px at 50 px/s takes two seconds; one-second holds make a 4 s cycle.
+        assertEquals(0f, floatingLyricLoopOffset(100f, 0, 50f, 1_000L), 0.001f)
+        assertEquals(0f, floatingLyricLoopOffset(100f, 500, 50f, 1_000L), 0.001f)
+        assertEquals(25f, floatingLyricLoopOffset(100f, 1_500, 50f, 1_000L), 0.001f)
+        assertEquals(100f, floatingLyricLoopOffset(100f, 3_000, 50f, 1_000L), 0.001f)
+        assertEquals(100f, floatingLyricLoopOffset(100f, 3_500, 50f, 1_000L), 0.001f)
+        assertEquals(0f, floatingLyricLoopOffset(100f, 4_000, 50f, 1_000L), 0.001f)
+        assertEquals(25f, floatingLyricLoopOffset(100f, 5_500, 50f, 1_000L), 0.001f)
+        assertEquals(0f, floatingLyricLoopOffset(0f, 1_500, 50f, 1_000L), 0.001f)
+    }
+
+    @Test
+    fun floatingLyricPagesPreferWordBreaksAndFallbackToClusters() {
+        val measureTenPerChar: (Int, Int) -> Float = { start, end -> (end - start) * 10f }
+        val wordPages = floatingLyricPageRanges(
+            length = 12,
+            viewportWidth = 50f,
+            preferredBreaks = listOf(4, 8),
+            fallbackBreaks = (1 until 12).toList(),
+            measure = measureTenPerChar,
+        )
+        assertEquals(listOf(0 until 4, 4 until 8, 8 until 12), wordPages)
+
+        val splitWord = floatingLyricPageRanges(
+            length = 10,
+            viewportWidth = 40f,
+            preferredBreaks = listOf(10),
+            fallbackBreaks = (1 until 10).toList(),
+            measure = measureTenPerChar,
+        )
+        assertEquals(listOf(0 until 4, 4 until 8, 8 until 10), splitWord)
+        assertEquals(emptyList<IntRange>(), floatingLyricPageRanges(0, 40f, emptyList(), emptyList(), measureTenPerChar))
+    }
+
+    @Test
+    fun untimedFloatingLyricsPagesAdvanceWithPlaybackPosition() {
+        assertEquals(0f, floatingLyricCycleProgress(0L), 0.001f)
+        assertEquals(0.25f, floatingLyricCycleProgress(3_000L), 0.001f)
+        assertEquals(0.5f, floatingLyricCycleProgress(6_000L), 0.001f)
+        assertEquals(0f, floatingLyricCycleProgress(12_000L), 0.001f)
+        assertEquals(0.25f, floatingLyricCycleProgress(15_000L), 0.001f)
+    }
+
+    @Test
+    fun floatingLyricPageIndexSplitsProgressByPageWidth() {
+        val widths = listOf(40f, 60f, 100f)
+        assertEquals(0, floatingLyricPageIndex(widths, 0f))
+        assertEquals(0, floatingLyricPageIndex(widths, 0.19f))
+        assertEquals(1, floatingLyricPageIndex(widths, 0.2f))
+        assertEquals(1, floatingLyricPageIndex(widths, 0.49f))
+        assertEquals(2, floatingLyricPageIndex(widths, 0.5f))
+        assertEquals(2, floatingLyricPageIndex(widths, 1f))
+        assertEquals(0, floatingLyricPageIndex(emptyList(), 0.5f))
     }
 
     @Test

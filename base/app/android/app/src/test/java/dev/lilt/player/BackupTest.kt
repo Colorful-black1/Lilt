@@ -75,6 +75,7 @@ class BackupTest {
             minPlayPercent = 50,
             fadeInMs = 750,
             floatingFontSize = 31.5f,
+            floatingWidthDp = 420,
             floatingPlayedColor = 0xFF12AB34.toInt(),
             floatingUnplayedColor = 0xFFF0E6DC.toInt(),
             visualizer = false,
@@ -120,6 +121,7 @@ class BackupTest {
         assertTrue(decoded.settings.previousAlways)
         assertEquals(50, decoded.settings.minPlayPercent)
         assertEquals(31.5f, decoded.settings.floatingFontSize, 0.001f)
+        assertEquals(420, decoded.settings.floatingWidthDp)
         assertEquals(0xFF12AB34.toInt(), decoded.settings.floatingPlayedColor)
         assertEquals(0xFFF0E6DC.toInt(), decoded.settings.floatingUnplayedColor)
         assertFalse(decoded.settings.visualizer)
@@ -140,6 +142,24 @@ class BackupTest {
         val json = JSONObject(sampleBackup().encode())
         json.getJSONObject("settings").remove("minPlayPercent")
         assertEquals(30, LiltBackup.decode(json.toString()).settings.minPlayPercent)
+    }
+
+    @Test
+    fun olderBackupDefaultsFloatingWidthToFullSize() {
+        val json = JSONObject(sampleBackup().encode())
+        json.getJSONObject("settings").remove("floatingWidthDp")
+        assertEquals(560, LiltBackup.decode(json.toString()).settings.floatingWidthDp)
+    }
+
+    @Test
+    fun floatingWidthIsClampedDuringDecode() {
+        val low = JSONObject(sampleBackup().encode())
+        low.getJSONObject("settings").put("floatingWidthDp", 40)
+        assertEquals(200, LiltBackup.decode(low.toString()).settings.floatingWidthDp)
+
+        val high = JSONObject(sampleBackup().encode())
+        high.getJSONObject("settings").put("floatingWidthDp", 9_999)
+        assertEquals(560, LiltBackup.decode(high.toString()).settings.floatingWidthDp)
     }
 
     @Test

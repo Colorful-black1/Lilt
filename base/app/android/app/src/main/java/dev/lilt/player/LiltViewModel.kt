@@ -219,6 +219,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val floatingLyrics = settings.floatingLyrics
     val floatingLyricsLocked = settings.floatingLyricsLocked
     val floatingFontSize = settings.floatingFontSize
+    val floatingWidthDp = settings.floatingWidthDp
     val floatingPlayedColor = settings.floatingPlayedColor
     val floatingUnplayedColor = settings.floatingUnplayedColor
     val lockScreenPlayer = settings.lockScreenPlayer
@@ -1132,6 +1133,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFloatingFontSize(value: Float) = settings.setFloatingFontSize(value)
+
+    fun setFloatingWidthDp(value: Int) = settings.setFloatingWidthDp(value)
 
     fun setLockScreenPlayer(value: Boolean) = settings.setLockScreenPlayer(value)
 

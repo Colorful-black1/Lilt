@@ -58,7 +58,7 @@ import dev.lilt.player.library.accentArgb
 import dev.lilt.player.library.balanceOffsetsDb
 import dev.lilt.player.library.bassBoostDb
 import dev.lilt.player.library.clampFloatingFontSize
-import dev.lilt.player.library.floatingLyricProgress
+import dev.lilt.player.library.clampFloatingWidthDp
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.library.stopAfterShouldStop
@@ -260,6 +260,7 @@ class PlaybackService : MediaSessionService() {
                 }
                 "floating_lyrics_locked",
                 "floating_font_size",
+                "floating_width_dp",
                 "floating_played_color",
                 "floating_unplayed_color",
                 "lyrics_opacity",
@@ -774,11 +775,14 @@ class PlaybackService : MediaSessionService() {
             accent = accent,
             playedColor = playedColor,
             unplayedColor = unplayedColor,
-            progress = floatingLyricProgress(overlayLyrics, position, overlayLyricsOffset),
             opacity = settingsPrefs.getFloat("lyrics_opacity", 1f).coerceIn(0.35f, 1f),
             fontSp = clampFloatingFontSize(
                 settingsPrefs.getFloat("floating_font_size", 26f),
             ),
+            widthDp = clampFloatingWidthDp(
+                settingsPrefs.getInt("floating_width_dp", 560),
+            ),
+            playbackSpeed = settingsPrefs.getFloat("speed", 1f).coerceIn(0.5f, 3f),
             locked = settingsPrefs.getBoolean("floating_lyrics_locked", false),
             chinese = settingsPrefs.getString("language", "en") == "zh",
             hasPrevious = exo?.hasPreviousMediaItem() == true,

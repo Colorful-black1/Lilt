@@ -397,6 +397,7 @@ data class BackupSettings(
     val floatingLyrics: Boolean = false,
     val floatingLyricsLocked: Boolean = false,
     val floatingFontSize: Float = 26f,
+    val floatingWidthDp: Int = 560,
     val floatingPlayedColor: Int? = null,
     val floatingUnplayedColor: Int? = null,
     val lockScreenPlayer: Boolean = true,
@@ -436,6 +437,7 @@ data class BackupSettings(
         put("floatingLyrics", floatingLyrics)
         put("floatingLyricsLocked", floatingLyricsLocked)
         put("floatingFontSize", floatingFontSize)
+        put("floatingWidthDp", floatingWidthDp)
         floatingPlayedColor?.let { put("floatingPlayedColor", it) }
         floatingUnplayedColor?.let { put("floatingUnplayedColor", it) }
         put("lockScreenPlayer", lockScreenPlayer)
@@ -507,6 +509,7 @@ data class BackupSettings(
                 floatingLyrics = json.booleanOr("floatingLyrics", false),
                 floatingLyricsLocked = json.booleanOr("floatingLyricsLocked", false),
                 floatingFontSize = json.floatOr("floatingFontSize", 26f, 18f, 44f),
+                floatingWidthDp = json.intOr("floatingWidthDp", 560, 200, 560),
                 floatingPlayedColor = json.optionalOpaqueColor("floatingPlayedColor"),
                 floatingUnplayedColor = json.optionalOpaqueColor("floatingUnplayedColor"),
                 lockScreenPlayer = json.booleanOr("lockScreenPlayer", true),

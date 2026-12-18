@@ -98,6 +98,8 @@ import dev.lilt.player.data.BackupPreview
 import dev.lilt.player.data.ScanState
 import dev.lilt.player.library.AI_PROVIDERS
 import dev.lilt.player.library.DuplicateCandidate
+import dev.lilt.player.library.FLOATING_WIDTH_MAX_DP
+import dev.lilt.player.library.FLOATING_WIDTH_MIN_DP
 import dev.lilt.player.library.accentArgb
 import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.findDuplicateGroups
@@ -178,6 +180,7 @@ fun SettingsScreen(
     val floatingLyrics by vm.floatingLyrics.collectAsStateWithLifecycle()
     val floatingLocked by vm.floatingLyricsLocked.collectAsStateWithLifecycle()
     val floatingFontSize by vm.floatingFontSize.collectAsStateWithLifecycle()
+    val floatingWidthDp by vm.floatingWidthDp.collectAsStateWithLifecycle()
     val floatingPlayedColor by vm.floatingPlayedColor.collectAsStateWithLifecycle()
     val floatingUnplayedColor by vm.floatingUnplayedColor.collectAsStateWithLifecycle()
     val lockScreenPlayer by vm.lockScreenPlayer.collectAsStateWithLifecycle()
@@ -953,6 +956,22 @@ fun SettingsScreen(
                     format = { "%.1f sp".format(it) },
                     zoom = true,
                     onChange = vm::setFloatingFontSize,
+                )
+                LyricsDisplaySlider(
+                    title = t("Floating width", "悬浮歌词宽度"),
+                    value = floatingWidthDp.toFloat(),
+                    range = FLOATING_WIDTH_MIN_DP.toFloat()..FLOATING_WIDTH_MAX_DP.toFloat(),
+                    steps = 17,
+                    format = { "${it.roundToInt()} dp" },
+                    onChange = { vm.setFloatingWidthDp(it.roundToInt()) },
+                )
+                Text(
+                    t(
+                        "The window keeps this width on every line and narrows only when the screen is smaller. Long lyrics scroll as the song plays.",
+                        "窗口宽度在所有歌词行保持不变，仅在屏幕更窄时自动收敛。长句会随播放进度横向滚动。",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FloatingColorRow(
                     title = t("Played color", "已播放颜色"),

@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.lilt.player.library.AiConfig
+import dev.lilt.player.library.FLOATING_WIDTH_DEFAULT_DP
 import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.clampFloatingFontSize
+import dev.lilt.player.library.clampFloatingWidthDp
 import dev.lilt.player.library.normalizeBaseUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,6 +82,10 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getBoolean("floating_lyrics_locked", false))
     val floatingFontSize: StateFlow<Float> =
         MutableStateFlow(clampFloatingFontSize(prefs.getFloat("floating_font_size", 26f)))
+    val floatingWidthDp: StateFlow<Int> =
+        MutableStateFlow(
+            clampFloatingWidthDp(prefs.getInt("floating_width_dp", FLOATING_WIDTH_DEFAULT_DP)),
+        )
     val floatingPlayedColor: StateFlow<Int?> =
         MutableStateFlow(readOptionalColor("floating_played_color"))
     val floatingUnplayedColor: StateFlow<Int?> =
@@ -122,6 +128,9 @@ class SettingsStore(context: Context) {
                 "floating_font_size" ->
                     (floatingFontSize as MutableStateFlow).value =
                         clampFloatingFontSize(prefs.getFloat(key, 26f))
+                "floating_width_dp" ->
+                    (floatingWidthDp as MutableStateFlow).value =
+                        clampFloatingWidthDp(prefs.getInt(key, FLOATING_WIDTH_DEFAULT_DP))
                 "floating_played_color" ->
                     (floatingPlayedColor as MutableStateFlow).value =
                         readOptionalColor(key)
@@ -333,6 +342,12 @@ class SettingsStore(context: Context) {
         (floatingFontSize as MutableStateFlow).value = cleaned
     }
 
+    fun setFloatingWidthDp(value: Int) {
+        val cleaned = clampFloatingWidthDp(value)
+        prefs.edit { putInt("floating_width_dp", cleaned) }
+        (floatingWidthDp as MutableStateFlow).value = cleaned
+    }
+
     fun setFloatingPlayedColor(value: Int?) {
         val cleaned = value?.let(::opaqueColor)
         prefs.edit {
@@ -442,6 +457,7 @@ class SettingsStore(context: Context) {
         floatingLyrics = floatingLyrics.value,
         floatingLyricsLocked = floatingLyricsLocked.value,
         floatingFontSize = floatingFontSize.value,
+        floatingWidthDp = floatingWidthDp.value,
         floatingPlayedColor = floatingPlayedColor.value,
         floatingUnplayedColor = floatingUnplayedColor.value,
         lockScreenPlayer = lockScreenPlayer.value,
@@ -485,6 +501,7 @@ class SettingsStore(context: Context) {
         setFloatingLyrics(backup.floatingLyrics)
         setFloatingLyricsLocked(backup.floatingLyricsLocked)
         setFloatingFontSize(backup.floatingFontSize)
+        setFloatingWidthDp(backup.floatingWidthDp)
         setFloatingPlayedColor(backup.floatingPlayedColor)
         setFloatingUnplayedColor(backup.floatingUnplayedColor)
         setLockScreenPlayer(backup.lockScreenPlayer)
