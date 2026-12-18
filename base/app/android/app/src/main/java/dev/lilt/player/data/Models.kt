@@ -176,7 +176,6 @@ data class LyricsFetchEntity(
 object LyricsFetchStatus {
     const val IDLE = "idle"
     const val FETCHING = "fetching"
-    const val AI_FETCHING = "ai_fetching"
     const val NOT_FOUND = "not_found"
     const val INSTRUMENTAL = "instrumental"
     const val AMBIGUOUS = "ambiguous"

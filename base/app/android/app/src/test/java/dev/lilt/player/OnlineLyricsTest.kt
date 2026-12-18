@@ -8,10 +8,8 @@ import dev.lilt.player.library.MatchOutcome
 import dev.lilt.player.library.candidatesFromJson
 import dev.lilt.player.library.candidatesToJson
 import dev.lilt.player.library.chooseMatch
-import dev.lilt.player.library.cleanAiText
 import dev.lilt.player.library.distinctVersions
 import dev.lilt.player.library.inspectLyrics
-import dev.lilt.player.library.normalizeBaseUrl
 import dev.lilt.player.library.normalizeMatchText
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
@@ -95,17 +93,6 @@ class OnlineLyricsTest {
     }
 
     @Test
-    fun cleansAiFencesAndNotFound() {
-        val raw = "```lrc\n[Verse 1]\n[00:01.00] Line one\n[00:02.00] Line two\n```"
-        assertEquals(
-            "[00:01.00] Line one\n[00:02.00] Line two",
-            cleanAiText(raw),
-        )
-        assertNull(cleanAiText("NOT_FOUND"))
-        assertNull(cleanAiText("找不到可靠歌词"))
-    }
-
-    @Test
     fun inspectsTimedAndPlainLyrics() {
         val timed = inspectLyrics(
             "[00:01.00] a\n[00:02.00] b\n[00:03.00] c\n[00:04.00] d",
@@ -116,27 +103,6 @@ class OnlineLyricsTest {
         assertFalse(timed.beyondDuration)
         val plain = inspectLyrics("a\nb\nc\nd", 10_000L)
         assertFalse(plain.timed)
-    }
-
-    @Test
-    fun normalizesBaseUrls() {
-        assertEquals(
-            "https://api.deepseek.com/v1",
-            normalizeBaseUrl("https://api.deepseek.com"),
-        )
-        assertEquals(
-            "https://api.deepseek.com/v1",
-            normalizeBaseUrl("https://api.deepseek.com/v1/chat/completions"),
-        )
-        assertEquals(
-            "https://open.bigmodel.cn/api/paas/v4",
-            normalizeBaseUrl("https://open.bigmodel.cn/api/paas/v4"),
-        )
-        assertNull(normalizeBaseUrl("http://example.com/v1"))
-        assertEquals(
-            "http://127.0.0.1:8080/v1",
-            normalizeBaseUrl("http://127.0.0.1:8080/v1"),
-        )
     }
 
     @Test

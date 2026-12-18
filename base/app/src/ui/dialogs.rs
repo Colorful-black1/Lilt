@@ -41,7 +41,6 @@ enum ModalAction {
     Bookmark(String, String),
     Tags(TagEditorState),
     Lyrics(String, String),
-    SaveAiLyrics(String, String),
     SearchLyrics(String, String),
     SelectLyricsHit(String, usize),
     UseLyricsHit(String, String, String),
@@ -650,103 +649,6 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     close = true;
                                 }
                                 if widgets::ghost_button(ui, app.t("Cancel", "取消"), None, &palette).clicked() {
-                                    close = true;
-                                }
-                            });
-                        }
-                        Modal::AiLyricsPreview {
-                            key,
-                            title,
-                            provider,
-                            text,
-                        } => {
-                            modal_header(ui, &palette, app.t("AI lyrics", "AI 歌词"), &mut close);
-                            ui.add_space(2.0);
-                            ui.label(
-                                RichText::new(format!("{} · {}", title, provider))
-                                    .size(11.0)
-                                    .color(palette.text),
-                            );
-                            ui.label(
-                                RichText::new(app.t(
-                                    "AI results can be incomplete or inaccurate. Check the text before saving. Only timed LRC can keep sync.",
-                                    "AI 结果可能不完整或不准确，请检查后再保存。只有带时间轴的 LRC 才能同步高亮。",
-                                ))
-                                .size(10.0)
-                                .color(palette.warn),
-                            );
-                            ui.add_space(6.0);
-                            let duration = app
-                                .song_by_key(key)
-                                .map(|song| song.duration)
-                                .unwrap_or(0.0);
-                            let check = lyrics_fetch::inspect_lyrics(text, duration);
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} {} · {}",
-                                        check.lines,
-                                        app.t("line(s)", "行"),
-                                        if check.timed {
-                                            app.t("timed LRC", "带时间轴")
-                                        } else {
-                                            app.t("plain text", "纯文本")
-                                        }
-                                    ))
-                                    .size(10.5)
-                                    .color(if check.timed {
-                                        palette.accent
-                                    } else {
-                                        palette.muted
-                                    }),
-                                );
-                                for warning in &check.warnings {
-                                    ui.label(
-                                        RichText::new(warning)
-                                            .size(10.0)
-                                            .color(palette.warn),
-                                    );
-                                }
-                            });
-                            ui.add_space(6.0);
-                            egui::ScrollArea::vertical()
-                                .id_salt("ai_lyrics_preview_scroll")
-                                .max_height(260.0)
-                                .show(ui, |ui| {
-                                    ui.add(
-                                        egui::TextEdit::multiline(text)
-                                            .desired_rows(14)
-                                            .desired_width(f32::INFINITY)
-                                            .font(FontId::monospace(11.0))
-                                            .text_color(palette.text),
-                                    );
-                                });
-                            ui.add_space(10.0);
-                            ui.horizontal(|ui| {
-                                ui.add_enabled_ui(!text.trim().is_empty(), |ui| {
-                                    if widgets::primary_button(
-                                        ui,
-                                        app.t("Save AI lyrics", "保存 AI 歌词"),
-                                        Some(Icon::Check),
-                                        &palette,
-                                    )
-                                    .clicked()
-                                    {
-                                        action = Some(ModalAction::SaveAiLyrics(
-                                            key.clone(),
-                                            text.trim().to_owned(),
-                                        ));
-                                        close = true;
-                                    }
-                                });
-                                if widgets::ghost_button(
-                                    ui,
-                                    app.t("Cancel", "取消"),
-                                    None,
-                                    &palette,
-                                )
-                                .clicked()
-                                {
                                     close = true;
                                 }
                             });
@@ -1589,25 +1491,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     .font(display_font(18.0))
                                     .color(palette.text),
                             );
-                            ui.add_space(4.0);
-                            ui.label(
-                                RichText::new(app.t(
-                                    "A local, offline music player built for a calm library. It reads audio files from folders you choose, stores playlists and preferences on this machine. It only goes online for the optional lyrics feature and when you ask it to check for updates.",
-                                    "一个安静、纯本地的音乐播放器。只读取你选择的文件夹，歌单与偏好都保存在本机；只有可选的在线歌词和手动检查更新会联网。",
-                                ))
-                                .size(11.0)
-                                .color(palette.muted),
-                            );
-                            ui.add_space(10.0);
-                            ui.label(
-                                RichText::new(app.t(
-                                    "All artwork is drawn in code. No original app assets are used.",
-                                    "所有封面均由代码绘制，不使用任何原应用素材。",
-                                ))
-                                .size(10.0)
-                                .color(palette.faint),
-                            );
-                            ui.add_space(10.0);
+                            ui.add_space(6.0);
                             ui.separator();
                             ui.add_space(8.0);
                             ui.label(
@@ -1629,16 +1513,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             let active = status.active();
                             let mut start_check = false;
                             match status {
-                                UpdateStatus::Idle => {
-                                    ui.label(
-                                        RichText::new(app.t(
-                                            "Check GitHub Releases for a newer Windows package. Only release metadata and the package are downloaded; no library data is sent.",
-                                            "从 GitHub Releases 检查新的 Windows 包。只下载版本信息和安装包，不发送曲库数据。",
-                                        ))
-                                        .size(10.5)
-                                        .color(palette.muted),
-                                    );
-                                }
+                                UpdateStatus::Idle => {}
                                 UpdateStatus::Checking => {
                                     ui.horizontal(|ui| {
                                         ui.add(egui::Spinner::new().size(14.0));
@@ -1984,10 +1859,6 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
         ModalAction::Bookmark(key, note) => app.set_bookmark(&key, note),
         ModalAction::Tags(state) => app.set_tags(state.keys.clone(), state),
         ModalAction::Lyrics(key, text) => app.save_lyrics_for(&key, text),
-        ModalAction::SaveAiLyrics(key, text) => {
-            app.save_fetched_lyrics(&key, &text, LyricsSource::Ai, "", true);
-            app.notify(app.t("AI lyrics saved", "AI 歌词已保存").to_owned());
-        }
         ModalAction::SearchLyrics(key, keyword) => {
             app.search_lyrics_again(&key, &keyword);
         }

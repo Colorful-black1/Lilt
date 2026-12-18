@@ -52,6 +52,10 @@ const val FLOATING_WIDTH_MIN_DP = 200
 const val FLOATING_WIDTH_MAX_DP = 560
 const val FLOATING_WIDTH_DEFAULT_DP = 560
 
+/** Default floating lyric colours: bright green played, sky blue unplayed. */
+const val DEFAULT_FLOATING_PLAYED_COLOR: Int = 0xFF7CFC00.toInt()
+const val DEFAULT_FLOATING_UNPLAYED_COLOR: Int = 0xFF87CEEB.toInt()
+
 /** Floating overlay width is configured in dp and kept on a bounded range. */
 fun clampFloatingWidthDp(value: Int): Int =
     value.coerceIn(FLOATING_WIDTH_MIN_DP, FLOATING_WIDTH_MAX_DP)

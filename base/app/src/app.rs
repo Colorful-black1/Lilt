@@ -9,7 +9,6 @@ use crate::lyrics_fetch::{
     ProviderStatus,
 };
 use crate::model::*;
-use crate::secret;
 use crate::theme::{self, CoverPalette, Palette};
 use crate::ui::companion::{CompanionAction, CompanionSnapshot, CompanionWindows};
 use eframe::egui;
@@ -93,7 +92,6 @@ pub enum SleepMode {
 pub enum LyricsStatus {
     Idle,
     Fetching,
-    AiFetching,
     NotFound,
     Instrumental,
     Ambiguous(usize),
@@ -142,12 +140,6 @@ pub enum Modal {
     TagEditor(TagEditorState),
     LyricsEditor {
         key: String,
-        text: String,
-    },
-    AiLyricsPreview {
-        key: String,
-        title: String,
-        provider: String,
         text: String,
     },
     LyricsSearch {
@@ -340,12 +332,6 @@ pub struct LiltApp {
     pub lyrics_search_hits: HashMap<String, Vec<LyricsSearchHit>>,
     pub lyrics_search_seq: u64,
     pub lyrics_inflight: HashSet<String>,
-    pub ai_key_saved: bool,
-    pub ai_key_input: String,
-    pub ai_models: Vec<String>,
-    pub ai_models_loading: bool,
-    pub ai_testing: bool,
-    pub ai_status: Option<(bool, String)>,
 
     pub audio: Option<AudioEngine>,
     pub output_devices: Vec<String>,
@@ -586,12 +572,6 @@ impl LiltApp {
             lyrics_search_hits: HashMap::new(),
             lyrics_search_seq: 0,
             lyrics_inflight: HashSet::new(),
-            ai_key_saved: secret::has_api_key(),
-            ai_key_input: String::new(),
-            ai_models: Vec::new(),
-            ai_models_loading: false,
-            ai_testing: false,
-            ai_status: None,
             audio: None,
             output_devices: AudioEngine::output_devices(),
             eq_shared,
@@ -1368,6 +1348,9 @@ impl LiltApp {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (self.page as u8).hash(&mut hasher);
+        if self.page == Page::Settings {
+            (self.settings_tab as u8).hash(&mut hasher);
+        }
         match &self.detail {
             None => 0u8.hash(&mut hasher),
             Some(DetailPage::Album(name)) => {
@@ -3706,159 +3689,19 @@ impl LiltApp {
         }
     }
 
-    pub fn start_ai_lyrics(&mut self, key: &str) {
-        let Some(song) = self.song_by_key(key).cloned() else {
-            return;
-        };
-        if self.lyrics_inflight.contains(key) {
-            return;
-        }
-        let Some(api_key) = secret::load_api_key() else {
-            self.notify(
-                self.t(
-                    "Configure an AI provider and API key in Settings first.",
-                    "请先在设置中配置 AI 供应商和 API Key。",
-                )
-                .to_owned(),
-            );
-            return;
-        };
-        let base_url = self.state.settings.ai_base_url.trim();
-        let model = self.state.settings.ai_model.trim();
-        if base_url.is_empty() || model.is_empty() {
-            self.notify(
-                self.t(
-                    "Choose an AI provider and model in Settings first.",
-                    "请先在设置中选择 AI 供应商和模型。",
-                )
-                .to_owned(),
-            );
-            return;
-        }
-        let Ok(base_url) = lyrics_fetch::normalize_base_url(base_url) else {
-            self.notify(
-                self.t("The AI base URL is invalid.", "AI 接口地址无效。")
-                    .to_owned(),
-            );
-            return;
-        };
-        let config = lyrics_fetch::AiConfig {
-            provider: self.state.settings.ai_provider.clone(),
-            base_url,
-            model: model.to_owned(),
-            api_key,
-        };
-        crate::console::log(format!(
-            "AI lyrics request: provider={} model={} title={:?} artist={:?}",
-            config.provider,
-            config.model,
-            song.display_title(),
-            song.display_artist()
-        ));
-        self.lyrics_inflight.insert(key.to_owned());
-        self.set_lyrics_status(key, LyricsStatus::AiFetching);
-        self.lyrics_fetcher.send(FetchCommand::Ai {
-            key: key.to_owned(),
-            config,
-            title: song.display_title().to_owned(),
-            artist: song.display_artist().to_owned(),
-            album: song.album.clone(),
-            duration: song.duration,
-        });
-    }
-
-    pub fn ai_config_from_settings(&self) -> Result<lyrics_fetch::AiConfig, String> {
-        let key = secret::load_api_key().ok_or_else(|| "请先保存 API Key".to_owned())?;
-        let base_url = self.state.settings.ai_base_url.trim();
-        if base_url.is_empty() {
-            return Err("请填写接口地址".to_owned());
-        }
-        if self.state.settings.ai_model.trim().is_empty() {
-            return Err("请选择或填写模型".to_owned());
-        }
-        Ok(lyrics_fetch::AiConfig {
-            provider: self.state.settings.ai_provider.clone(),
-            base_url: lyrics_fetch::normalize_base_url(base_url)?,
-            model: self.state.settings.ai_model.trim().to_owned(),
-            api_key: key,
-        })
-    }
-
-    pub fn choose_ai_provider(&mut self, id: &str) {
-        let preset = lyrics_fetch::find_ai_provider(id);
-        self.state.settings.ai_provider = preset.id.to_owned();
-        self.state.settings.ai_base_url = preset.base_url.to_owned();
-        self.state.settings.ai_model = preset
-            .models
-            .first()
-            .map(|model| (*model).to_owned())
-            .unwrap_or_default();
-        self.ai_models.clear();
-        self.ai_status = None;
+    /// Resets lyric appearance only; online, visibility and lock switches stay.
+    pub fn reset_lyrics_appearance(&mut self) {
+        let settings = &mut self.state.settings;
+        settings.lyrics_font_size = 13.0;
+        settings.lyrics_opacity = 100;
+        settings.desktop_lyrics_font_size = 34.0;
+        settings.desktop_lyrics_played_color = None;
+        settings.desktop_lyrics_unplayed_color = None;
         self.mark_dirty();
-    }
-
-    pub fn save_ai_key(&mut self) {
-        if self.ai_key_input.trim().is_empty() {
-            return;
-        }
-        match secret::save_api_key(&self.ai_key_input) {
-            Ok(()) => {
-                self.ai_key_input.clear();
-                self.ai_key_saved = true;
-                self.ai_status = Some((true, self.t("API Key saved", "API Key 已保存").to_owned()));
-            }
-            Err(error) => {
-                self.ai_status = Some((false, error));
-            }
-        }
-    }
-
-    pub fn clear_ai_key(&mut self) {
-        secret::clear_api_key();
-        self.ai_key_saved = false;
-        self.ai_key_input.clear();
-        self.ai_status = Some((true, self.t("API Key removed", "API Key 已移除").to_owned()));
-    }
-
-    pub fn fetch_ai_models(&mut self) {
-        if self.ai_models_loading {
-            return;
-        }
-        match self.ai_config_from_settings() {
-            Ok(config) => {
-                crate::console::log(format!(
-                    "AI models request: provider={} model={} base={}",
-                    config.provider, config.model, config.base_url
-                ));
-                self.ai_models_loading = true;
-                self.ai_status = None;
-                self.lyrics_fetcher.send(FetchCommand::AiModels { config });
-            }
-            Err(error) => {
-                self.ai_status = Some((false, error));
-            }
-        }
-    }
-
-    pub fn test_ai_connection(&mut self) {
-        if self.ai_testing {
-            return;
-        }
-        match self.ai_config_from_settings() {
-            Ok(config) => {
-                crate::console::log(format!(
-                    "AI connection test: provider={} model={} base={}",
-                    config.provider, config.model, config.base_url
-                ));
-                self.ai_testing = true;
-                self.ai_status = None;
-                self.lyrics_fetcher.send(FetchCommand::AiTest { config });
-            }
-            Err(error) => {
-                self.ai_status = Some((false, error));
-            }
-        }
+        self.notify(
+            self.t("Lyric appearance restored", "歌词外观已恢复默认")
+                .to_owned(),
+        );
     }
 
     pub fn clear_lyrics_fetch_cache(&mut self) {
@@ -4176,82 +4019,6 @@ impl LiltApp {
                 result,
             } => {
                 self.handle_hit_lyric(seq, &key, &fetch_id, &provider, result);
-            }
-            FetchEvent::AiLyrics { key, result } => {
-                self.lyrics_inflight.remove(&key);
-                match result {
-                    Ok(Some(text)) => {
-                        let lines = text.lines().filter(|line| !line.trim().is_empty()).count();
-                        crate::console::log(format!(
-                            "AI lyrics ok: {key} chars={} lines={lines}",
-                            text.len()
-                        ));
-                        let Some(song) = self.song_by_key(&key).cloned() else {
-                            return;
-                        };
-                        let provider =
-                            lyrics_fetch::find_ai_provider(&self.state.settings.ai_provider)
-                                .name
-                                .to_owned();
-                        self.lyrics_status.remove(&key);
-                        self.modal = Some(Modal::AiLyricsPreview {
-                            key,
-                            title: song.display_title().to_owned(),
-                            provider,
-                            text,
-                        });
-                    }
-                    Ok(None) => {
-                        crate::console::log(format!("AI lyrics not found: {key}"));
-                        self.set_lyrics_status(&key, LyricsStatus::NotFound);
-                        self.notify(
-                            self.t(
-                                "AI could not find usable lyrics for this track.",
-                                "AI 没有返回可用的歌词。",
-                            )
-                            .to_owned(),
-                        );
-                    }
-                    Err(error) => {
-                        crate::console::log(format!("AI lyrics failed: {key}: {error}"));
-                        self.set_lyrics_status(&key, LyricsStatus::Error(error.clone()));
-                        self.notify(error);
-                    }
-                }
-            }
-            FetchEvent::AiModels { result } => {
-                self.ai_models_loading = false;
-                match result {
-                    Ok(models) => {
-                        crate::console::log(format!("AI models ok: {} available", models.len()));
-                        self.ai_models = models;
-                        self.ai_status = Some((
-                            true,
-                            format!(
-                                "{} {}",
-                                self.ai_models.len(),
-                                self.t("model(s) available", "个可用模型")
-                            ),
-                        ));
-                    }
-                    Err(error) => {
-                        crate::console::log(format!("AI models failed: {error}"));
-                        self.ai_status = Some((false, error));
-                    }
-                }
-            }
-            FetchEvent::AiTest { result } => {
-                self.ai_testing = false;
-                match result {
-                    Ok(message) => {
-                        crate::console::log(format!("AI connection test ok: {message}"));
-                        self.ai_status = Some((true, message));
-                    }
-                    Err(error) => {
-                        crate::console::log(format!("AI connection test failed: {error}"));
-                        self.ai_status = Some((false, error));
-                    }
-                }
             }
             FetchEvent::Skipped { key } => {
                 self.lyrics_inflight.remove(&key);
@@ -5273,13 +5040,19 @@ impl LiltApp {
             .settings
             .desktop_lyrics_played_color
             .map(|[r, g, b]| egui::Color32::from_rgb(r, g, b))
-            .unwrap_or(self.palette.accent);
+            .unwrap_or_else(|| {
+                let [r, g, b] = crate::model::DEFAULT_DESKTOP_LYRIC_PLAYED_COLOR;
+                egui::Color32::from_rgb(r, g, b)
+            });
         let unplayed_color = self
             .state
             .settings
             .desktop_lyrics_unplayed_color
             .map(|[r, g, b]| egui::Color32::from_rgb(r, g, b))
-            .unwrap_or_else(|| egui::Color32::from_rgb(0xF8, 0xF3, 0xEA));
+            .unwrap_or_else(|| {
+                let [r, g, b] = crate::model::DEFAULT_DESKTOP_LYRIC_UNPLAYED_COLOR;
+                egui::Color32::from_rgb(r, g, b)
+            });
         CompanionSnapshot {
             language: self.lang(),
             palette: self.palette,
@@ -6349,8 +6122,6 @@ impl eframe::App for LiltApp {
             || self.sleep_deadline.is_some()
             || self.scan_rx.is_some()
             || !self.lyrics_inflight.is_empty()
-            || self.ai_models_loading
-            || self.ai_testing
             || self.update_rx.is_some()
             || (self.desktop.is_none() && self.screenshot.is_none() && self.desktop_attempts < 3)
         {

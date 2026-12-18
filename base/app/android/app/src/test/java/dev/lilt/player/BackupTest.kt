@@ -152,6 +152,22 @@ class BackupTest {
     }
 
     @Test
+    fun legacyAiSettingsDecodeButNewBackupsDoNotWriteThem() {
+        val encoded = sampleBackup().encode()
+        assertFalse(encoded.contains("aiProvider"))
+        val json = JSONObject(encoded)
+        json.getJSONObject("settings").apply {
+            put("aiProvider", "kimi")
+            put("aiBaseUrl", "https://api.moonshot.cn/v1")
+            put("aiModel", "kimi-k2.5")
+        }
+        val decoded = LiltBackup.decode(json.toString())
+        assertEquals("glass", decoded.searches.single().query)
+        assertEquals(31.5f, decoded.settings.floatingFontSize, 0.001f)
+        assertFalse(decoded.encode().contains("aiModel"))
+    }
+
+    @Test
     fun floatingWidthIsClampedDuringDecode() {
         val low = JSONObject(sampleBackup().encode())
         low.getJSONObject("settings").put("floatingWidthDp", 40)

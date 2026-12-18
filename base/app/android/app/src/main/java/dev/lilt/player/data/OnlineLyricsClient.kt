@@ -1,7 +1,6 @@
 package dev.lilt.player.data
 
 import android.content.Context
-import dev.lilt.player.library.AiConfig
 import dev.lilt.player.library.LrclibRecord
 import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.MAX_SEARCH_HITS
@@ -9,9 +8,7 @@ import dev.lilt.player.library.OnlineLyricsText
 import dev.lilt.player.library.ProviderStatus
 import dev.lilt.player.library.SearchHitsResult
 import dev.lilt.player.library.artistExact
-import dev.lilt.player.library.cleanAiText
 import dev.lilt.player.library.hitRelevance
-import dev.lilt.player.library.isOpencodeGo
 import dev.lilt.player.library.lrclibSearchUrl
 import dev.lilt.player.library.normalizeMatchText
 import dev.lilt.player.library.rankHits
@@ -24,7 +21,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
-import java.util.UUID
 
 /**
  * Minimal HTTP client for the optional online lyrics feature. Android's
@@ -35,16 +31,13 @@ object OnlineLyricsClient {
     private const val USER_AGENT = "Lilt/1.0 (https://github.com/Colorful-black1/Lilt)"
     private const val LRCLIB_LIMIT = 2 * 1024 * 1024
     private const val ONLINE_LIMIT = 2 * 1024 * 1024
-    private const val AI_LIMIT = 1024 * 1024
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 25_000
-    private const val AI_READ_TIMEOUT_MS = 90_000
     private const val NETEASE_SEARCH = "https://music.163.com/api/search/get/web"
     private const val NETEASE_LYRIC = "https://music.163.com/api/song/lyric"
     private const val QQ_SEARCH = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
     private const val QQ_LYRIC = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"
     private const val ONLINE_MIN_INTERVAL_MS = 500L
-    private val session = UUID.randomUUID().toString()
 
     /** Serializes and spaces every online request across providers. */
     private var lastOnlineAt = 0L
@@ -436,183 +429,6 @@ object OnlineLyricsClient {
             }
         } else {
             records
-        }
-    }
-
-    fun fetchModels(config: AiConfig): List<String> {
-        val normalized = config.normalized()
-            ?: throw OnlineLyricsException("接口地址或模型无效")
-        val text = aiRequest(normalized, "models", null, READ_TIMEOUT_MS)
-        val root = runCatching { JSONObject(text) }.getOrNull()
-        val array = root?.optJSONArray("data")
-            ?: root?.optJSONArray("models")
-            ?: runCatching { JSONArray(text) }.getOrNull()
-            ?: throw OnlineLyricsException("模型列表不是合法 JSON")
-        val models = linkedSetOf<String>()
-        for (index in 0 until array.length()) {
-            val item = array.opt(index)
-            val id = when (item) {
-                is String -> item
-                is JSONObject -> item.optString("id").ifEmpty {
-                    item.optString("name").ifEmpty { item.optString("model") }
-                }
-                else -> ""
-            }.trim().removePrefix("models/")
-            if (id.isNotEmpty()) models += id
-            if (models.size >= 300) break
-        }
-        if (models.isEmpty()) throw OnlineLyricsException("未获取到任何模型")
-        return models.sorted()
-    }
-
-    fun testAi(config: AiConfig): String {
-        val normalized = config.normalized()
-            ?: throw OnlineLyricsException("接口地址或模型无效")
-        // Listing models only proves authentication. Also send a tiny chat
-        // request so a broken generation endpoint is not reported as success.
-        val models = runCatching { fetchModels(normalized) }
-        val text = complete(
-            normalized,
-            "You are a connection test. Reply with exactly OK.",
-            "OK",
-            READ_TIMEOUT_MS,
-        )
-        val line = text.lineSequence().firstOrNull()?.trim().orEmpty()
-        if (line.isEmpty()) throw OnlineLyricsException("AI 未返回内容")
-        return models.getOrNull()?.let { "连接成功 · ${it.size} 个模型 · $line" }
-            ?: "连接成功 · $line"
-    }
-
-    fun fetchAiLyrics(
-        config: AiConfig,
-        title: String,
-        artist: String,
-        album: String,
-        durationMs: Long,
-    ): String? {
-        val normalized = config.normalized()
-            ?: throw OnlineLyricsException("接口地址或模型无效")
-        val minutes = if (durationMs > 0L) {
-            val total = durationMs / 1000L
-            "%d:%02d".format(Locale.ROOT, total / 60, total % 60)
-        } else {
-            "unknown"
-        }
-        val system = "You prepare a draft LRC file for a user who owns a local copy " +
-            "of the recording. Write the lyric lines you know from your own knowledge, " +
-            "each prefixed with an approximate [mm:ss.xx] timestamp. The user will review " +
-            "and edit the draft before saving, so approximate timing is acceptable; never " +
-            "return NOT_FOUND just because the exact timing is uncertain. Return only the " +
-            "LRC lines. Do not add a title, translation, notes or explanation. If you do " +
-            "not know this song at all, return exactly NOT_FOUND."
-        val user = "Title: $title\nArtist: $artist\nAlbum: $album\nDuration: $minutes\n\n" +
-            "The user owns a local copy. Return draft LRC lyrics, or NOT_FOUND."
-        val cleaned = cleanAiText(complete(normalized, system, user, AI_READ_TIMEOUT_MS))
-            ?: return null
-        if (looksLikeRefusal(cleaned)) {
-            throw OnlineLyricsException("AI 供应商拒绝提供歌词（可能受版权限制）")
-        }
-        return cleaned
-    }
-
-    private fun looksLikeRefusal(text: String): Boolean {
-        val lower = text.lowercase(Locale.ROOT)
-        val short = text.lineSequence().count { it.isNotBlank() } <= 3
-        return short && listOf(
-            "i can't provide",
-            "i cannot provide",
-            "i can't help with",
-            "i cannot help with",
-            "unable to provide",
-            "can't provide lyrics",
-            "cannot provide lyrics",
-            "cannot reproduce",
-            "can't reproduce",
-            "copyright",
-            "版权",
-            "无法提供",
-            "不能提供",
-            "抱歉，我",
-        ).any { lower.contains(it) }
-    }
-
-    private fun complete(
-        config: AiConfig,
-        system: String,
-        user: String,
-        timeout: Int,
-    ): String {
-        val body = JSONObject().apply {
-            put("model", config.model)
-            put(
-                "messages",
-                JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", system))
-                    put(JSONObject().put("role", "user").put("content", user))
-                },
-            )
-            put("temperature", 0)
-            put("stream", false)
-        }.toString()
-        val text = aiRequest(config, "chat/completions", body, timeout)
-        val root = runCatching { JSONObject(text) }.getOrNull()
-            ?: throw OnlineLyricsException("AI 响应不是合法 JSON")
-        root.optJSONObject("error")?.let { error ->
-            val message = error.optString("message").ifEmpty { "AI 请求失败" }
-            throw OnlineLyricsException(message)
-        }
-        val choices = root.optJSONArray("choices")
-            ?: throw OnlineLyricsException("AI 未返回内容")
-        val choice = choices.optJSONObject(0)
-            ?: throw OnlineLyricsException("AI 未返回内容")
-        choice.optString("text").takeIf { it.isNotBlank() }?.let { return it }
-        val content = choice.optJSONObject("message")?.opt("content")
-        when (content) {
-            is String -> if (content.isNotBlank()) return content
-            is JSONArray -> {
-                val joined = buildString {
-                    for (index in 0 until content.length()) {
-                        val part = content.opt(index)
-                        when (part) {
-                            is String -> append(part)
-                            is JSONObject -> append(part.optString("text"))
-                        }
-                    }
-                }
-                if (joined.isNotBlank()) return joined
-            }
-        }
-        throw OnlineLyricsException("AI 未返回内容")
-    }
-
-    private fun aiRequest(
-        config: AiConfig,
-        path: String,
-        body: String?,
-        timeout: Int,
-    ): String {
-        val base = config.baseUrl.trimEnd('/')
-        val url = "$base/${path.trimStart('/')}"
-        val headers = mutableListOf(
-            "User-Agent" to USER_AGENT,
-            "Accept" to "application/json",
-            "Authorization" to "Bearer ${config.apiKey}",
-        )
-        if (isOpencodeGo(config.provider, base)) {
-            headers += "x-opencode-session" to session
-        }
-        if (body != null) headers += "Content-Type" to "application/json"
-        return try {
-            requestJson(
-                url = url,
-                method = if (body == null) "GET" else "POST",
-                headers = headers,
-                body = body,
-                limit = AI_LIMIT,
-                timeout = timeout,
-            )
-        } catch (error: OnlineLyricsException) {
-            throw OnlineLyricsException(error.message.orEmpty().replace(config.apiKey, "***"))
         }
     }
 

@@ -1,5 +1,5 @@
-//! Online lyrics: LRCLIB lookup, match scoring, a small persistent cache, and
-//! the manual AI fallback. Network requests only run on the worker thread so
+//! Online lyrics: LRCLIB and domestic provider lookup, match scoring and a
+//! small persistent cache. Network requests only run on the worker thread so
 //! playback and the UI never wait for them.
 
 use crate::model::now_secs;
@@ -28,149 +28,12 @@ const USER_AGENT: &str = concat!(
 const ONLINE_MIN_INTERVAL: Duration = Duration::from_millis(500);
 const MAX_LRCLIB_BODY: u64 = 2 * 1024 * 1024;
 const MAX_PROVIDER_BODY: u64 = 2 * 1024 * 1024;
-const MAX_AI_BODY: u64 = 1024 * 1024;
 const LRCLIB_NOT_FOUND_TTL: u64 = 7 * 24 * 60 * 60;
 const LRCLIB_INSTRUMENTAL_TTL: u64 = 30 * 24 * 60 * 60;
 const LRCLIB_AMBIGUOUS_TTL: u64 = 24 * 60 * 60;
 const LRCLIB_ERROR_TTL: u64 = 10 * 60;
 /// Bumped when the provider chain changes so cached misses are re-checked.
 const CACHE_VERSION: u32 = 2;
-
-// ---------------------------------------------------------------------------
-// Provider presets (same set and endpoints as Tool_box's 星轨链路)
-// ---------------------------------------------------------------------------
-
-pub struct AiProviderPreset {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub base_url: &'static str,
-    pub models: &'static [&'static str],
-}
-
-pub static AI_PROVIDERS: &[AiProviderPreset] = &[
-    AiProviderPreset {
-        id: "deepseek",
-        name: "DeepSeek",
-        base_url: "https://api.deepseek.com/v1",
-        models: &[
-            "deepseek-v4-pro",
-            "deepseek-v4-flash",
-            "deepseek-v4-flash-vision-exp",
-        ],
-    },
-    AiProviderPreset {
-        id: "glm",
-        name: "智谱 GLM",
-        base_url: "https://open.bigmodel.cn/api/paas/v4",
-        models: &["glm-5.3", "glm-5.3-flash", "glm-5.2", "glm-4.7-flash"],
-    },
-    AiProviderPreset {
-        id: "mimo",
-        name: "小米 MiMo",
-        base_url: "https://api.xiaomimimo.com/v1",
-        models: &["mimo-v2.5-pro", "mimo-v2.5"],
-    },
-    AiProviderPreset {
-        id: "openai",
-        name: "OpenAI GPT",
-        base_url: "https://api.openai.com/v1",
-        models: &["gpt-5.1", "gpt-5", "gpt-4.1", "gpt-4o", "gpt-4o-mini"],
-    },
-    AiProviderPreset {
-        id: "opencode-go",
-        name: "OpenCode Go",
-        base_url: "https://opencode.ai/zen/go/v1",
-        models: &[
-            "glm-5.3",
-            "glm-5.3-flash",
-            "glm-5.2",
-            "grok-4.6",
-            "grok-4.7",
-            "gpt-6-luna",
-            "gpt-5.6-luna",
-            "claude-haiku-5-5",
-            "kimi-k3",
-            "kimi-k2.7-code",
-            "minimax-m3",
-            "minimax-m2.7",
-            "mimo-v2.6-pro",
-            "qwen3.7-max",
-            "qwen3.8-max",
-            "deepseek-v4-pro",
-            "deepseek-v4.1-flash",
-        ],
-    },
-    AiProviderPreset {
-        id: "opencode-zen",
-        name: "OpenCode Zen",
-        base_url: "https://opencode.ai/zen/v1",
-        models: &[
-            "deepseek-v4.1-flash-free",
-            "glm-5.3-flash-free",
-            "mimo-v2.6-flash-free",
-            "minimax-m3.1-flash-free",
-            "longcat-2.5-free",
-            "nemotron-3.5-lightning-free",
-            "nemotron-3.5-super-vl-free",
-            "big-pickle",
-        ],
-    },
-    AiProviderPreset {
-        id: "kimi",
-        name: "Kimi 月之暗面",
-        base_url: "https://api.moonshot.cn/v1",
-        models: &[
-            "kimi-k2.5",
-            "kimi-k2-turbo-preview",
-            "moonshot-v1-128k",
-            "moonshot-v1-32k",
-        ],
-    },
-    AiProviderPreset {
-        id: "qwen",
-        name: "通义千问 Qwen",
-        base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        models: &[
-            "qwen3-max",
-            "qwen3.5-plus",
-            "qwen3.5-turbo",
-            "qwen-plus",
-            "qwen-turbo",
-        ],
-    },
-    AiProviderPreset {
-        id: "siliconflow",
-        name: "SiliconFlow 硅基流动",
-        base_url: "https://api.siliconflow.cn/v1",
-        models: &[
-            "deepseek-ai/DeepSeek-V3.2",
-            "deepseek-ai/DeepSeek-R1",
-            "Qwen/Qwen3-235B-A22B-Instruct-2507",
-            "moonshotai/Kimi-K2-Instruct-0905",
-        ],
-    },
-    AiProviderPreset {
-        id: "custom",
-        name: "自定义（OpenAI 兼容）",
-        base_url: "",
-        models: &[],
-    },
-];
-
-pub fn find_ai_provider(id: &str) -> &'static AiProviderPreset {
-    AI_PROVIDERS
-        .iter()
-        .find(|preset| preset.id == id)
-        .unwrap_or(&AI_PROVIDERS[0])
-}
-
-#[derive(Clone, Debug)]
-pub struct AiConfig {
-    pub provider: String,
-    pub base_url: String,
-    pub model: String,
-    pub api_key: String,
-}
 
 // ---------------------------------------------------------------------------
 // LRCLIB records and match scoring
@@ -1816,357 +1679,6 @@ fn search_online(
     Ok(all)
 }
 
-// ---------------------------------------------------------------------------
-// AI provider client
-// ---------------------------------------------------------------------------
-
-fn is_loopback(url: &Url) -> bool {
-    match url.host_str() {
-        Some("localhost" | "::1") => true,
-        Some(host) if host.starts_with("127.") => true,
-        _ => false,
-    }
-}
-
-/// Mirrors Tool_box: strip `/chat/completions` and add `/v1` when the path has
-/// no version segment. HTTP is only accepted for loopback endpoints.
-pub fn normalize_base_url(input: &str) -> Result<String, String> {
-    let trimmed = input.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        return Err("接口地址不能为空".to_owned());
-    }
-    let mut value = trimmed.to_owned();
-    if value.to_ascii_lowercase().ends_with("/chat/completions") {
-        value.truncate(value.len() - "/chat/completions".len());
-        value = value.trim_end_matches('/').to_owned();
-    }
-    let mut url = Url::parse(&value).map_err(|error| format!("接口地址无效：{error}"))?;
-    if !matches!(url.scheme(), "https" | "http") {
-        return Err("接口地址必须使用 HTTPS（本机地址可用 HTTP）".to_owned());
-    }
-    if url.scheme() == "http" && !is_loopback(&url) {
-        return Err("远程接口必须使用 HTTPS；HTTP 只允许 localhost/127.0.0.1".to_owned());
-    }
-    url.set_query(None);
-    url.set_fragment(None);
-    let path = url.path().trim_end_matches('/').to_owned();
-    let has_version = path.split('/').any(|segment| {
-        let mut chars = segment.chars();
-        matches!(chars.next(), Some('v' | 'V'))
-            && chars.next().map(|ch| ch.is_ascii_digit()).unwrap_or(false)
-    });
-    if !has_version {
-        url.set_path(&format!("{path}/v1"));
-    }
-    Ok(url.to_string().trim_end_matches('/').to_owned())
-}
-
-fn is_opencode_go(provider: &str, base_url: &str) -> bool {
-    if provider == "opencode-go" {
-        return true;
-    }
-    Url::parse(base_url)
-        .map(|url| url.host_str() == Some("opencode.ai") && url.path().contains("/zen/go"))
-        .unwrap_or(false)
-}
-
-fn provider_headers(config: &AiConfig, session: &str) -> Vec<(&'static str, String)> {
-    let mut headers = vec![
-        ("User-Agent", USER_AGENT.to_owned()),
-        ("Accept", "application/json".to_owned()),
-        ("Authorization", format!("Bearer {}", config.api_key)),
-    ];
-    if is_opencode_go(&config.provider, &config.base_url) {
-        headers.push(("x-opencode-session", session.to_owned()));
-    }
-    headers
-}
-
-fn endpoint(base_url: &str, path: &str) -> String {
-    format!(
-        "{}/{}",
-        base_url.trim_end_matches('/'),
-        path.trim_start_matches('/')
-    )
-}
-
-fn session_headers(config: &AiConfig, session: &str) -> Vec<(&'static str, String)> {
-    provider_headers(config, session)
-}
-
-fn ai_request(
-    config: &AiConfig,
-    session: &str,
-    path: &str,
-    body: Option<&str>,
-) -> Result<String, String> {
-    let base = normalize_base_url(&config.base_url)?;
-    if config.model.trim().is_empty() {
-        return Err("请先选择或填写模型".to_owned());
-    }
-    let url = endpoint(&base, path);
-    let headers = session_headers(config, session);
-    let header_refs: Vec<(&str, &str)> = headers
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    let method = if body.is_some() { "POST" } else { "GET" };
-    let mut all_headers = header_refs;
-    if body.is_some() {
-        all_headers.push(("Content-Type", "application/json"));
-    }
-    let started = Instant::now();
-    let result = request_text(
-        method,
-        &url,
-        &all_headers,
-        body,
-        MAX_AI_BODY,
-        Duration::from_secs(90),
-    )
-    .map_err(|error| match error {
-        FetchError::RateLimited(seconds) => {
-            format!("AI 请求频率受限，请 {seconds} 秒后重试")
-        }
-        other => other.to_string(),
-    })
-    .map_err(|message| message.replace(&config.api_key, "***"));
-    let elapsed = started.elapsed().as_millis();
-    match &result {
-        Ok(text) => crate::console::log(format!(
-            "AI {method} {url} [{} / {}] ok: {} bytes in {elapsed} ms",
-            config.provider,
-            config.model,
-            text.len()
-        )),
-        Err(error) => crate::console::log(format!(
-            "AI {method} {url} [{} / {}] failed in {elapsed} ms: {error}",
-            config.provider, config.model
-        )),
-    }
-    result
-}
-
-pub fn fetch_models(config: &AiConfig, session: &str) -> Result<Vec<String>, String> {
-    let text = ai_request(config, session, "models", None)?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| format!("模型列表不是合法 JSON：{error}"))?;
-    let mut ids = Vec::new();
-    let array = value
-        .as_array()
-        .cloned()
-        .or_else(|| {
-            value
-                .get("data")
-                .and_then(|value| value.as_array())
-                .cloned()
-        })
-        .or_else(|| {
-            value
-                .get("models")
-                .and_then(|value| value.as_array())
-                .cloned()
-        })
-        .unwrap_or_default();
-    for item in array {
-        let id = if let Some(text) = item.as_str() {
-            Some(text.to_owned())
-        } else {
-            item.get("id")
-                .or_else(|| item.get("name"))
-                .or_else(|| item.get("model"))
-                .and_then(|value| value.as_str())
-                .map(str::to_owned)
-        };
-        if let Some(id) = id {
-            let id = id.trim().trim_start_matches("models/").to_owned();
-            if !id.is_empty() && !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        if ids.len() >= 300 {
-            break;
-        }
-    }
-    ids.sort();
-    Ok(ids)
-}
-
-fn chat_content(value: &serde_json::Value) -> Option<String> {
-    let choice = value.get("choices")?.as_array()?.first()?;
-    if let Some(text) = choice.get("text").and_then(|value| value.as_str()) {
-        if !text.trim().is_empty() {
-            return Some(text.to_owned());
-        }
-    }
-    let content = choice.get("message")?.get("content")?;
-    if let Some(text) = content.as_str() {
-        return (!text.trim().is_empty()).then(|| text.to_owned());
-    }
-    if let Some(parts) = content.as_array() {
-        let mut out = String::new();
-        for part in parts {
-            if let Some(text) = part.get("text").and_then(|value| value.as_str()) {
-                out.push_str(text);
-            } else if let Some(text) = part.as_str() {
-                out.push_str(text);
-            }
-        }
-        if !out.trim().is_empty() {
-            return Some(out);
-        }
-    }
-    None
-}
-
-fn complete(config: &AiConfig, session: &str, system: &str, user: &str) -> Result<String, String> {
-    let body = serde_json::json!({
-        "model": config.model,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user}
-        ],
-        "temperature": 0,
-        "stream": false
-    })
-    .to_string();
-    let text = ai_request(config, session, "chat/completions", Some(&body))
-        .map_err(|error| error.replace(&config.api_key, "***"))?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| format!("AI 响应不是合法 JSON：{error}"))?;
-    if let Some(message) = value.get("error") {
-        let message = message
-            .get("message")
-            .and_then(|value| value.as_str())
-            .unwrap_or("AI 请求失败");
-        return Err(message.to_owned());
-    }
-    chat_content(&value).ok_or_else(|| "AI 未返回内容".to_owned())
-}
-
-pub fn test_ai(config: &AiConfig, session: &str) -> Result<String, String> {
-    // Listing models proves authentication but not generation. Always send a
-    // tiny chat request too, otherwise a broken chat endpoint still reports a
-    // successful connection.
-    let models = fetch_models(config, session);
-    let text = complete(
-        config,
-        session,
-        "You are a connection test. Reply with exactly OK.",
-        "OK",
-    )?;
-    let first_line = text.lines().next().unwrap_or("").trim();
-    if first_line.is_empty() {
-        return Err("AI 未返回内容".to_owned());
-    }
-    Ok(match models {
-        Ok(models) => format!("连接成功 · {} 个模型 · {first_line}", models.len()),
-        Err(_) => format!("连接成功 · {first_line}"),
-    })
-}
-
-pub fn clean_ai_text(raw: &str) -> Option<String> {
-    let mut text = raw.replace("\r\n", "\n").trim().to_owned();
-    if text.starts_with("```") {
-        text = text.lines().skip(1).collect::<Vec<_>>().join("\n");
-        if let Some(index) = text.rfind("```") {
-            text.truncate(index);
-        }
-    }
-    let lower = text.to_lowercase();
-    let short = text.lines().filter(|line| !line.trim().is_empty()).count() <= 3;
-    if short
-        && (lower.contains("not_found")
-            || lower.contains("not found")
-            || lower.contains("无法找到")
-            || lower.contains("找不到")
-            || lower.contains("cannot find")
-            || lower.contains("unable to find"))
-    {
-        return None;
-    }
-    let mut lines: Vec<&str> = text.lines().collect();
-    if let Some(first) = lines.first() {
-        let first_lower = first.to_lowercase();
-        if first.trim().ends_with(':')
-            && (first_lower.contains("lyric") || first_lower.contains("歌词"))
-        {
-            lines.remove(0);
-        }
-    }
-    let cleaned = lines
-        .into_iter()
-        .filter(|line| {
-            let line = line.trim();
-            !(line.starts_with('[') && line.ends_with(']') && !line.contains(':'))
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let cleaned = cleaned.trim().to_owned();
-    (!cleaned.is_empty()).then_some(cleaned)
-}
-
-const AI_LYRICS_SYSTEM: &str = "You prepare a draft LRC file for a user who owns a local copy of the recording. \
-Write the lyric lines you know from your own knowledge, each prefixed with an approximate [mm:ss.xx] timestamp. \
-The user will review and edit the draft before saving, so approximate timing is acceptable; never return NOT_FOUND \
-just because the exact timing is uncertain. Return only the LRC lines. Do not add a title, translation, notes or \
-explanation. If you do not know this song at all, return exactly NOT_FOUND.";
-
-fn looks_like_refusal(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    let short = text.lines().filter(|line| !line.trim().is_empty()).count() <= 3;
-    short
-        && [
-            "i can't provide",
-            "i cannot provide",
-            "i can't help with",
-            "i cannot help with",
-            "unable to provide",
-            "can't provide lyrics",
-            "cannot provide lyrics",
-            "cannot reproduce",
-            "can't reproduce",
-            "copyright",
-            "版权",
-            "无法提供",
-            "不能提供",
-            "抱歉，我",
-        ]
-        .iter()
-        .any(|marker| lower.contains(marker))
-}
-
-pub fn fetch_ai_lyrics(
-    config: &AiConfig,
-    session: &str,
-    title: &str,
-    artist: &str,
-    album: &str,
-    duration: f64,
-) -> Result<Option<String>, String> {
-    let minutes = if duration.is_finite() && duration > 0.0 {
-        format!(
-            "{:.0}:{:02}",
-            (duration / 60.0).floor(),
-            duration as u64 % 60
-        )
-    } else {
-        "unknown".to_owned()
-    };
-    let user = format!(
-        "Title: {title}\nArtist: {artist}\nAlbum: {album}\nDuration: {minutes}\n\n\
-         The user owns a local copy. Return draft LRC lyrics, or NOT_FOUND."
-    );
-    let text = complete(config, session, AI_LYRICS_SYSTEM, &user)?;
-    let Some(cleaned) = clean_ai_text(&text) else {
-        return Ok(None);
-    };
-    if looks_like_refusal(&cleaned) {
-        return Err("AI 供应商拒绝提供歌词（可能受版权限制）".to_owned());
-    }
-    Ok(Some(cleaned))
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct LrcCheck {
     pub lines: usize,
@@ -2217,14 +1729,6 @@ pub enum FetchCommand {
         providers: Vec<LyricsProvider>,
         simplified: bool,
     },
-    Ai {
-        key: String,
-        config: AiConfig,
-        title: String,
-        artist: String,
-        album: String,
-        duration: f64,
-    },
     SearchHits {
         seq: u64,
         key: String,
@@ -2241,12 +1745,6 @@ pub enum FetchCommand {
         hit: LyricsSearchHit,
         simplified: bool,
     },
-    AiModels {
-        config: AiConfig,
-    },
-    AiTest {
-        config: AiConfig,
-    },
 }
 
 #[derive(Clone, Debug)]
@@ -2254,10 +1752,6 @@ pub enum FetchEvent {
     Lrclib {
         key: String,
         result: Result<Vec<LrclibRecord>, String>,
-    },
-    AiLyrics {
-        key: String,
-        result: Result<Option<String>, String>,
     },
     SearchHits {
         seq: u64,
@@ -2271,12 +1765,6 @@ pub enum FetchEvent {
         fetch_id: String,
         provider: String,
         result: Result<Option<String>, String>,
-    },
-    AiModels {
-        result: Result<Vec<String>, String>,
-    },
-    AiTest {
-        result: Result<String, String>,
     },
     Skipped {
         key: String,
@@ -2306,12 +1794,6 @@ impl LyricsFetcher {
 }
 
 fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx: egui::Context) {
-    let session = format!(
-        "lilt-{}-{}-{}",
-        std::process::id(),
-        now_secs(),
-        Instant::now().elapsed().as_nanos()
-    );
     let mut focus = String::new();
     let mut last_online = Instant::now()
         .checked_sub(ONLINE_MIN_INTERVAL)
@@ -2355,18 +1837,6 @@ fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx:
                 let _ = event_tx.send(FetchEvent::Lrclib { key, result });
                 ctx.request_repaint();
             }
-            FetchCommand::Ai {
-                key,
-                config,
-                title,
-                artist,
-                album,
-                duration,
-            } => {
-                let result = fetch_ai_lyrics(&config, &session, &title, &artist, &album, duration);
-                let _ = event_tx.send(FetchEvent::AiLyrics { key, result });
-                ctx.request_repaint();
-            }
             FetchCommand::SearchHits {
                 seq,
                 key,
@@ -2401,16 +1871,6 @@ fn worker(command_rx: Receiver<FetchCommand>, event_tx: Sender<FetchEvent>, ctx:
                     provider: hit.provider,
                     result,
                 });
-                ctx.request_repaint();
-            }
-            FetchCommand::AiModels { config } => {
-                let result = fetch_models(&config, &session);
-                let _ = event_tx.send(FetchEvent::AiModels { result });
-                ctx.request_repaint();
-            }
-            FetchCommand::AiTest { config } => {
-                let result = test_ai(&config, &session);
-                let _ = event_tx.send(FetchEvent::AiTest { result });
                 ctx.request_repaint();
             }
         }
@@ -2788,15 +2248,6 @@ mod tests {
     }
 
     #[test]
-    fn cleans_markdown_fences_and_markers() {
-        let raw = "```lrc\n[Verse 1]\n[00:01.00] Line one\n[00:02.00] Line two\n```";
-        let cleaned = clean_ai_text(raw).unwrap();
-        assert_eq!(cleaned, "[00:01.00] Line one\n[00:02.00] Line two");
-        assert!(clean_ai_text("NOT_FOUND").is_none());
-        assert!(clean_ai_text("找不到可靠歌词").is_none());
-    }
-
-    #[test]
     fn inspects_timed_and_plain_lyrics() {
         let timed = inspect_lyrics(
             "[00:01.00] a\n[00:02.00] b\n[00:03.00] c\n[00:04.00] d",
@@ -2807,39 +2258,6 @@ mod tests {
         let plain = inspect_lyrics("a\nb\nc\nd", 10.0);
         assert!(!plain.timed);
         assert!(plain.warnings.iter().any(|w| w.contains("时间轴")));
-    }
-
-    #[test]
-    fn normalizes_base_urls() {
-        assert_eq!(
-            normalize_base_url("https://api.deepseek.com").unwrap(),
-            "https://api.deepseek.com/v1"
-        );
-        assert_eq!(
-            normalize_base_url("https://api.deepseek.com/v1/chat/completions").unwrap(),
-            "https://api.deepseek.com/v1"
-        );
-        assert_eq!(
-            normalize_base_url("https://open.bigmodel.cn/api/paas/v4").unwrap(),
-            "https://open.bigmodel.cn/api/paas/v4"
-        );
-        assert!(normalize_base_url("http://example.com/v1").is_err());
-        assert!(normalize_base_url("http://127.0.0.1:8080/v1").is_ok());
-    }
-
-    #[test]
-    fn opencode_go_requires_session_header() {
-        let config = AiConfig {
-            provider: "opencode-go".to_owned(),
-            base_url: "https://opencode.ai/zen/go/v1".to_owned(),
-            model: "glm-5.3".to_owned(),
-            api_key: "secret".to_owned(),
-        };
-        let headers = provider_headers(&config, "session-1");
-        assert!(headers
-            .iter()
-            .any(|(name, value)| *name == "x-opencode-session" && value == "session-1"));
-        assert!(headers.iter().any(|(name, _)| *name == "User-Agent"));
     }
 
     #[test]
@@ -2894,147 +2312,5 @@ mod tests {
         };
         assert_eq!(top.record.artist_name, "周杰伦");
         assert!((top.record.duration - 270.0).abs() <= 2.5);
-    }
-
-    fn spawn_http_server(body: String) -> (u16, Receiver<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let (tx, rx) = channel();
-        thread::spawn(move || {
-            if let Ok((mut stream, _)) = listener.accept() {
-                let mut data = Vec::new();
-                let mut buffer = [0u8; 8192];
-                loop {
-                    let read = match stream.read(&mut buffer) {
-                        Ok(0) | Err(_) => break,
-                        Ok(read) => read,
-                    };
-                    data.extend_from_slice(&buffer[..read]);
-                    let text = String::from_utf8_lossy(&data);
-                    if let Some(header_end) = text.find("\r\n\r\n") {
-                        let content_length = text[..header_end]
-                            .lines()
-                            .find_map(|line| {
-                                line.strip_prefix("Content-Length: ")
-                                    .or_else(|| line.strip_prefix("content-length: "))
-                                    .and_then(|value| value.trim().parse::<usize>().ok())
-                            })
-                            .unwrap_or(0);
-                        if data.len() >= header_end + 4 + content_length {
-                            break;
-                        }
-                    }
-                }
-                let request = String::from_utf8_lossy(&data).to_string();
-                let _ = tx.send(request);
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                let _ = stream.write_all(response.as_bytes());
-            }
-        });
-        (port, rx)
-    }
-
-    fn test_config(port: u16) -> AiConfig {
-        AiConfig {
-            provider: "custom".to_owned(),
-            base_url: format!("http://127.0.0.1:{port}/v1"),
-            model: "test-model".to_owned(),
-            api_key: "sk-test".to_owned(),
-        }
-    }
-
-    #[test]
-    fn fetches_models_from_an_openai_compatible_endpoint() {
-        let (port, request) = spawn_http_server(
-            r#"{"data":[{"id":"model-b"},{"id":"model-a"},{"id":"model-a"}]}"#.to_owned(),
-        );
-        let models = fetch_models(&test_config(port), "session").unwrap();
-        assert_eq!(models, vec!["model-a".to_owned(), "model-b".to_owned()]);
-        let request = request.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(request.starts_with("GET /v1/models "), "{request}");
-        assert!(
-            request.contains("authorization: Bearer sk-test")
-                || request.contains("Authorization: Bearer sk-test")
-        );
-    }
-
-    #[test]
-    fn fetches_ai_lyrics_from_an_openai_compatible_endpoint() {
-        let (port, request) = spawn_http_server(
-            r#"{"choices":[{"message":{"content":"```lrc\n[00:01.00] Line one\n[00:02.00] Line two\n```"}}]}"#
-                .to_owned(),
-        );
-        let config = test_config(port);
-        let text = fetch_ai_lyrics(
-            &config,
-            "session",
-            "Test Song",
-            "Test Artist",
-            "Test Album",
-            120.0,
-        )
-        .unwrap()
-        .unwrap();
-        assert!(text.contains("[00:01.00] Line one"));
-        assert!(!text.contains("```"));
-        let request = request.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(
-            request.starts_with("POST /v1/chat/completions "),
-            "{request}"
-        );
-        assert!(request.contains("Test Song"));
-        assert!(request.contains("\"temperature\":0"), "{request}");
-        assert!(request.to_lowercase().contains("draft lrc"), "{request}");
-        assert!(
-            !request.to_lowercase().contains("use web search"),
-            "{request}"
-        );
-    }
-
-    #[test]
-    fn treats_a_short_refusal_as_an_error() {
-        let (port, _request) = spawn_http_server(
-            r#"{"choices":[{"message":{"content":"I'm sorry, I cannot provide the lyrics because of copyright."}}]}"#
-                .to_owned(),
-        );
-        let error = fetch_ai_lyrics(
-            &test_config(port),
-            "session",
-            "Test Song",
-            "Test Artist",
-            "Test Album",
-            120.0,
-        )
-        .unwrap_err();
-        assert!(error.contains("拒绝"), "{error}");
-    }
-
-    #[test]
-    fn tolerates_null_lrclib_fields() {
-        let raw = r#"[{"id":1,"trackName":null,"artistName":null,"albumName":null,"duration":null,"instrumental":null,"hasWordSync":null,"plainLyrics":null,"syncedLyrics":"[00:01.00] Line"}]"#;
-        let records: Vec<LrclibRecord> = serde_json::from_str(raw).unwrap();
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].duration, 0.0);
-        assert_eq!(records[0].track_name, "");
-        assert!(!records[0].instrumental);
-    }
-
-    #[test]
-    fn opencode_go_sends_the_session_header() {
-        let (port, request) = spawn_http_server(r#"{"data":[{"id":"m"}]}"#.to_owned());
-        let mut config = test_config(port);
-        config.provider = "opencode-go".to_owned();
-        config.base_url = format!("http://127.0.0.1:{port}/v1");
-        let _ = fetch_models(&config, "stable-session");
-        let request = request.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(
-            request.contains("x-opencode-session: stable-session")
-                || request.contains("X-OpenCode-Session: stable-session"),
-            "{request}"
-        );
     }
 }

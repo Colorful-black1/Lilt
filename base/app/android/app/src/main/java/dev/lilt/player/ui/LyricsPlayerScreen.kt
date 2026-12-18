@@ -149,12 +149,10 @@ fun LyricsPlayerScreen(
     val fetchState by remember(activeMediaId) { vm.lyricsFetchFor(activeMediaId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val onlineLyrics by vm.onlineLyrics.collectAsStateWithLifecycle()
-    val aiKeySaved by vm.aiKeySaved.collectAsStateWithLifecycle()
     val lyricsFontSize by vm.lyricsFontSize.collectAsStateWithLifecycle()
     val lyricsOpacity by vm.lyricsOpacity.collectAsStateWithLifecycle()
     val showTranslation by vm.lyricsTranslation.collectAsStateWithLifecycle()
     val visualizer by vm.visualizer.collectAsStateWithLifecycle()
-    val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
     val lyricsSearch by vm.lyricsSearch.collectAsStateWithLifecycle()
 
     val song = remember(songs, activeMediaId) {
@@ -242,9 +240,7 @@ fun LyricsPlayerScreen(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         fetchState = fetchState,
                         onlineLyrics = onlineLyrics,
-                        aiKeySaved = aiKeySaved,
                         onRetry = { vm.retryOnlineLyrics(activeMediaId) },
-                        onAi = { vm.startAiLyrics(activeMediaId) },
                         onCandidates = { vm.openLyricsSearch(activeMediaId) },
                         onEdit = { onEdit(activeMediaId) },
                     )
@@ -303,13 +299,6 @@ fun LyricsPlayerScreen(
         }
     }
 
-    if (aiLyrics.visible) {
-        AiLyricsDialog(
-            state = aiLyrics,
-            onSave = vm::saveAiLyrics,
-            onDismiss = vm::dismissAiLyrics,
-        )
-    }
     if (lyricsSearch.visible) {
         LyricsSearchDialog(
             state = lyricsSearch,
@@ -612,9 +601,7 @@ private fun LyricsLines(
 private fun LyricsMissingBlock(
     fetchState: dev.lilt.player.data.LyricsFetchEntity?,
     onlineLyrics: Boolean,
-    aiKeySaved: Boolean,
     onRetry: () -> Unit,
-    onAi: () -> Unit,
     onCandidates: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -652,9 +639,7 @@ private fun LyricsMissingBlock(
             LyricsEmptyState(
                 fetchState = fetchState,
                 onlineLyrics = onlineLyrics,
-                aiKeySaved = aiKeySaved,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
             Spacer(Modifier.height(8.dp))

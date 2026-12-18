@@ -2,8 +2,8 @@
 
 Lilt is a local-first music player built with Rust, egui/eframe and Rodio. Audio playback,
 scanning and user data always stay on this device. Online lyrics are optional: they send
-only the track title, artist, album and duration to LRCLIB or the AI provider configured in
-Settings, and can be turned off there. The player never uploads audio files, paths or
+only the track title, artist, album and duration to LRCLIB, NetEase or QQ Music, and
+can be turned off there. The player never uploads audio files, paths or
 listening history. It is a desktop reconstruction of the Musicolet feature set requested
 for this workspace; it does not use the target's code, name, icon, fonts, audio,
 screenshots or text.
@@ -56,9 +56,9 @@ cargo build
 Release builds use the Windows GUI subsystem, so double-clicking `lilt.exe` does not open
 a terminal. For diagnostics, enable **Settings → Data → Developer → Developer mode**; Lilt opens a
 separate `Lilt developer console` window that tails `developer.log`. Closing that window
-does not stop playback, and logs live in the data folder below. AI requests, results,
-errors and model/connection tests are logged there with the API key redacted; the log is
-appended rather than cleared when developer mode is re-enabled. Command-line flags such as
+does not stop playback, and logs live in the data folder below. Online lyric lookup
+requests, results and errors are logged there; the log is appended rather than cleared
+when developer mode is re-enabled. Command-line flags such as
 `--list-audio` still print to the terminal they are launched from.
 
 Screenshot mode (starts without stealing focus, draws 120 frames, writes a PNG and exits):
@@ -276,16 +276,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
   translations are stored as `//` lines and shown under each line on the
   now-playing page and in desktop lyrics. Desktop lyrics follow the applied and
   switched version immediately.
-  When every service has nothing, the lyrics panel offers a manual **AI lyrics**
-  button. The AI prompt asks for a draft LRC with approximate timestamps instead of
-  requiring web search or verified timing; short copyright refusals are reported as
-  errors. AI output is previewed before saving. The AI panel supports
-  OpenAI-compatible providers (DeepSeek, GLM, MiMo, OpenAI, OpenCode Go/Zen, Kimi,
-  Qwen, SiliconFlow and custom endpoints) with model listing and encrypted API-key
-  storage. Only title, artist, album and duration are sent; audio files, paths and
-  listening history stay local. Settings has a master switch, a preferred-source
-  selector, simplified/translation switches and a cache clear button; Developer mode
-  logs AI requests, results and errors (never the key) to `developer.log`.
+  Settings has a master switch, a preferred-source
+  selector, simplified/translation switches and a cache clear button.
 - **Locate current song / back to top.** Every song table shows a floating pair at the
   bottom-right that appears while you scroll, lingers about five seconds after scrolling
   stops, then fades out; scroll again to bring it back. The upper button scrolls the list
@@ -415,11 +407,10 @@ APK by changing a file extension; the Android path is a real second build with t
 requested Media3 foreground service, Room library and Compose screens.
 
 Online lyrics are optional and off-switchable in Settings. The desktop build sends only
-title, artist, album and duration to LRCLIB and to the AI endpoint chosen by the user. It
-contains no advertising, analytics or crash-reporting SDK, and the AI key is stored with
-the operating system's user-bound protection (DPAPI on Windows). Audio files, paths and
-listening history are never uploaded. The Android manifest and permissions are documented
-separately in `android/README.md`.
+title, artist, album and duration to NetEase, QQ Music or LRCLIB. It contains no
+advertising, analytics or crash-reporting SDK. Audio files, paths and listening history
+are never uploaded. The Android manifest and permissions are documented separately in
+`android/README.md`.
 The tray icon, global hotkeys, companion windows and SMTC use `tray-icon`,
 `global-hotkey`, egui viewports and the Windows `windows` crate. The SMTC integration is
 built for Windows; the rest of the desktop program still builds on other platforms.

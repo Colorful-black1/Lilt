@@ -14,6 +14,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,8 +59,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +88,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,13 +100,10 @@ import dev.lilt.player.LockScreenActivity
 import dev.lilt.player.data.UpdateChecker
 import dev.lilt.player.data.BackupPreview
 import dev.lilt.player.data.ScanState
-import dev.lilt.player.library.AI_PROVIDERS
-import dev.lilt.player.library.DuplicateCandidate
+import dev.lilt.player.library.DEFAULT_FLOATING_PLAYED_COLOR
+import dev.lilt.player.library.DEFAULT_FLOATING_UNPLAYED_COLOR
 import dev.lilt.player.library.FLOATING_WIDTH_MAX_DP
 import dev.lilt.player.library.FLOATING_WIDTH_MIN_DP
-import dev.lilt.player.library.accentArgb
-import dev.lilt.player.library.findAiProvider
-import dev.lilt.player.library.findDuplicateGroups
 import dev.lilt.player.widget.LiltWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,16 +131,6 @@ private fun SettingsCategory.title(): String = when (this) {
     SettingsCategory.Playback -> t("Playback", "播放")
     SettingsCategory.Lyrics -> t("Lyrics", "歌词")
     SettingsCategory.Data -> t("Data", "数据")
-}
-
-@Composable
-private fun SettingsCategory.summary(): String = when (this) {
-    SettingsCategory.Home -> ""
-    SettingsCategory.General -> t("Theme, accent colour and language", "主题、强调色与语言")
-    SettingsCategory.Library -> t("Folder rules, scanning, duplicates and missing files", "文件夹规则、扫描、重复与失效文件")
-    SettingsCategory.Playback -> t("Equalizer, fades, queues and the lock-screen player", "均衡器、淡入淡出、队列与锁屏播放器")
-    SettingsCategory.Lyrics -> t("Display, online lyrics and floating lyrics", "显示、在线歌词与悬浮歌词")
-    SettingsCategory.Data -> t("Backup and restore", "备份与恢复")
 }
 
 @Composable
@@ -188,34 +179,10 @@ fun SettingsScreen(
     val lyricsProvider by vm.lyricsProvider.collectAsStateWithLifecycle()
     val lyricsSimplified by vm.lyricsSimplified.collectAsStateWithLifecycle()
     val lyricsTranslation by vm.lyricsTranslation.collectAsStateWithLifecycle()
-    val aiProvider by vm.aiProvider.collectAsStateWithLifecycle()
-    val aiBaseUrl by vm.aiBaseUrl.collectAsStateWithLifecycle()
-    val aiModel by vm.aiModel.collectAsStateWithLifecycle()
-    val aiKeySaved by vm.aiKeySaved.collectAsStateWithLifecycle()
-    val aiModels by vm.aiModels.collectAsStateWithLifecycle()
-    val aiSettingsBusy by vm.aiSettingsBusy.collectAsStateWithLifecycle()
-    val aiSettingsStatus by vm.aiSettingsStatus.collectAsStateWithLifecycle()
+    val lyricsCacheStatus by vm.lyricsCacheStatus.collectAsStateWithLifecycle()
     val scan by vm.scanState.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
-    val missingFiles by vm.missingFiles.collectAsStateWithLifecycle()
-    val duplicateGroups = remember(allSongs) {
-        findDuplicateGroups(
-            allSongs.map { song ->
-                DuplicateCandidate(
-                    title = song.title.ifBlank { song.displayName.substringBeforeLast('.') },
-                    artist = song.artist,
-                    durationMs = song.durationMs,
-                    size = song.size,
-                    bitrate = if (song.durationMs > 0) {
-                        ((song.size * 8) / song.durationMs).toInt()
-                    } else {
-                        0
-                    },
-                )
-            },
-        )
-    }
 
     val context = LocalContext.current
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -228,9 +195,8 @@ fun SettingsScreen(
         }
     }
     val lifecycle = LocalLifecycleOwner.current
-    val defaultFloatingUnplayed = 0xFFF8F3EA.toInt()
-    val effectivePlayedColor = floatingPlayedColor ?: accentArgb(accent)
-    val effectiveUnplayedColor = floatingUnplayedColor ?: defaultFloatingUnplayed
+    val effectivePlayedColor = floatingPlayedColor ?: DEFAULT_FLOATING_PLAYED_COLOR
+    val effectiveUnplayedColor = floatingUnplayedColor ?: DEFAULT_FLOATING_UNPLAYED_COLOR
     var colorTarget by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { vm.refreshMissingFiles() }
     val isChinese = language == "zh"
@@ -310,11 +276,10 @@ fun SettingsScreen(
 
     var categoryName by rememberSaveable { mutableStateOf(SettingsCategory.Home.name) }
     val category = SettingsCategory.valueOf(categoryName)
-    val settingsScroll = rememberScrollState()
+    val reduceMotion = LocalReduceMotion.current
     BackHandler(enabled = category != SettingsCategory.Home) {
         categoryName = SettingsCategory.Home.name
     }
-    LaunchedEffect(category) { settingsScroll.scrollTo(0) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
@@ -328,10 +293,33 @@ fun SettingsScreen(
             )
         },
     ) { inner ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(inner).verticalScroll(settingsScroll)
-                .padding(horizontal = 18.dp),
-        ) {
+        AnimatedContent(
+            targetState = category,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val forward = targetState != SettingsCategory.Home
+                    val enter = fadeIn(
+                        tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+                    ) + slideInHorizontally(
+                        tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+                    ) { width -> if (forward) width / 10 else -width / 10 }
+                    val exit = fadeOut(tween(LiltMotion.FastMs)) + slideOutHorizontally(
+                        tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
+                    ) { width -> if (forward) -width / 14 else width / 14 }
+                    enter togetherWith exit
+                }
+            },
+            modifier = Modifier.fillMaxSize().padding(inner),
+            label = "settings-category",
+        ) { currentCategory ->
+            val category = currentCategory
+            val settingsScroll = rememberScrollState()
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(settingsScroll)
+                    .padding(horizontal = 18.dp),
+            ) {
             if (category == SettingsCategory.Home) {
                 SettingsCategoryList(
                     onOpen = { categoryName = it.name },
@@ -343,13 +331,7 @@ fun SettingsScreen(
 
             if (category == SettingsCategory.General) {
             SettingCard(t("Appearance", "外观")) {
-                SettingLabel(
-                    t("Theme pack", "主题皮肤"),
-                    t(
-                        "A complete skin: palette, shape, density and decoration.",
-                        "完整皮肤：配色、形状、密度与装饰一起切换。",
-                    ),
-                )
+                SettingLabel(t("Theme pack", "主题皮肤"))
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -375,7 +357,7 @@ fun SettingsScreen(
                 }
                 if (themePack == "classic") {
                     Spacer(Modifier.height(4.dp))
-                    SettingLabel(t("Theme", "主题"), t("Black keeps night listening calm.", "纯黑更适合夜晚聆听。"))
+                    SettingLabel(t("Theme", "主题"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                         listOf(
                             "black" to t("Black", "纯黑"),
@@ -387,7 +369,7 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    SettingLabel(t("Accent", "强调色"), "")
+                    SettingLabel(t("Accent", "强调色"))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 10.dp)) {
                         accents.forEach { choice ->
                             Box(
@@ -405,15 +387,6 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    Text(
-                        t(
-                            "This theme carries its own light/dark palette. Classic mode and accent apply to Lilt Classic only.",
-                            "该主题自带固定明暗配色；明暗模式与强调色只对「Lilt 原味」生效。",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
                     if (themePack == "custom") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -452,12 +425,6 @@ fun SettingsScreen(
                     ChoicePill("English", selected = language == "en") { vm.setLanguage("en") }
                     ChoicePill("中文", selected = language == "zh") { vm.setLanguage("zh") }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    t("The interface switches immediately.", "界面会立即切换语言。"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             }
 
@@ -466,40 +433,18 @@ fun SettingsScreen(
             SettingCard(t("Library", "曲库")) {
                 SettingSwitch(
                     title = t("Include-only folders", "仅包含指定文件夹"),
-                    body = t("When on, only folders marked Include are shown.", "开启后，只显示标记为“包含”的文件夹。"),
                     checked = includeOnly,
                 ) { vm.setIncludeOnly(it) }
                 SettingLink(
                     title = t("Folder rules", "文件夹规则"),
-                    body = t("Exclude a folder or include just a few.", "排除整个文件夹，或只保留少数几个。"),
                     onClick = onOpenRules,
                 )
                 SettingLink(
                     title = t("Missing files", "失效文件"),
-                    body = if (missingFiles.isEmpty()) {
-                        t("No orphaned playlists or saved song data.", "没有失效的歌单引用或歌曲数据。")
-                    } else {
-                        countText(missingFiles.size, "track", "tracks", "首歌曲") + " " +
-                            t(
-                                "can be reconnected to files in the library.",
-                                "可以重新关联到曲库文件。",
-                            )
-                    },
                     onClick = onOpenMissingFiles,
                 )
                 SettingLink(
                     title = t("Duplicate songs", "重复歌曲"),
-                    body = if (duplicateGroups.isEmpty()) {
-                        t("No suspected duplicates.", "没有疑似重复的歌曲。")
-                    } else {
-                        countText(duplicateGroups.size, "group", "groups", "组") + " · " +
-                            countText(
-                                duplicateGroups.sumOf { it.indices.size },
-                                "file",
-                                "files",
-                                "个文件",
-                            )
-                    },
                     onClick = onOpenDuplicates,
                 )
                 Row(
@@ -539,25 +484,14 @@ fun SettingsScreen(
             SettingCard(t("Audio", "音频")) {
                 SettingLink(
                     title = t("Equalizer", "均衡器"),
-                    body = t("Ten bands, stored for this phone.", "十段均衡，保存在本机。"),
                     onClick = onOpenEqualizer,
                 )
-                SettingLabel(
-                    t("Previous button", "上一首按钮"),
-                    t("Always go back, or restart after 10 seconds. Applies to app and system controls.",
-                        "总是上一首，或播放超过 10 秒后重播。应用内与系统媒体控制均生效。"),
-                )
+                SettingLabel(t("Previous button", "上一首按钮"))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoicePill(t("Restart after 10s", "10 秒后重播"), selected = !previousAlways) { vm.setPreviousAlways(false) }
                     ChoicePill(t("Always previous", "总是上一首"), selected = previousAlways) { vm.setPreviousAlways(true) }
                 }
-                SettingLabel(
-                    t("Play counts after", "计入播放的阈值"),
-                    t(
-                        "A play is counted after this much of a track.",
-                        "播放到该比例后计入一次播放。",
-                    ),
-                )
+                SettingLabel(t("Play counts after", "计入播放的阈值"))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -581,35 +515,14 @@ fun SettingsScreen(
                 )
                 SettingSwitch(
                     title = t("Audio visualizer", "音频可视化"),
-                    body = t(
-                        "A 16-band spectrum measured from the decoded audio. Pauses freeze it and it never captures microphone input.",
-                        "根据解码后的音频显示 16 段频谱。暂停时冻结，不读取麦克风。",
-                    ),
                     checked = visualizer,
                 ) { vm.setVisualizer(it) }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    t(
-                        "Output follows the phone's sound settings. Use the hardware volume keys while music plays.",
-                        "输出跟随手机声音设置。播放时可用音量键调节。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             }
 
             if (category == SettingsCategory.Lyrics) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Lyrics", "歌词")) {
-                Text(
-                    t(
-                        "Applies to timed lyrics in the player. Each song keeps its own offset there.",
-                        "应用于播放页的同步歌词。每首歌单独保存偏移。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 LyricsDisplaySlider(
                     title = t("Font size", "字号"),
                     value = lyricsFontSize,
@@ -645,24 +558,26 @@ fun SettingsScreen(
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = lyricsOpacity),
                 )
+                val restoredText = t("Lyric appearance restored", "歌词外观已恢复默认")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = {
+                            vm.resetLyricsAppearance()
+                            Toast.makeText(context, restoredText, Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Text(t("Restore defaults", "恢复默认"))
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Online lyrics", "在线歌词")) {
-                Text(
-                    t(
-                        "When a song starts without lyrics, Lilt queries the domestic services (NetEase, QQ Music) first and falls back to LRCLIB. Only title, artist, album and duration are sent. The AI fallback is manual and its result is previewed before saving.",
-                        "歌曲开始播放且没有歌词时，Lilt 先查询国内源（网易云音乐、QQ音乐），找不到时回退 LRCLIB。只发送歌名、艺术家、专辑和时长。AI 兜底只在点击按钮时请求，结果先预览再保存。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 SettingSwitch(
                     title = t("Fetch lyrics while playing", "播放时获取歌词"),
-                    body = t(
-                        "Audio files, paths and listening history never leave this device.",
-                        "音频文件、路径和收听记录不会离开本机。",
-                    ),
                     checked = onlineLyrics,
                 ) { vm.setOnlineLyrics(it) }
 
@@ -692,226 +607,34 @@ fun SettingsScreen(
                 }
                 SettingSwitch(
                     title = t("Convert to Simplified Chinese", "转换为简体中文"),
-                    body = t(
-                        "Traditional characters from a service or from LRCLIB are converted before saving. Timestamps are untouched.",
-                        "把国内源或 LRCLIB 返回的繁体字转成简体后再保存，时间轴不变。",
-                    ),
                     checked = lyricsSimplified,
                 ) { vm.setLyricsSimplified(it) }
                 SettingSwitch(
                     title = t("Show translation", "显示翻译"),
-                    body = t(
-                        "Foreign songs get the service's Chinese translation under each line in the full lyrics view.",
-                        "外语歌曲会在全屏歌词的每行下方显示歌词源提供的中文翻译。",
-                    ),
                     checked = lyricsTranslation,
                 ) { vm.setLyricsTranslation(it) }
 
-                var providerMenu by remember { mutableStateOf(false) }
-                var modelMenu by remember { mutableStateOf(false) }
-                var keyInput by remember { mutableStateOf("") }
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    t("AI fallback (manual)", "AI 兜底（手动）"),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    t(
-                        "OpenAI-compatible providers. Model coverage varies; if one model cannot find a track, try another. The preview marks AI output as potentially inaccurate.",
-                        "OpenAI 兼容供应商。不同模型的歌词覆盖不同；某个模型找不到时可切换其他模型。预览会提示 AI 结果可能不准确。",
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t("Provider", "供应商"),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Box {
-                        TextButton(onClick = { providerMenu = true }) {
-                            Text(findAiProvider(aiProvider).name)
-                        }
-                        DropdownMenu(
-                            expanded = providerMenu,
-                            onDismissRequest = { providerMenu = false },
-                        ) {
-                            AI_PROVIDERS.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = { Text(preset.name) },
-                                    onClick = {
-                                        vm.setAiProvider(preset.id)
-                                        providerMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = aiBaseUrl,
-                    onValueChange = { vm.setAiBaseUrl(it) },
-                    label = { Text(t("Base URL", "接口地址")) },
-                    supportingText = {
-                        Text(
-                            t(
-                                "Adds /v1 when the path has no version segment; remote HTTP is rejected.",
-                                "路径缺少版本号时会自动补 /v1；远程 HTTP 地址会被拒绝。",
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedTextField(
-                        value = aiModel,
-                        onValueChange = { vm.setAiModel(it) },
-                        label = { Text(t("Model", "模型")) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    TextButton(
-                        onClick = { vm.fetchAiModels() },
-                        enabled = !aiSettingsBusy,
-                    ) {
-                        Text(t("Fetch models", "获取模型"))
-                    }
-                    if (aiSettingsBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-                if (aiModels.isNotEmpty()) {
-                    Box {
-                        TextButton(onClick = { modelMenu = true }) {
-                            Text(
-                                t(
-                                    "Choose a fetched model (${aiModels.size})",
-                                    "选择已获取的模型（${aiModels.size}）",
-                                ),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = modelMenu,
-                            onDismissRequest = { modelMenu = false },
-                        ) {
-                            aiModels.forEach { model ->
-                                DropdownMenuItem(
-                                    text = { Text(model) },
-                                    onClick = {
-                                        vm.setAiModel(model)
-                                        modelMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = keyInput,
-                        onValueChange = { keyInput = it },
-                        label = {
-                            Text(
-                                if (aiKeySaved) {
-                                    t("API Key (saved)", "API Key（已保存）")
-                                } else {
-                                    t("API Key", "API Key")
-                                },
-                            )
-                        },
-                        placeholder = {
-                            Text(
-                                if (aiKeySaved) {
-                                    t("Leave empty to keep it", "留空表示不修改")
-                                } else {
-                                    t("Paste the provider key", "粘贴供应商的 API Key")
-                                },
-                            )
-                        },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    TextButton(
-                        onClick = {
-                            vm.saveAiKey(keyInput)
-                            keyInput = ""
-                        },
-                        enabled = keyInput.isNotBlank(),
-                    ) {
-                        Text(t("Save", "保存"))
-                    }
-                    if (aiKeySaved) {
-                        TextButton(onClick = { vm.clearAiKey() }) {
-                            Text(t("Remove", "移除"))
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = { vm.testAiConnection() },
-                        enabled = !aiSettingsBusy,
-                    ) {
-                        Text(t("Test connection", "测试连接"))
-                    }
                     TextButton(onClick = { vm.clearLyricsFetchCache() }) {
                         Text(t("Clear cache", "清理缓存"))
                     }
+                    if (lyricsCacheStatus.isNotBlank()) {
+                        Text(
+                            lyricsCacheStatus,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-                if (aiSettingsStatus.isNotBlank()) {
-                    Text(
-                        aiSettingsStatus,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Text(
-                    t(
-                        "The AI provider may charge for requests. If one model cannot find lyrics, try another model. If you clear a song's lyrics, Lilt will not fetch them again automatically.",
-                        "AI 请求可能产生费用。若某个模型找不到歌词，可切换其他模型。手动清空某首歌的歌词后，Lilt 不会再次自动获取。",
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Floating lyrics", "悬浮歌词")) {
-                Text(
-                    t(
-                        "A draggable single-line lyric that stays above other apps. Locked mode leaves only the lyric text with no card or buttons. It reads lyrics already stored on this device.",
-                        "悬浮在其他应用上方的单行歌词。锁定后只保留歌词文字，没有背景卡片和按钮。只读取本机已保存的歌词。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 SettingSwitch(
                     title = t("Show over other apps", "在其他应用上层显示"),
-                    body = t(
-                        "Requires the display-over-other-apps permission. Drag the header to move it.",
-                        "需要“显示在其他应用上层”权限。拖动标题条可移动位置。",
-                    ),
                     checked = floatingLyrics,
                 ) { enabled ->
                     vm.setFloatingLyrics(enabled)
@@ -941,10 +664,6 @@ fun SettingsScreen(
                 }
                 SettingSwitch(
                     title = t("Lock position and controls", "锁定位置与控件"),
-                    body = t(
-                        "Hides the drag bar, buttons and card background, leaving only the lyric. Touch input is disabled until unlocked here.",
-                        "隐藏拖动条、按钮和背景，只保留歌词；窗口不再接收触摸，需在这里解锁。",
-                    ),
                     checked = floatingLocked,
                 ) { vm.setFloatingLyricsLocked(it) }
                 LyricsDisplaySlider(
@@ -964,31 +683,15 @@ fun SettingsScreen(
                     format = { "${it.roundToInt()} dp" },
                     onChange = { vm.setFloatingWidthDp(it.roundToInt()) },
                 )
-                Text(
-                    t(
-                        "The window keeps this width on every line and narrows only when the screen is smaller. Long lyrics scroll as the song plays.",
-                        "窗口宽度在所有歌词行保持不变，仅在屏幕更窄时自动收敛。长句会随播放进度横向滚动。",
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 FloatingColorRow(
                     title = t("Played color", "已播放颜色"),
-                    body = t(
-                        "The part of the active line that has already been sung.",
-                        "当前行已经唱过的部分。",
-                    ),
                     color = effectivePlayedColor,
-                    resetLabel = if (floatingPlayedColor != null) t("Theme", "主题") else null,
+                    resetLabel = if (floatingPlayedColor != null) t("Default", "默认") else null,
                     onPick = { colorTarget = "played" },
                     onReset = { vm.setFloatingPlayedColor(null) },
                 )
                 FloatingColorRow(
                     title = t("Unplayed color", "未播放颜色"),
-                    body = t(
-                        "The part still to sing. Defaults to warm white.",
-                        "当前行还没唱到的部分，默认暖白色。",
-                    ),
                     color = effectiveUnplayedColor,
                     resetLabel = if (floatingUnplayedColor != null) t("Default", "默认") else null,
                     onPick = { colorTarget = "unplayed" },
@@ -1023,10 +726,6 @@ fun SettingsScreen(
                 )
                 SettingLink(
                     t("Add home screen widget", "添加主屏小部件"),
-                    t(
-                        "Cover, title, progress and playback buttons.",
-                        "封面、标题、进度与播放控制。",
-                    ),
                 ) {
                     requestWidgetPin(context, widgetUnavailable)
                 }
@@ -1036,20 +735,8 @@ fun SettingsScreen(
             if (category == SettingsCategory.Playback) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Lock screen", "锁屏")) {
-                Text(
-                    t(
-                        "While a track is loaded, locking the phone shows a full-screen Lilt player. Swipe up to return to the system unlock screen; this never bypasses your PIN or pattern.",
-                        "有歌曲时，锁屏会显示 Lilt 全屏播放器。上滑回到系统解锁界面，不会绕过 PIN 或图案锁。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 SettingSwitch(
                     title = t("Show the player on the lock screen", "锁屏显示播放界面"),
-                    body = t(
-                        "Automatic display uses the display-over-other-apps permission. You can preview it without locking the phone.",
-                        "自动弹出会使用“显示在其他应用上层”权限；也可以不锁屏直接预览。",
-                    ),
                     checked = lockScreenPlayer,
                 ) { enabled ->
                     vm.setLockScreenPlayer(enabled)
@@ -1082,21 +769,8 @@ fun SettingsScreen(
             if (category == SettingsCategory.Data) {
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Backup & restore", "备份与恢复")) {
-                Text(
-                    t(
-                        "One local JSON file with playlists, queues, favourites, listening time, history, lyrics, bookmarks, tags and settings. Audio files are never included.",
-                        "一个本地 JSON 文件，包含歌单、队列、收藏、听歌时长、历史、歌词、书签、标签和设置；不包含音频文件。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
                 SettingLink(
                     t("Export backup", "导出备份"),
-                    t(
-                        "Choose where to save the JSON file.",
-                        "选择 JSON 文件的保存位置。",
-                    ),
                 ) {
                     if (!backupBusy) {
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
@@ -1106,10 +780,6 @@ fun SettingsScreen(
                 }
                 SettingLink(
                     t("Restore backup", "恢复备份"),
-                    t(
-                        "Replaces the user data on this phone after a confirmation.",
-                        "确认后替换本机上的用户数据。",
-                    ),
                 ) {
                     if (!backupBusy) openBackup.launch(arrayOf("*/*"))
                 }
@@ -1128,13 +798,9 @@ fun SettingsScreen(
             SettingCard(t("Queues", "队列")) {
                 SettingSwitch(
                     title = t("Remember queue positions", "记住队列位置"),
-                    body = t(
-                        "Return to each queue where you left it.",
-                        "切换队列时回到上次播放的位置。",
-                    ),
                     checked = rememberPositions,
                 ) { vm.setRememberQueuePositions(it) }
-                SettingLabel(t("Same-name queue", "同名队列"), t("Used when you save a queue with a name that exists.", "保存同名队列时的处理方式。"))
+                SettingLabel(t("Same-name queue", "同名队列"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     ChoicePill(t("Replace", "替换"), selected = conflict == "replace") { vm.setQueueConflict("replace") }
                     ChoicePill(t("Merge", "合并"), selected = conflict == "merge") { vm.setQueueConflict("merge") }
@@ -1143,6 +809,7 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(40.dp))
+        }
         }
     }
 
@@ -1378,17 +1045,12 @@ private fun SettingsCategoryList(
             SettingsCategoryRow(
                 icon = category.icon(),
                 title = category.title(),
-                body = category.summary(),
                 onClick = { onOpen(category) },
             )
         }
         SettingsCategoryRow(
             icon = Icons.Rounded.Info,
             title = t("About", "关于"),
-            body = t(
-                "Version, update check and what is included",
-                "版本、检查更新与包含的功能",
-            ),
             onClick = onOpenAbout,
         )
     }
@@ -1398,7 +1060,6 @@ private fun SettingsCategoryList(
 private fun SettingsCategoryRow(
     icon: ImageVector,
     title: String,
-    body: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1407,7 +1068,7 @@ private fun SettingsCategoryRow(
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1425,15 +1086,7 @@ private fun SettingsCategoryRow(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Icon(
             Icons.Rounded.ChevronRight,
             contentDescription = null,
@@ -1478,11 +1131,8 @@ private fun SettingCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingLabel(title: String, body: String) {
+private fun SettingLabel(title: String) {
     Text(title, style = MaterialTheme.typography.titleMedium)
-    if (body.isNotBlank()) {
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 @Composable
@@ -1503,28 +1153,31 @@ fun ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SettingSwitch(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
 @Composable
-private fun SettingLink(title: String, body: String, onClick: () -> Unit) {    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+private fun SettingLink(title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
         Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1541,20 +1194,7 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()).padding(22.dp),
         ) {
             Text("Lilt", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-            Text(
-                t("Local music, close at hand.", "本地音乐，触手可及。"),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(22.dp))
-            Text(
-                t(
-                    "This Android build scans the audio already on the phone through MediaStore. It keeps the library, playlists and queues in a local Room database. Playback runs in a foreground media session, so the notification, lock screen and headset buttons keep working while the screen is off. Audio and user data stay on the device. Online lyrics are optional: only the track title, artist, album and duration are sent to LRCLIB or the AI endpoint configured in Settings, and the feature can be turned off there. The app includes no advertising, analytics or crash-reporting code. It can check GitHub Releases for updates when you press the button on this page.",
-                    "这个 Android 版本通过 MediaStore 扫描手机中已有的音频，并把曲库、歌单和队列保存在本地 Room 数据库。播放由前台媒体会话负责，所以息屏后通知栏、锁屏和耳机按键仍可控制。音频与用户数据都保存在本机。在线歌词是可选功能：只把歌名、艺术家、专辑和时长发送给 LRCLIB 或设置中配置的 AI 接口，可随时关闭。应用不包含广告、统计或崩溃上报代码。只有在这个页面手动检查更新时会访问 GitHub Releases。",
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             Text(t("Software update", "软件更新"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1618,14 +1258,7 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                else -> Text(
-                    t(
-                        "Checks GitHub Releases and downloads the APK when a newer version is available. No library data is sent.",
-                        "从 GitHub Releases 检查更新；发现新版本后自动下载 APK。不会发送曲库数据。",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                else -> Unit
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1655,46 +1288,6 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
                     }
                 },
             )
-            Spacer(Modifier.height(22.dp))
-            Text(t("In this build", "本版本包含"), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(6.dp))
-            listOf(
-                t("MediaStore scan and folder browsing", "MediaStore 扫描与文件夹浏览"),
-                t("Library, favorites, playlists and folders", "曲库、我喜欢、歌单与文件夹"),
-                t("Album and artist detail pages", "专辑与艺术家详情页"),
-                t("Listening time, leaderboard, history and bookmarks", "听歌时长、排行榜、历史与书签"),
-                t("Sorting, multi-select and A-Z index", "排序、多选与字母索引"),
-                t("Grouped search with query history", "分组搜索与搜索历史"),
-                t("Local lyrics with LRC timing and import", "本地歌词、LRC 时间轴与导入"),
-                t("Optional online lyrics from LRCLIB, plus a manual AI fallback", "可选的 LRCLIB 在线歌词与手动 AI 兜底"),
-                t("Per-song lyric offset, font size and opacity", "每首歌歌词偏移、字号与透明度"),
-                t("Played/unplayed lyric colours with progress fill", "已播放/未播放歌词颜色与进度染色"),
-                t("Virtual single-song tag editing", "单曲虚拟标签编辑"),
-                t("Foreground service, notification and lock-screen controls", "前台服务、通知栏与锁屏控制"),
-                t("Named queues with M3U import and export", "命名队列与 M3U 导入导出"),
-                t("Playlists, full sleep timer and playback speed", "歌单、完整睡眠定时与播放速度"),
-                t("Play/pause fades and queue position memory", "播放/暂停淡入淡出与队列位置记忆"),
-                t("Configurable previous button across app and system controls", "应用内与系统媒体控制统一的上一首规则设置"),
-                t("Ten-band equalizer with preamp, bass, balance and per-device profiles", "十段均衡器，支持前级、低音、平衡与按设备配置"),
-                t("Folder include and exclude rules", "文件夹包含与排除规则"),
-                t("English and Chinese interface", "中文与英文界面"),
-            ).forEach {
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(t("Not in this build", "本版本未包含"), style = MaterialTheme.typography.titleLarge)
-            Text(
-                t(
-                    "Batch tag editing, cover replacement, ReplayGain, scheduled day/night themes, Android Auto and cast are not available yet. Playlists and queues can be reordered with move up/down actions.",
-                    "暂不支持批量标签编辑、封面替换、ReplayGain、定时昼夜主题、Android Auto 和投屏。歌单与队列可通过上移、下移调整顺序。",
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -1702,7 +1295,6 @@ fun AboutScreen(vm: LiltViewModel, onBack: () -> Unit) {
 @Composable
 private fun FloatingColorRow(
     title: String,
-    body: String,
     color: Int,
     resetLabel: String?,
     onPick: () -> Unit,
@@ -1712,14 +1304,11 @@ private fun FloatingColorRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
         if (resetLabel != null) {
             TextButton(onClick = onReset) { Text(resetLabel) }
         }

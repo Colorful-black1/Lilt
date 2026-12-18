@@ -1,9 +1,7 @@
 # Online lyrics
 
-Lilt can fill missing lyrics from domestic services (NetEase Cloud Music and QQ
-Music) and from LRCLIB, and, when the user explicitly asks, from an
-OpenAI-compatible AI provider. The feature is optional and can be turned off in
-Settings.
+Lilt can fill missing lyrics from three services: NetEase Cloud Music, QQ Music
+and LRCLIB. The feature is optional and can be turned off in Settings.
 
 ## Sources and order
 
@@ -36,11 +34,6 @@ For NetEase, QQ Music and LRCLIB:
 - album (LRCLIB only; the domestic search uses title + artist)
 - duration (used for matching)
 
-For the AI fallback:
-
-- the same metadata
-- the prompt shown in the preview description
-
 No audio file, file path, listening history, account or device identifier is
 uploaded. There is no advertising, analytics or crash-reporting SDK in either
 build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
@@ -64,9 +57,7 @@ build. The request hosts are `music.163.com`, `c.y.qq.com` and `lrclib.net`.
      through **Lyrics search** and the source label shows `N versions`;
    - an instrumental record is marked as instrumental;
    - nothing close is cached as not found.
-5. If nothing is found, the lyrics panel offers **AI lyrics**. The user must press it; AI
-   is never called automatically. The result is previewed and validated before saving.
-6. A song that already has lyrics keeps them. The lyrics panel always offers
+5. A song that already has lyrics keeps them. The lyrics panel always offers
    **Lyrics search**, which searches every provider by an editable keyword (default
    `title artist`), lists the results without dropping unrelated titles, and previews
    one before saving. When the first result has no lyric, the dialog automatically
@@ -106,12 +97,12 @@ providers.
 LRCLIB asks clients to identify themselves. Lilt sends:
 
 ```text
-User-Agent: Lilt/0.1.0 (https://github.com/Colorful-black1/Lilt)
+User-Agent: Lilt/0.2.6 (https://github.com/Colorful-black1/Lilt)
 ```
 
 Requests are serialized on desktop and spaced by at least 500 ms (350 ms inside the
 Android LRCLIB fallback search). A `429` response is honoured with its `Retry-After`
-value. Response bodies are bounded (2 MB per search, 1 MB for AI).
+value. Response bodies are bounded (2 MB per search).
 
 LRCLIB occasionally returns `null` for fields such as `duration`. These fields are
 treated as their default values instead of rejecting the whole search result.
@@ -120,88 +111,24 @@ LRCLIB is a free community service, not an official lyrics store. A miss does no
 track has no lyrics; it can be added to LRCLIB later. The local cache is deliberately
 short for misses.
 
-## AI providers
-
-The provider list matches Tool_box's **设置 → 星轨链路**:
-
-| Provider | Default base URL |
-|---|---|
-| DeepSeek | `https://api.deepseek.com/v1` |
-| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` |
-| 小米 MiMo | `https://api.xiaomimimo.com/v1` |
-| OpenAI GPT | `https://api.openai.com/v1` |
-| OpenCode Go | `https://opencode.ai/zen/go/v1` |
-| OpenCode Zen | `https://opencode.ai/zen/v1` |
-| Kimi | `https://api.moonshot.cn/v1` |
-| 通义千问 Qwen | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| SiliconFlow | `https://api.siliconflow.cn/v1` |
-| 自定义 | user supplied |
-
-All use the OpenAI-compatible `POST {base}/chat/completions` and `GET {base}/models`
-shape. Base URLs are normalized:
-
-- a trailing `/chat/completions` is removed;
-- `/v1` is added when the path has no version segment;
-- remote HTTP is rejected; HTTP is accepted only for loopback (`localhost`, `127.0.0.1`,
-  `::1`).
-
-OpenCode Go additionally receives a stable `x-opencode-session` header; without it the
-gateway returns 400.
-
-### AI prompt, model coverage and logs
-
-These are chat-completion endpoints, not a lyrics database. Lilt asks for a **draft** LRC
-from the model's own knowledge, with approximate `[mm:ss.xx]` timestamps, and tells the
-model that the user will review and edit the result. It does not require the model to
-perform a web search or prove that every line was verified; a model without web access can
-still return what it knows. `NOT_FOUND` is reserved for songs the model does not know.
-
-The app therefore:
-
-- only calls AI from a button;
-- shows the provider and a warning;
-- detects short copyright refusals and reports them instead of showing a refusal as lyrics;
-- validates line count/timestamps and shows a timestamp/plain-text marker;
-- requires the user to save the preview.
-
-Model coverage varies. If one model returns nothing for a track, another model in the same
-provider list may know it. The provider list is fetched from `/models`; if that fails, the
-provider's built-in suggestion list is shown. “Test connection” also sends a minimal chat
-completion, so it verifies generation rather than only authentication. The API key is
-stored with the OS user protection (Windows DPAPI; Android Keystore AES/GCM) and is
-excluded from backups.
-
-On desktop, **Settings → Data → Developer → Developer mode** writes AI request/result lines to
-`developer.log`: provider, model, endpoint, elapsed time, HTTP status or error, and the
-returned character/line count. The API key is never logged, and the log is appended rather
-than truncated when developer mode is re-enabled.
-
 ## Privacy and control
 
-- **Settings → Lyrics → Online lyrics** has a master switch. Turning it off stops both automatic
-  online lookups and the AI button.
+- **Settings → Lyrics → Fetch lyrics while playing** has a master switch. Turning it off
+  stops automatic and manual online lookups.
 - **Preferred source** pins one service or keeps the automatic chain.
 - **Convert to Simplified Chinese** and **Show translation** are independent switches.
-- The AI key can be removed at any time.
 - The lookup cache can be cleared; clearing it does not delete lyrics. The cache file
   carries a provider generation, so upgrading clears old misses once without touching
   saved lyrics.
 - Clearing a song's lyrics marks it as user-cleared, so it is not silently re-fetched.
-- A backup includes lyrics text/source/provider and AI provider/model/base URL, but never
-  the API key.
+- A backup includes lyrics text/source/provider, but never credentials. The old AI
+  fallback and its saved API key have been removed; any previously saved AI lyrics stay
+  as user-owned local lyrics.
 
 ## Copyright and service terms
 
 Lyrics are user-requested content. The app does not bundle lyrics and does not publish
 them. Users are responsible for complying with local copyright rules and with the terms of
-NetEase, QQ Music, LRCLIB and their AI provider. NetEase and QQ Music are queried through
-their public web endpoints as a convenience, not as an official API; do not use Lilt to
-bulk scrape them or any other service.
-
-## Verification
-
-See:
-
-- `base/app/checks/round-8-a-online-lyrics-pc/`
-- `base/app/checks/round-8-b-online-lyrics-android/`
-- `base/app/checks/ai-lyrics-prompt-fix/`
+NetEase, QQ Music and LRCLIB. NetEase and QQ Music are queried through their public web
+endpoints as a convenience, not as an official API; do not use Lilt to bulk scrape them
+or any other service.

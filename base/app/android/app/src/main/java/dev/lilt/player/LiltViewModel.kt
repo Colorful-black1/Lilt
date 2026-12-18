@@ -34,7 +34,6 @@ import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.data.LyricsFetchEntity
 import dev.lilt.player.data.MusicRepository
 import dev.lilt.player.data.MissingReference
-import dev.lilt.player.data.OnlineLyricsClient
 import dev.lilt.player.data.OnlineLyricsEngine
 import dev.lilt.player.data.RestoreSummary
 import dev.lilt.player.data.ScanState
@@ -50,7 +49,6 @@ import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.PreampMode
 import dev.lilt.player.library.ProviderStatus
-import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
 import dev.lilt.player.playback.PlaybackService
@@ -116,18 +114,6 @@ data class AbLoopUiState(
     val endMs: Long? = null,
 ) {
     val active: Boolean get() = startMs != null && endMs != null
-}
-
-data class AiLyricsUiState(
-    val mediaId: Long = -1L,
-    val title: String = "",
-    val provider: String = "",
-    val loading: Boolean = false,
-    val text: String = "",
-    val error: String = "",
-) {
-    val visible: Boolean
-        get() = mediaId > 0 && (loading || text.isNotBlank() || error.isNotBlank())
 }
 
 data class LyricsSearchUiState(
@@ -227,13 +213,6 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val lyricsProvider = settings.lyricsProvider
     val lyricsSimplified = settings.lyricsSimplified
     val lyricsTranslation = settings.lyricsTranslation
-    val aiProvider = settings.aiProvider
-    val aiBaseUrl = settings.aiBaseUrl
-    val aiModel = settings.aiModel
-    val aiKeySaved = settings.aiKeySaved
-
-    private val _aiLyrics = MutableStateFlow(AiLyricsUiState())
-    val aiLyrics: StateFlow<AiLyricsUiState> = _aiLyrics.asStateFlow()
 
     private val _lyricsSearch = MutableStateFlow(LyricsSearchUiState())
     val lyricsSearch: StateFlow<LyricsSearchUiState> = _lyricsSearch.asStateFlow()
@@ -243,14 +222,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     )
     val updateState: StateFlow<UpdateUiState> = _update.asStateFlow()
 
-    private val _aiModels = MutableStateFlow<List<String>>(emptyList())
-    val aiModels: StateFlow<List<String>> = _aiModels.asStateFlow()
-
-    private val _aiSettingsBusy = MutableStateFlow(false)
-    val aiSettingsBusy: StateFlow<Boolean> = _aiSettingsBusy.asStateFlow()
-
-    private val _aiSettingsStatus = MutableStateFlow("")
-    val aiSettingsStatus: StateFlow<String> = _aiSettingsStatus.asStateFlow()
+    private val _lyricsCacheStatus = MutableStateFlow("")
+    val lyricsCacheStatus: StateFlow<String> = _lyricsCacheStatus.asStateFlow()
 
     private val _player = MutableStateFlow(PlayerUiState())
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
@@ -1149,6 +1122,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFloatingWidthDp(value: Int) = settings.setFloatingWidthDp(value)
 
+    fun resetLyricsAppearance() = settings.resetLyricsAppearance()
+
     fun setLockScreenPlayer(value: Boolean) = settings.setLockScreenPlayer(value)
 
     fun setFloatingPlayedColor(value: Int?) = settings.setFloatingPlayedColor(value)
@@ -1282,10 +1257,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         repository.observeLyricsFetch(mediaId)
 
     fun retryOnlineLyrics(mediaId: Long) {
-        if (!settings.onlineLyrics.value) {
-            _aiSettingsStatus.value = "请先在设置中开启在线歌词"
-            return
-        }
+        if (!settings.onlineLyrics.value) return
         viewModelScope.launch {
             val song = repository.songWithTags(mediaId) ?: return@launch
             repository.setLyricsAutoFetch(mediaId, true)
@@ -1312,10 +1284,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLyricsSearch(mediaId: Long) {
-        if (!settings.onlineLyrics.value) {
-            _aiSettingsStatus.value = "请先在设置中开启在线歌词"
-            return
-        }
+        if (!settings.onlineLyrics.value) return
         viewModelScope.launch {
             val song = repository.songWithTags(mediaId) ?: return@launch
             val keyword = defaultKeyword(song.title, song.artist)
@@ -1498,84 +1467,6 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         _lyricsSearch.value = LyricsSearchUiState()
     }
 
-    fun startAiLyrics(mediaId: Long) {
-        if (!settings.onlineLyrics.value) {
-            _aiLyrics.value = AiLyricsUiState(
-                mediaId = mediaId,
-                error = "请先在设置中开启在线歌词",
-            )
-            return
-        }
-        viewModelScope.launch {
-            val song = repository.songWithTags(mediaId) ?: return@launch
-            val config = settings.aiConfig()
-            if (config == null) {
-                _aiLyrics.value = AiLyricsUiState(
-                    mediaId = mediaId,
-                    title = song.title,
-                    error = "请先在设置中配置 AI 供应商、模型和 API Key",
-                )
-                return@launch
-            }
-            val provider = findAiProvider(config.provider).name
-            _aiLyrics.value = AiLyricsUiState(
-                mediaId = mediaId,
-                title = song.title,
-                provider = provider,
-                loading = true,
-            )
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    OnlineLyricsClient.fetchAiLyrics(
-                        config = config,
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        durationMs = song.durationMs,
-                    )
-                }
-            }
-            val text = result.getOrNull()
-            _aiLyrics.value = when {
-                result.isFailure -> AiLyricsUiState(
-                    mediaId = mediaId,
-                    title = song.title,
-                    provider = provider,
-                    error = result.exceptionOrNull()?.message ?: "AI 请求失败",
-                )
-                text == null -> AiLyricsUiState(
-                    mediaId = mediaId,
-                    title = song.title,
-                    provider = provider,
-                    error = "AI 没有返回可用的歌词",
-                )
-                else -> AiLyricsUiState(
-                    mediaId = mediaId,
-                    title = song.title,
-                    provider = provider,
-                    text = text,
-                )
-            }
-        }
-    }
-
-    fun saveAiLyrics(text: String) {
-        val state = _aiLyrics.value
-        if (state.mediaId <= 0 || text.isBlank()) return
-        viewModelScope.launch {
-            repository.saveFetchedLyrics(
-                mediaId = state.mediaId,
-                text = text,
-                source = LyricsSource.AI,
-            )
-            _aiLyrics.value = AiLyricsUiState()
-        }
-    }
-
-    fun dismissAiLyrics() {
-        _aiLyrics.value = AiLyricsUiState()
-    }
-
     fun setOnlineLyrics(value: Boolean) {
         settings.setOnlineLyrics(value)
     }
@@ -1588,78 +1479,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun setLyricsSimplified(value: Boolean) = settings.setLyricsSimplified(value)
     fun setLyricsTranslation(value: Boolean) = settings.setLyricsTranslation(value)
 
-    fun setAiProvider(id: String) {
-        settings.setAiProvider(id)
-        _aiModels.value = emptyList()
-        _aiSettingsStatus.value = ""
-    }
-
-    fun setAiBaseUrl(value: String) {
-        settings.setAiBaseUrl(value)
-        _aiModels.value = emptyList()
-    }
-
-    fun setAiModel(value: String) {
-        settings.setAiModel(value)
-    }
-
-    fun saveAiKey(value: String) {
-        val ok = settings.saveAiKey(value)
-        _aiSettingsStatus.value = if (ok) "API Key 已保存" else "API Key 保存失败"
-    }
-
-    fun clearAiKey() {
-        settings.clearAiKey()
-        _aiSettingsStatus.value = "API Key 已移除"
-    }
-
-    fun fetchAiModels() {
-        if (_aiSettingsBusy.value) return
-        val config = settings.aiConfig()
-        if (config == null) {
-            _aiSettingsStatus.value = "请先填写接口地址、模型和 API Key"
-            return
-        }
-        viewModelScope.launch {
-            _aiSettingsBusy.value = true
-            _aiSettingsStatus.value = ""
-            val result = withContext(Dispatchers.IO) {
-                runCatching { OnlineLyricsClient.fetchModels(config) }
-            }
-            _aiSettingsBusy.value = false
-            result.onSuccess { models ->
-                _aiModels.value = models
-                _aiSettingsStatus.value = "${models.size} 个可用模型"
-            }.onFailure { error ->
-                _aiSettingsStatus.value = error.message ?: "获取模型失败"
-            }
-        }
-    }
-
-    fun testAiConnection() {
-        if (_aiSettingsBusy.value) return
-        val config = settings.aiConfig()
-        if (config == null) {
-            _aiSettingsStatus.value = "请先填写接口地址、模型和 API Key"
-            return
-        }
-        viewModelScope.launch {
-            _aiSettingsBusy.value = true
-            _aiSettingsStatus.value = ""
-            val result = withContext(Dispatchers.IO) {
-                runCatching { OnlineLyricsClient.testAi(config) }
-            }
-            _aiSettingsBusy.value = false
-            _aiSettingsStatus.value = result.getOrElse {
-                it.message ?: "连接失败"
-            }
-        }
-    }
-
     fun clearLyricsFetchCache() {
         viewModelScope.launch {
             OnlineLyricsEngine.clearAll(app)
-            _aiSettingsStatus.value = "歌词获取缓存已清理"
+            _lyricsCacheStatus.value = "歌词获取缓存已清理"
         }
     }
 

@@ -6,6 +6,8 @@ import dev.lilt.player.data.PlaylistSummary
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.data.TagOverrideEntity
+import dev.lilt.player.library.DEFAULT_FLOATING_PLAYED_COLOR
+import dev.lilt.player.library.DEFAULT_FLOATING_UNPLAYED_COLOR
 import dev.lilt.player.library.EQ_PRESETS
 import dev.lilt.player.library.EqProfile
 import dev.lilt.player.library.INSTRUMENTAL_LYRIC_TEXT
@@ -509,6 +511,12 @@ class LibraryTest {
         assertEquals(1f / 3f, floatingLyricProgress(document, 16_000, 0), 0.001f)
         assertEquals(1f, floatingLyricProgress(parseLrc("One\nTwo"), 9_000, 0), 0.001f)
         assertEquals(0f, floatingLyricProgress(null, 9_000, 0), 0.001f)
+    }
+
+    @Test
+    fun floatingLyricDefaultColorsAreBrightGreenAndSkyBlue() {
+        assertEquals(0xFF7CFC00.toInt(), DEFAULT_FLOATING_PLAYED_COLOR)
+        assertEquals(0xFF87CEEB.toInt(), DEFAULT_FLOATING_UNPLAYED_COLOR)
     }
 
     @Test

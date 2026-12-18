@@ -13,7 +13,6 @@ mod library;
 mod lyrics_fetch;
 mod model;
 mod playback_source;
-mod secret;
 mod spectrum;
 mod theme;
 mod ui;
@@ -87,6 +86,9 @@ fn main() -> eframe::Result {
             }
         }
     }
+
+    // The AI fallback is gone; remove its old DPAPI-protected key file.
+    let _ = std::fs::remove_file(library::data_dir().join("ai-key.bin"));
 
     // The command-line size is the full captured client area for screenshot
     // runs. A normal launch treats it as content size and adds the custom

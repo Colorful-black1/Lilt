@@ -50,6 +50,8 @@ import dev.lilt.player.data.songMediaItem
 import dev.lilt.player.library.EQ_BANDS
 import dev.lilt.player.library.EQ_FREQUENCIES
 import dev.lilt.player.library.EqProfile
+import dev.lilt.player.library.DEFAULT_FLOATING_PLAYED_COLOR
+import dev.lilt.player.library.DEFAULT_FLOATING_UNPLAYED_COLOR
 import dev.lilt.player.library.LrcDocument
 import dev.lilt.player.library.PreampMode
 import dev.lilt.player.library.abLoopReady
@@ -758,11 +760,11 @@ class PlaybackService : MediaSessionService() {
         val playedColor = settingsPrefs.getInt("floating_played_color", Int.MIN_VALUE)
             .takeIf { it != Int.MIN_VALUE }
             ?.let { it or 0xFF000000.toInt() }
-            ?: accent
+            ?: DEFAULT_FLOATING_PLAYED_COLOR
         val unplayedColor = settingsPrefs.getInt("floating_unplayed_color", Int.MIN_VALUE)
             .takeIf { it != Int.MIN_VALUE }
             ?.let { it or 0xFF000000.toInt() }
-            ?: 0xFFF8F3EA.toInt()
+            ?: DEFAULT_FLOATING_UNPLAYED_COLOR
         return FloatingLyricsState(
             mediaId = item?.mediaId?.toLongOrNull() ?: -1L,
             title = item?.mediaMetadata?.title?.toString().orEmpty(),

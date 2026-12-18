@@ -2,7 +2,6 @@ package dev.lilt.player.library
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
 import java.util.Locale
 
 /**
@@ -14,13 +13,15 @@ import java.util.Locale
 enum class LyricsSource(val wire: String) {
     LOCAL("local"),
     LRCLIB("lrclib"),
-    AI("ai"),
     USER("user"),
     ;
 
     companion object {
-        fun fromWire(value: String?): LyricsSource =
-            entries.firstOrNull { it.wire == value } ?: LOCAL
+        fun fromWire(value: String?): LyricsSource = when (value) {
+            // Lyrics saved by the removed AI fallback remain user-owned text.
+            "ai" -> USER
+            else -> entries.firstOrNull { it.wire == value } ?: LOCAL
+        }
     }
 }
 
@@ -397,43 +398,6 @@ fun chooseMatch(rankedInput: List<LyricsCandidate>): MatchOutcome {
     return if (ambiguous.isEmpty()) MatchOutcome.None else MatchOutcome.Ambiguous(ambiguous)
 }
 
-fun cleanAiText(raw: String): String? {
-    var text = raw.replace("\r\n", "\n").trim()
-    if (text.startsWith("```")) {
-        text = text.lineSequence().drop(1).joinToString("\n")
-        val end = text.lastIndexOf("```")
-        if (end >= 0) text = text.substring(0, end)
-    }
-    val lower = text.lowercase(Locale.ROOT)
-    val short = text.lineSequence().count { it.isNotBlank() } <= 3
-    if (short && (
-            lower.contains("not_found") ||
-                lower.contains("not found") ||
-                lower.contains("无法找到") ||
-                lower.contains("找不到") ||
-                lower.contains("cannot find") ||
-                lower.contains("unable to find")
-            )
-    ) {
-        return null
-    }
-    var lines = text.lines()
-    val first = lines.firstOrNull()
-    if (first != null && first.trim().endsWith(':') &&
-        (first.lowercase(Locale.ROOT).contains("lyric") || first.contains("歌词"))
-    ) {
-        lines = lines.drop(1)
-    }
-    val cleaned = lines
-        .filterNot { line ->
-            val trimmed = line.trim()
-            trimmed.startsWith("[") && trimmed.endsWith("]") && !trimmed.contains(':')
-        }
-        .joinToString("\n")
-        .trim()
-    return cleaned.takeIf { it.isNotEmpty() }
-}
-
 data class LrcCheck(
     val lines: Int,
     val timed: Boolean,
@@ -454,155 +418,6 @@ fun inspectLyrics(text: String, durationMs: Long): LrcCheck {
         beyondDuration = durationMs > 1000L && last > durationMs + 15_000L,
     )
 }
-
-/**
- * Strip `/chat/completions`, require HTTPS except for loopback, and add `/v1`
- * when the path has no version segment. Mirrors the desktop implementation.
- */
-fun normalizeBaseUrl(input: String): String? {
-    val trimmed = input.trim().trimEnd('/')
-    if (trimmed.isEmpty()) return null
-    var value = trimmed
-    if (value.lowercase(Locale.ROOT).endsWith("/chat/completions")) {
-        value = value.dropLast("/chat/completions".length).trimEnd('/')
-    }
-    val uri = runCatching { URI(value) }.getOrNull() ?: return null
-    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-    if (scheme != "https" && scheme != "http") return null
-    val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-    if (scheme == "http" && !(host == "localhost" || host == "::1" || host.startsWith("127."))) {
-        return null
-    }
-    val path = (uri.path ?: "").trimEnd('/')
-    val hasVersion = path.split('/').any { segment ->
-        segment.length >= 2 &&
-            (segment[0] == 'v' || segment[0] == 'V') &&
-            segment[1].isDigit()
-    }
-    val finalPath = if (hasVersion) path else "$path/v1"
-    val port = if (uri.port >= 0) ":${uri.port}" else ""
-    return "$scheme://$host$port$finalPath"
-}
-
-fun isOpencodeGo(provider: String, baseUrl: String): Boolean {
-    if (provider == "opencode-go") return true
-    val uri = runCatching { URI(baseUrl) }.getOrNull() ?: return false
-    return uri.host?.equals("opencode.ai", ignoreCase = true) == true &&
-        uri.path.orEmpty().contains("/zen/go")
-}
-
-data class AiConfig(
-    val provider: String,
-    val baseUrl: String,
-    val model: String,
-    val apiKey: String,
-) {
-    fun normalized(): AiConfig? {
-        val base = normalizeBaseUrl(baseUrl) ?: return null
-        if (model.isBlank()) return null
-        return copy(baseUrl = base, model = model.trim())
-    }
-}
-
-data class AiProviderPreset(
-    val id: String,
-    val name: String,
-    val baseUrl: String,
-    val models: List<String>,
-)
-
-val AI_PROVIDERS: List<AiProviderPreset> = listOf(
-    AiProviderPreset(
-        "deepseek",
-        "DeepSeek",
-        "https://api.deepseek.com/v1",
-        listOf("deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"),
-    ),
-    AiProviderPreset(
-        "glm",
-        "智谱 GLM",
-        "https://open.bigmodel.cn/api/paas/v4",
-        listOf("glm-5.3", "glm-5.3-flash", "glm-5.2", "glm-4.7-flash"),
-    ),
-    AiProviderPreset(
-        "mimo",
-        "小米 MiMo",
-        "https://api.xiaomimimo.com/v1",
-        listOf("mimo-v2.5-pro", "mimo-v2.5"),
-    ),
-    AiProviderPreset(
-        "openai",
-        "OpenAI GPT",
-        "https://api.openai.com/v1",
-        listOf("gpt-5.1", "gpt-5", "gpt-4.1", "gpt-4o", "gpt-4o-mini"),
-    ),
-    AiProviderPreset(
-        "opencode-go",
-        "OpenCode Go",
-        "https://opencode.ai/zen/go/v1",
-        listOf(
-            "glm-5.3",
-            "glm-5.3-flash",
-            "glm-5.2",
-            "grok-4.6",
-            "grok-4.7",
-            "gpt-6-luna",
-            "gpt-5.6-luna",
-            "claude-haiku-5-5",
-            "kimi-k3",
-            "kimi-k2.7-code",
-            "minimax-m3",
-            "minimax-m2.7",
-            "mimo-v2.6-pro",
-            "qwen3.7-max",
-            "qwen3.8-max",
-            "deepseek-v4-pro",
-            "deepseek-v4.1-flash",
-        ),
-    ),
-    AiProviderPreset(
-        "opencode-zen",
-        "OpenCode Zen",
-        "https://opencode.ai/zen/v1",
-        listOf(
-            "deepseek-v4.1-flash-free",
-            "glm-5.3-flash-free",
-            "mimo-v2.6-flash-free",
-            "minimax-m3.1-flash-free",
-            "longcat-2.5-free",
-            "nemotron-3.5-lightning-free",
-            "nemotron-3.5-super-vl-free",
-            "big-pickle",
-        ),
-    ),
-    AiProviderPreset(
-        "kimi",
-        "Kimi 月之暗面",
-        "https://api.moonshot.cn/v1",
-        listOf("kimi-k2.5", "kimi-k2-turbo-preview", "moonshot-v1-128k", "moonshot-v1-32k"),
-    ),
-    AiProviderPreset(
-        "qwen",
-        "通义千问 Qwen",
-        "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        listOf("qwen3-max", "qwen3.5-plus", "qwen3.5-turbo", "qwen-plus", "qwen-turbo"),
-    ),
-    AiProviderPreset(
-        "siliconflow",
-        "SiliconFlow 硅基流动",
-        "https://api.siliconflow.cn/v1",
-        listOf(
-            "deepseek-ai/DeepSeek-V3.2",
-            "deepseek-ai/DeepSeek-R1",
-            "Qwen/Qwen3-235B-A22B-Instruct-2507",
-            "moonshotai/Kimi-K2-Instruct-0905",
-        ),
-    ),
-    AiProviderPreset("custom", "自定义（OpenAI 兼容）", "", emptyList()),
-)
-
-fun findAiProvider(id: String): AiProviderPreset =
-    AI_PROVIDERS.firstOrNull { it.id == id } ?: AI_PROVIDERS.first()
 
 fun lrclibSearchUrl(
     title: String,

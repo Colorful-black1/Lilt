@@ -15,6 +15,10 @@ pub const DEFAULT_PLAY_COUNT_PERCENT: u32 = 30;
 pub const APP_NAME: &str = "Lilt";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Desktop lyric colours used when the settings leave the colour unset.
+pub const DEFAULT_DESKTOP_LYRIC_PLAYED_COLOR: [u8; 3] = [0x7C, 0xFC, 0x00];
+pub const DEFAULT_DESKTOP_LYRIC_UNPLAYED_COLOR: [u8; 3] = [0x87, 0xCE, 0xEB];
+
 /// `k_b_fdid` / `k_b_fdod` in `res/xml/default_preference.xml`:
 /// `msbp_minValue=0`, `msbp_maxValue=4000`, `msbp_interval=250`, unit `ms`,
 /// default `0`.
@@ -457,7 +461,7 @@ pub enum LyricsSource {
     Local,
     /// Fetched from LRCLIB and applied automatically or by picking a candidate.
     Lrclib,
-    /// Returned by the configured AI provider and confirmed by the user.
+    /// Legacy lyrics saved by the removed AI fallback; treated as user-owned.
     Ai,
     /// Typed or pasted by the user in the lyrics editor.
     User,
@@ -468,8 +472,7 @@ impl LyricsSource {
         match self {
             LyricsSource::Local => "Local",
             LyricsSource::Lrclib => "LRCLIB",
-            LyricsSource::Ai => "AI",
-            LyricsSource::User => "Edited",
+            LyricsSource::Ai | LyricsSource::User => "Edited",
         }
     }
 
@@ -477,8 +480,7 @@ impl LyricsSource {
         match self {
             LyricsSource::Local => "本地",
             LyricsSource::Lrclib => "LRCLIB",
-            LyricsSource::Ai => "AI",
-            LyricsSource::User => "已编辑",
+            LyricsSource::Ai | LyricsSource::User => "已编辑",
         }
     }
 }
@@ -498,7 +500,7 @@ pub struct SongExtra {
     pub lyrics_offset_ms: i64,
     pub lyrics_source: LyricsSource,
     /// Online service that produced the current lyrics: `netease`, `qq` or
-    /// `lrclib`. Empty for local, AI or user-edited text.
+    /// `lrclib`. Empty for local or edited text.
     pub lyrics_provider: String,
     /// Unix seconds when online lyrics were applied; zero for local text.
     pub lyrics_fetched_at: u64,
@@ -872,10 +874,10 @@ pub struct Settings {
     /// Active line size for the desktop lyric window, 18-56 px.
     pub desktop_lyrics_font_size: f32,
     /// Colour of the already-sung part of the active desktop lyric line.
-    /// `None` follows the current theme accent.
+    /// `None` uses the default bright green.
     pub desktop_lyrics_played_color: Option<[u8; 3]>,
     /// Colour of the not-yet-sung part and the next desktop lyric line.
-    /// `None` uses warm white.
+    /// `None` uses the default sky blue.
     pub desktop_lyrics_unplayed_color: Option<[u8; 3]>,
     /// Compact always-on-top player window.
     pub mini_player: bool,
@@ -888,8 +890,7 @@ pub struct Settings {
     pub mini_player_position: Option<[f32; 2]>,
     pub mini_player_size: Option<[f32; 2]>,
     /// Fetches missing lyrics from the configured online chain when a song
-    /// starts. The AI fallback is always started from a button, never
-    /// automatically.
+    /// starts.
     pub online_lyrics: bool,
     /// `auto`, `netease`, `qq` or `lrclib`; see `lyrics_fetch::provider_chain`.
     pub lyrics_provider: String,
@@ -897,12 +898,6 @@ pub struct Settings {
     pub lyrics_simplified: bool,
     /// Show the translation provided by the lyrics service under each line.
     pub lyrics_translation: bool,
-    /// Provider id from `lyrics_fetch::AI_PROVIDERS`.
-    pub ai_provider: String,
-    /// OpenAI-compatible base URL, without `/chat/completions`.
-    pub ai_base_url: String,
-    /// Model id sent to the provider.
-    pub ai_model: String,
 }
 
 impl Default for Settings {
@@ -986,9 +981,6 @@ impl Default for Settings {
             lyrics_provider: "auto".to_owned(),
             lyrics_simplified: true,
             lyrics_translation: true,
-            ai_provider: "deepseek".to_owned(),
-            ai_base_url: "https://api.deepseek.com/v1".to_owned(),
-            ai_model: "deepseek-v4-pro".to_owned(),
         }
     }
 }
@@ -1576,6 +1568,8 @@ mod tests {
         assert_eq!(settings.desktop_lyrics_font_size, 34.0);
         assert_eq!(settings.desktop_lyrics_played_color, None);
         assert_eq!(settings.desktop_lyrics_unplayed_color, None);
+        assert_eq!(DEFAULT_DESKTOP_LYRIC_PLAYED_COLOR, [0x7C, 0xFC, 0x00]);
+        assert_eq!(DEFAULT_DESKTOP_LYRIC_UNPLAYED_COLOR, [0x87, 0xCE, 0xEB]);
         assert!(!settings.mini_player);
         assert_eq!(settings.sleep_history_hm, vec![(1, 30), (0, 15)]);
         assert_eq!(settings.sleep_history_n, vec![10, 5]);
@@ -1810,16 +1804,14 @@ mod tests {
     fn online_lyrics_settings_default_and_load_from_old_state_files() {
         let parsed: Persisted = serde_json::from_str("{}").unwrap();
         assert!(parsed.settings.online_lyrics);
-        assert_eq!(parsed.settings.ai_provider, "deepseek");
-        assert_eq!(parsed.settings.ai_base_url, "https://api.deepseek.com/v1");
-        assert_eq!(parsed.settings.ai_model, "deepseek-v4-pro");
+        assert_eq!(parsed.settings.lyrics_provider, "auto");
+        // Older state files that still contain removed AI fields keep loading.
         let parsed: Persisted = serde_json::from_str(
             r#"{"settings":{"online_lyrics":false,"ai_provider":"kimi","ai_base_url":"https://api.moonshot.cn/v1","ai_model":"kimi-k2.5"}}"#,
         )
         .unwrap();
         assert!(!parsed.settings.online_lyrics);
-        assert_eq!(parsed.settings.ai_provider, "kimi");
-        assert_eq!(parsed.settings.ai_model, "kimi-k2.5");
+        assert_eq!(parsed.settings.lyrics_provider, "auto");
 
         let extra: SongExtra = serde_json::from_str("{}").unwrap();
         assert_eq!(extra.lyrics_source, LyricsSource::Local);

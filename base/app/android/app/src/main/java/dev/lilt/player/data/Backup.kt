@@ -1,7 +1,6 @@
 package dev.lilt.player.data
 
 import dev.lilt.player.library.EQ_BANDS
-import dev.lilt.player.library.findAiProvider
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -402,9 +401,6 @@ data class BackupSettings(
     val floatingUnplayedColor: Int? = null,
     val lockScreenPlayer: Boolean = true,
     val onlineLyrics: Boolean = true,
-    val aiProvider: String = "deepseek",
-    val aiBaseUrl: String = "https://api.deepseek.com/v1",
-    val aiModel: String = "deepseek-v4-pro",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("language", language)
@@ -442,9 +438,6 @@ data class BackupSettings(
         floatingUnplayedColor?.let { put("floatingUnplayedColor", it) }
         put("lockScreenPlayer", lockScreenPlayer)
         put("onlineLyrics", onlineLyrics)
-        put("aiProvider", aiProvider)
-        put("aiBaseUrl", aiBaseUrl)
-        put("aiModel", aiModel)
     }
 
     companion object {
@@ -514,9 +507,6 @@ data class BackupSettings(
                 floatingUnplayedColor = json.optionalOpaqueColor("floatingUnplayedColor"),
                 lockScreenPlayer = json.booleanOr("lockScreenPlayer", true),
                 onlineLyrics = json.booleanOr("onlineLyrics", true),
-                aiProvider = findAiProvider(json.stringOr("aiProvider", "deepseek")).id,
-                aiBaseUrl = json.stringOr("aiBaseUrl", "https://api.deepseek.com/v1"),
-                aiModel = json.stringOr("aiModel", "deepseek-v4-pro"),
             )
         }
     }

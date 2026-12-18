@@ -1914,25 +1914,13 @@ fn equalizer_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 
 fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     card_frame(palette).show(ui, |ui| {
-        common::section_title(
-            ui,
-            palette,
-            app.t("Online lyrics", "在线歌词"),
-            app.t(
-                "When a song starts without lyrics, the domestic services (NetEase, QQ Music) are queried first and LRCLIB is the fallback. The AI fallback only runs from the button in the lyrics panel.",
-                "歌曲开始播放且没有歌词时，优先查询国内源（网易云音乐、QQ音乐），找不到时回退 LRCLIB。AI 兜底只在歌词面板点击按钮时请求。",
-            ),
-        );
+        common::section_title(ui, palette, app.t("Online lyrics", "????"), "");
         ui.add_space(6.0);
         let mut online = app.state.settings.online_lyrics;
         setting_row(
             ui,
             palette,
-            app.t("Fetch lyrics while playing", "播放时获取歌词"),
-            app.t(
-                "Only the title, artist, album and duration are sent. Audio files and paths stay on this device.",
-                "只发送歌名、艺术家、专辑和时长；音频文件和路径不会上传。",
-            ),
+            app.t("Fetch lyrics while playing", "???????"),
             |ui| {
                 if widgets::toggle_switch(ui, &mut online, palette).clicked() {
                     app.state.settings.online_lyrics = online;
@@ -1943,17 +1931,14 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         ui.add_space(8.0);
         let mut provider_pref = app.state.settings.lyrics_provider.clone();
         let provider_label = match provider_pref.as_str() {
-            "netease" => app.t("Netease Cloud Music", "网易云音乐"),
-            "qq" => app.t("QQ Music", "QQ音乐"),
+            "netease" => app.t("Netease Cloud Music", "?????"),
+            "qq" => app.t("QQ Music", "QQ??"),
             "lrclib" => "LRCLIB",
-            _ => app.t(
-                "Automatic (Netease → QQ → LRCLIB)",
-                "自动（网易云 → QQ → LRCLIB）",
-            ),
+            _ => app.t("Automatic (Netease ? QQ ? LRCLIB)", "?????? ? QQ ? LRCLIB?"),
         };
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(app.t("Preferred source", "首选歌词源"))
+                RichText::new(app.t("Preferred source", "?????"))
                     .size(10.5)
                     .color(palette.muted),
             );
@@ -1964,11 +1949,11 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                     for (value, en, zh) in [
                         (
                             "auto",
-                            "Automatic (Netease → QQ → LRCLIB)",
-                            "自动（网易云 → QQ → LRCLIB）",
+                            "Automatic (Netease ? QQ ? LRCLIB)",
+                            "?????? ? QQ ? LRCLIB?",
                         ),
-                        ("netease", "Netease Cloud Music", "网易云音乐"),
-                        ("qq", "QQ Music", "QQ音乐"),
+                        ("netease", "Netease Cloud Music", "?????"),
+                        ("qq", "QQ Music", "QQ??"),
                         ("lrclib", "LRCLIB", "LRCLIB"),
                     ] {
                         if ui
@@ -1993,11 +1978,7 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         setting_row(
             ui,
             palette,
-            app.t("Convert to Simplified Chinese", "转换为简体中文"),
-            app.t(
-                "Traditional characters from a service or from LRCLIB are converted before saving. Timestamps are untouched.",
-                "把国内源或 LRCLIB 返回的繁体字转成简体后再保存，时间轴不变。",
-            ),
+            app.t("Convert to Simplified Chinese", "???????"),
             |ui| {
                 if widgets::toggle_switch(ui, &mut simplified, palette).clicked() {
                     app.state.settings.lyrics_simplified = simplified;
@@ -2007,202 +1988,10 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         );
         ui.add_space(6.0);
         let mut translation = app.state.settings.lyrics_translation;
-        setting_row(
-            ui,
-            palette,
-            app.t("Show translation", "显示翻译"),
-            app.t(
-                "Foreign songs get the service's Chinese translation under each line.",
-                "外语歌曲会在每行下方显示歌词源提供的中文翻译。",
-            ),
-            |ui| {
-                if widgets::toggle_switch(ui, &mut translation, palette).clicked() {
-                    app.state.settings.lyrics_translation = translation;
-                    app.mark_dirty();
-                }
-            },
-        );
-        ui.add_space(8.0);
-        widgets::divider(ui, palette);
-        ui.add_space(8.0);
-        ui.label(
-            RichText::new(app.t("AI fallback (manual)", "AI 兜底（手动）"))
-                .size(11.0)
-                .color(palette.text)
-                .strong(),
-        );
-        ui.label(
-            RichText::new(app.t(
-                "OpenAI-compatible providers. The provider only sees the track metadata and the prompt; results are previewed before saving.",
-                "OpenAI 兼容供应商，只发送歌曲元数据和提示词；结果先预览，确认后保存。",
-            ))
-            .size(10.0)
-            .color(palette.muted),
-        );
-        ui.add_space(8.0);
-        let provider = app.state.settings.ai_provider.clone();
-        let preset = crate::lyrics_fetch::find_ai_provider(&provider);
-        let mut chosen_provider: Option<String> = None;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(app.t("Provider", "供应商"))
-                    .size(10.5)
-                    .color(palette.muted),
-            );
-            egui::ComboBox::from_id_salt("ai_provider")
-                .selected_text(preset.name)
-                .width(240.0)
-                .show_ui(ui, |ui| {
-                    for option in crate::lyrics_fetch::AI_PROVIDERS {
-                        if ui
-                            .selectable_label(option.id == provider, option.name)
-                            .clicked()
-                        {
-                            chosen_provider = Some(option.id.to_owned());
-                        }
-                    }
-                });
-        });
-        if let Some(id) = chosen_provider {
-            app.choose_ai_provider(&id);
-        }
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(app.t("Base URL", "接口地址"))
-                .size(10.5)
-                .color(palette.muted),
-        );
-        let base_response = ui.add(
-            egui::TextEdit::singleline(&mut app.state.settings.ai_base_url)
-                .desired_width(f32::INFINITY)
-                .hint_text("https://api.deepseek.com/v1")
-                .text_color(palette.text),
-        );
-        if base_response.changed() {
-            app.mark_dirty();
-        }
-        ui.label(
-            RichText::new(app.t(
-                "The app adds /v1 when the path has no version segment. Remote HTTP is rejected.",
-                "路径缺少版本号时会自动补 /v1；远程 HTTP 地址会被拒绝。",
-            ))
-            .size(9.5)
-            .color(palette.faint),
-        );
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(app.t("Model", "模型"))
-                    .size(10.5)
-                    .color(palette.muted),
-            );
-            let model_response = ui.add(
-                egui::TextEdit::singleline(&mut app.state.settings.ai_model)
-                    .desired_width(260.0)
-                    .hint_text("deepseek-v4-pro")
-                    .text_color(palette.text),
-            );
-            if model_response.changed() {
+        setting_row(ui, palette, app.t("Show translation", "????"), |ui| {
+            if widgets::toggle_switch(ui, &mut translation, palette).clicked() {
+                app.state.settings.lyrics_translation = translation;
                 app.mark_dirty();
-            }
-            if widgets::ghost_button(
-                ui,
-                app.t("Fetch models", "获取模型"),
-                Some(Icon::Refresh),
-                palette,
-            )
-            .clicked()
-            {
-                app.fetch_ai_models();
-            }
-            if app.ai_models_loading {
-                ui.add(egui::Spinner::new().size(12.0));
-            }
-        });
-        if !app.ai_models.is_empty() {
-            let mut chosen_model: Option<String> = None;
-            egui::ComboBox::from_id_salt("ai_model_choices")
-                .selected_text(app.state.settings.ai_model.clone())
-                .width(320.0)
-                .show_ui(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(220.0)
-                        .show(ui, |ui| {
-                            for model in &app.ai_models {
-                                if ui
-                                    .selectable_label(
-                                        app.state.settings.ai_model == *model,
-                                        model,
-                                    )
-                                    .clicked()
-                                {
-                                    chosen_model = Some(model.clone());
-                                }
-                            }
-                        });
-                });
-            if let Some(model) = chosen_model {
-                app.state.settings.ai_model = model;
-                app.mark_dirty();
-            }
-        }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(app.t("API Key", "API Key"))
-                    .size(10.5)
-                    .color(palette.muted),
-            );
-            let hint = if app.ai_key_saved {
-                app.t("Saved; leave empty to keep it", "已加密保存；留空表示不修改")
-            } else {
-                app.t("Paste the provider key", "粘贴供应商的 API Key")
-            };
-            ui.add(
-                egui::TextEdit::singleline(&mut app.ai_key_input)
-                    .password(true)
-                    .desired_width(220.0)
-                    .hint_text(hint)
-                    .text_color(palette.text),
-            );
-            if widgets::ghost_button(ui, app.t("Save key", "保存 Key"), Some(Icon::Check), palette)
-                .clicked()
-            {
-                app.save_ai_key();
-            }
-            if app.ai_key_saved
-                && widgets::ghost_button(
-                    ui,
-                    app.t("Remove", "移除"),
-                    Some(Icon::Trash),
-                    palette,
-                )
-                .clicked()
-            {
-                app.clear_ai_key();
-            }
-        });
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            if widgets::ghost_button(
-                ui,
-                app.t("Test connection", "测试连接"),
-                Some(Icon::Sparkle),
-                palette,
-            )
-            .clicked()
-            {
-                app.test_ai_connection();
-            }
-            if app.ai_testing {
-                ui.add(egui::Spinner::new().size(12.0));
-            }
-            if let Some((ok, message)) = &app.ai_status {
-                ui.label(
-                    RichText::new(message)
-                        .size(10.0)
-                        .color(if *ok { palette.accent } else { palette.warn }),
-                );
             }
         });
         ui.add_space(8.0);
@@ -2213,31 +2002,17 @@ fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
                 RichText::new(format!(
                     "{} {}",
                     app.lyrics_fetch_cache.len(),
-                    app.t("cached lookup(s)", "条获取缓存")
+                    app.t("cached lookup(s)", "?????")
                 ))
                 .size(10.0)
                 .color(palette.muted),
             );
-            if widgets::ghost_button(
-                ui,
-                app.t("Clear cache", "清理缓存"),
-                Some(Icon::Trash),
-                palette,
-            )
-            .clicked()
+            if widgets::ghost_button(ui, app.t("Clear cache", "????"), Some(Icon::Trash), palette)
+                .clicked()
             {
                 app.clear_lyrics_fetch_cache();
             }
         });
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(app.t(
-                "The AI provider may charge for requests. Model coverage varies; if one model cannot find the track, try another model. Use the preview before saving.",
-                "AI 请求可能产生费用。不同模型的歌词覆盖不同；某个模型找不到时可换一个模型，结果请先预览再保存。",
-            ))
-            .size(9.5)
-            .color(palette.faint),
-        );
     });
 }
 
@@ -2258,10 +2033,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
         ui,
         palette,
         app.t("Settings", "设置"),
-        app.t(
-            "Small choices, kept on this device.",
-            "所有偏好都保存在本机。",
-        ),
+        "",
         |_app, _ui| {},
     );
     let mut selected_tab = app.settings_tab;
@@ -2293,9 +2065,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
     if let Some(offset) = screenshot_offset {
         settings_scroll = settings_scroll.vertical_scroll_offset(offset);
     }
-    settings_scroll
-        .show(ui, |ui| {
-            if active_tab == SettingsTab::General {
+    settings_scroll.show(ui, |ui| {
+        if active_tab == SettingsTab::General {
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Appearance", "外观"), "");
                 ui.add_space(8.0);
@@ -2339,53 +2110,33 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         app.mark_dirty();
                     }
                     ui.add_space(10.0);
-                    setting_row(
-                        ui,
-                        palette,
-                        app.t("Accent", "强调色"),
-                        app.t(
-                            "Used for highlights, controls and cover art.",
-                            "用于高亮、控件和封面。",
-                        ),
-                        |ui| {
-                            for accent in Accent::ALL.into_iter().rev() {
-                                let color = crate::theme::accent_color(accent, palette.dark);
-                                let (rect, response) =
-                                    ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                                if app.state.settings.accent == accent {
-                                    ui.painter().circle_stroke(
-                                        rect.center(),
-                                        11.0,
-                                        Stroke::new(1.5, palette.text),
-                                    );
-                                }
-                                // 24 px targets with an 8 px dot barely answered
-                                // the pointer; the dot grows on hover.
-                                let dot = if response.hovered() { 9.5 } else { 8.0 };
-                                ui.painter().circle_filled(rect.center(), dot, color);
-                                if response.clicked() {
-                                    app.state.settings.accent = accent;
-                                    app.mark_dirty();
-                                }
+                    setting_row(ui, palette, app.t("Accent", "强调色"), |ui| {
+                        for accent in Accent::ALL.into_iter().rev() {
+                            let color = crate::theme::accent_color(accent, palette.dark);
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                            if app.state.settings.accent == accent {
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    11.0,
+                                    Stroke::new(1.5, palette.text),
+                                );
                             }
-                        },
-                    );
+                            // 24 px targets with an 8 px dot barely answered
+                            // the pointer; the dot grows on hover.
+                            let dot = if response.hovered() { 9.5 } else { 8.0 };
+                            ui.painter().circle_filled(rect.center(), dot, color);
+                            if response.clicked() {
+                                app.state.settings.accent = accent;
+                                app.mark_dirty();
+                            }
+                        }
+                    });
                 } else {
-                    ui.label(
-                        RichText::new(app.t(
-                            "This theme carries its own light/dark palette; the Classic mode and accent picker apply to Lilt Classic only.",
-                            "该主题自带固定明暗配色；明暗模式与强调色选择只对「Lilt 原味」生效。",
-                        ))
-                        .size(11.0)
-                        .color(palette.muted),
-                    );
                     if app.state.settings.theme_pack == ThemePack::Custom {
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
-                            if ui
-                                .button(app.t("Choose wallpaper", "选择壁纸"))
-                                .clicked()
-                            {
+                            if ui.button(app.t("Choose wallpaper", "选择壁纸")).clicked() {
                                 if let Some(path) = rfd::FileDialog::new()
                                     .add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp"])
                                     .pick_file()
@@ -2403,49 +2154,33 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                                     .file_name()
                                     .and_then(|name| name.to_str())
                                     .unwrap_or(path);
-                                ui.label(
-                                    RichText::new(name).size(11.0).color(palette.muted),
-                                );
+                                ui.label(RichText::new(name).size(11.0).color(palette.muted));
                             }
                         });
                     }
                 }
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Language", "语言"),
-                    app.t("Switch all interface copy.", "切换全部界面文案。"),
-                    |ui| {
-                        let labels = [
-                            ("English", app.state.settings.language == Language::En),
-                            ("中文", app.state.settings.language == Language::Zh),
-                        ];
-                        if let Some(index) = common::segmented(ui, palette, &labels) {
-                            app.state.settings.language = if index == 0 {
-                                Language::En
-                            } else {
-                                Language::Zh
-                            };
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Language", "语言"), |ui| {
+                    let labels = [
+                        ("English", app.state.settings.language == Language::En),
+                        ("中文", app.state.settings.language == Language::Zh),
+                    ];
+                    if let Some(index) = common::segmented(ui, palette, &labels) {
+                        app.state.settings.language = if index == 0 {
+                            Language::En
+                        } else {
+                            Language::Zh
+                        };
+                        app.mark_dirty();
+                    }
+                });
             });
             ui.add_space(12.0);
             sound_output_card(app, ui, palette);
-            }
-            if active_tab == SettingsTab::Library {
+        }
+        if active_tab == SettingsTab::Library {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
-                common::section_title(
-                    ui,
-                    palette,
-                    app.t("Library", "曲库"),
-                    app.t(
-                        "Where Lilt looks for audio files.",
-                        "Lilt 从哪里查找音频文件。",
-                    ),
-                );
+                common::section_title(ui, palette, app.t("Library", "曲库"), "");
                 ui.add_space(8.0);
                 let roots = app.state.library_roots.clone();
                 for root in &roots {
@@ -2529,10 +2264,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Folder structure", "文件夹结构"),
-                    app.t(
-                        "Hierarchical shows folders within folders.",
-                        "层级模式显示子文件夹。",
-                    ),
                     |ui| {
                         let labels = [
                             (app.t("Hierarchical", "层级"), hierarchical),
@@ -2553,10 +2284,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Scan hidden folders", "扫描隐藏文件夹"),
-                    app.t(
-                        "Include folders whose names start with a dot.",
-                        "包括名称以点开头的文件夹。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut hidden, palette).clicked() {
                             rescan = true;
@@ -2572,10 +2299,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Scan on start", "启动时扫描"),
-                    app.t(
-                        "Refresh the library when the app opens.",
-                        "打开应用时刷新曲库。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut autoscan, palette).clicked() {
                             app.state.settings.scan_on_start = autoscan;
@@ -2589,10 +2312,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Scan only chosen folders", "仅扫描指定文件夹"),
-                    app.t(
-                        "When on, only the include list is scanned.",
-                        "开启后只扫描包含列表。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut only_included, palette).clicked() {
                             rescan = true;
@@ -2706,17 +2425,13 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         app.open_missing_files();
                     }
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if widgets::ghost_button(
                         ui,
                         app.t("Find duplicate songs", "查找重复歌曲"),
                         Some(Icon::Search),
                         palette,
                     )
-                    .on_hover_text(app.t(
-                        "Matches normalised title and artist with a similar length.",
-                        "按规范化标题、艺术家与相近时长匹配。",
-                    ))
                     .clicked()
                     {
                         app.open_duplicates();
@@ -2741,8 +2456,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     }
                 });
             });
-            }
-            if active_tab == SettingsTab::General {
+        }
+        if active_tab == SettingsTab::General {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Playback", "播放"), "");
@@ -2752,10 +2467,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Gapless playback", "无缝播放"),
-                    app.t(
-                        "Queue the next file before this one ends.",
-                        "在当前歌曲结束前预载下一首。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut gapless, palette).clicked() {
                             app.state.settings.gapless = gapless;
@@ -2768,10 +2479,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Previous button", "上一首按钮"),
-                    app.t(
-                        "Always go back, or restart after 10 seconds.",
-                        "总是上一首，或播放超过 10 秒后重播。",
-                    ),
                     |ui| {
                         let labels = [
                             (app.t("Restart after 10s", "10 秒后重播"), !prev_always),
@@ -2789,10 +2496,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Fade in on play", "播放时淡入"),
-                    app.t(
-                        "Off. The original's default is 0 ms.",
-                        "关闭。原应用默认 0 毫秒。",
-                    ),
                     |ui| {
                         let response = ui.add(
                             egui::Slider::new(&mut fade_in, 0..=FADE_MAX_MS)
@@ -2810,10 +2513,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Fade out on pause", "暂停时淡出"),
-                    app.t(
-                        "Off. The original's default is 0 ms.",
-                        "关闭。原应用默认 0 毫秒。",
-                    ),
                     |ui| {
                         let response = ui.add(
                             egui::Slider::new(&mut fade_out, 0..=FADE_MAX_MS)
@@ -2831,10 +2530,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Queue name conflict", "队列同名时"),
-                    app.t(
-                        "When creating a queue with an existing name.",
-                        "新建同名队列时的处理方式。",
-                    ),
                     |ui| {
                         // `jl1.i1()`: value 0 = Replace, value 1 = Merge.
                         let labels = [
@@ -2862,10 +2557,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Play counts after", "计入播放的阈值"),
-                    app.t(
-                        "A play is counted after this much of a track.",
-                        "播放到该比例后计入一次播放。",
-                    ),
                     |ui| {
                         for value in [10u32, 30, 50, 90] {
                             if widgets::chip(
@@ -2887,10 +2578,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Remember queue positions", "记住队列位置"),
-                    app.t(
-                        "Return to each queue where you left it.",
-                        "切换队列时回到上次播放位置。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut resume, palette).clicked() {
                             app.state.settings.resume_other_queues = resume;
@@ -2903,10 +2590,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Jump to the next queue", "跳转到下一个队列"),
-                    app.t(
-                        "When one queue ends, continue into the next.",
-                        "一个队列结束后继续播放下一个。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut jump, palette).clicked() {
                             app.state.settings.jump_queues = jump;
@@ -2915,56 +2598,43 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
-            }
-            if active_tab == SettingsTab::Lyrics {
+        }
+        if active_tab == SettingsTab::Lyrics {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
-                common::section_title(
-                    ui,
-                    palette,
-                    app.t("Lyrics", "歌词"),
-                    app.t(
-                        "Timed lyrics in the now-playing panel. Each song keeps its own offset.",
-                        "正在播放页的同步歌词。每首歌单独保存偏移。",
-                    ),
-                );
+                common::section_title(ui, palette, app.t("Lyrics", "歌词"), "");
                 ui.add_space(6.0);
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Restore defaults", "恢复默认"),
+                    Some(Icon::Refresh),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.reset_lyrics_appearance();
+                }
+                ui.add_space(4.0);
                 let mut font_size = app.state.settings.lyrics_font_size;
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Font size", "字号"),
-                    app.t(
-                        "Base size for lyric lines; the active line is slightly larger.",
-                        "歌词基础字号；当前行略大。",
-                    ),
-                    |ui| {
-                        let response = ui.add(
-                            egui::Slider::new(&mut font_size, 10.0..=24.0)
-                                .step_by(0.5)
-                                .suffix(" px"),
-                        );
-                        if response.changed() {
-                            app.state.settings.lyrics_font_size = font_size;
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Font size", "字号"), |ui| {
+                    let response = ui.add(
+                        egui::Slider::new(&mut font_size, 10.0..=24.0)
+                            .step_by(0.5)
+                            .suffix(" px"),
+                    );
+                    if response.changed() {
+                        app.state.settings.lyrics_font_size = font_size;
+                        app.mark_dirty();
+                    }
+                });
                 let mut opacity = app.state.settings.lyrics_opacity;
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Opacity", "透明度"),
-                    app.t("Text opacity for lyric lines.", "歌词文字的透明度。"),
-                    |ui| {
-                        let response =
-                            ui.add(egui::Slider::new(&mut opacity, 30..=100).suffix(" %"));
-                        if response.changed() {
-                            app.state.settings.lyrics_opacity = opacity;
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Opacity", "透明度"), |ui| {
+                    let response = ui.add(egui::Slider::new(&mut opacity, 30..=100).suffix(" %"));
+                    if response.changed() {
+                        app.state.settings.lyrics_opacity = opacity;
+                        app.mark_dirty();
+                    }
+                });
                 ui.add_space(2.0);
                 let alpha = ((opacity as f32 / 100.0) * 255.0).round() as u8;
                 ui.label(
@@ -2980,8 +2650,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             });
             ui.add_space(12.0);
             online_lyrics_card(app, ui, palette);
-            }
-            if active_tab == SettingsTab::General {
+        }
+        if active_tab == SettingsTab::General {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Audio", "音频"), "");
@@ -2991,10 +2661,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("ReplayGain volume", "ReplayGain 音量"),
-                    app.t(
-                        "Use embedded track gain tags when present.",
-                        "读取文件中的音量标签。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut normalize, palette).clicked() {
                             app.state.settings.normalize = normalize;
@@ -3007,10 +2673,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Equalizer per device", "按设备保存均衡器"),
-                    app.t(
-                        "Keep separate curves for speakers and headphones.",
-                        "为扬声器和耳机保存不同的曲线。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut per_device, palette).clicked() {
                             app.state.settings.eq_per_device = per_device;
@@ -3023,10 +2685,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Audio visualizer", "音频可视化"),
-                    app.t(
-                        "Show a 16-band spectrum measured from the decoded signal. Paused playback freezes it.",
-                        "显示来自解码音频的 16 段频谱。暂停时冻结。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut visualizer, palette).clicked() {
                             app.state.settings.audio_visualizer = visualizer;
@@ -3035,29 +2693,17 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
-            }
-            if active_tab == SettingsTab::Desktop {
+        }
+        if active_tab == SettingsTab::Desktop {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
-                common::section_title(
-                    ui,
-                    palette,
-                    app.t("Desktop integration", "桌面集成"),
-                    app.t(
-                        "Tray icon and system-wide shortcuts for the Windows build.",
-                        "Windows 版的托盘图标与系统级快捷键。",
-                    ),
-                );
+                common::section_title(ui, palette, app.t("Desktop integration", "桌面集成"), "");
                 ui.add_space(6.0);
                 let mut close_to_tray = app.state.settings.close_to_tray;
                 setting_row(
                     ui,
                     palette,
                     app.t("Close to tray", "关闭到托盘"),
-                    app.t(
-                        "The close button hides the window and playback keeps running.",
-                        "点击关闭按钮后隐藏窗口，音乐继续播放。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut close_to_tray, palette).clicked() {
                             app.state.settings.close_to_tray = close_to_tray;
@@ -3070,10 +2716,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Minimize to tray", "最小化到托盘"),
-                    app.t(
-                        "Minimizing also removes the taskbar button.",
-                        "最小化时同时隐藏任务栏按钮。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut minimize_to_tray, palette).clicked() {
                             app.state.settings.minimize_to_tray = minimize_to_tray;
@@ -3082,46 +2724,24 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
                 let mut global_hotkeys = app.state.settings.global_hotkeys;
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Global hotkeys", "全局热键"),
-                    app.t(
-                        "Control playback while another app is focused.",
-                        "在其他应用获得焦点时控制播放。",
-                    ),
-                    |ui| {
-                        if widgets::toggle_switch(ui, &mut global_hotkeys, palette).clicked() {
-                            app.state.settings.global_hotkeys = global_hotkeys;
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Global hotkeys", "全局热键"), |ui| {
+                    if widgets::toggle_switch(ui, &mut global_hotkeys, palette).clicked() {
+                        app.state.settings.global_hotkeys = global_hotkeys;
+                        app.mark_dirty();
+                    }
+                });
                 let mut desktop_lyrics = app.state.settings.desktop_lyrics;
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Desktop lyrics", "桌面歌词"),
-                    app.t(
-                        "A borderless always-on-top overlay: current line on the left, next line on the right. Unlocked, resize the window or scroll over it to scale the lyrics and controls together, with no fixed minimum or maximum; long lines still shrink to show in full.",
-                        "无边框置顶歌词浮窗：当前行靠左、下一行靠右。解锁后可拖大/拖小窗口或滚动滚轮，歌词和按钮会一起缩放，不设固定最小或最大尺寸；长歌词仍会自动缩小以完整显示。",
-                    ),
-                    |ui| {
-                        if widgets::toggle_switch(ui, &mut desktop_lyrics, palette).clicked() {
-                            app.state.settings.desktop_lyrics = desktop_lyrics;
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Desktop lyrics", "桌面歌词"), |ui| {
+                    if widgets::toggle_switch(ui, &mut desktop_lyrics, palette).clicked() {
+                        app.state.settings.desktop_lyrics = desktop_lyrics;
+                        app.mark_dirty();
+                    }
+                });
                 let mut lyrics_locked = app.state.settings.desktop_lyrics_locked;
                 setting_row(
                     ui,
                     palette,
                     app.t("Lock desktop lyrics", "锁定桌面歌词"),
-                    app.t(
-                        "Hide the card, frame and toolbar, prevent dragging and let clicks pass through. Hover the lyrics and click the small lock pill that appears, or use the tray menu or this switch, to unlock.",
-                        "隐藏卡片、边框和工具栏、禁止拖动，并让鼠标点击穿透窗口。将鼠标移到歌词上会出现小锁按钮，点击它、使用托盘菜单或此开关解锁。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut lyrics_locked, palette).clicked() {
                             app.state.settings.desktop_lyrics_locked = lyrics_locked;
@@ -3134,10 +2754,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Desktop lyric size", "桌面歌词字号"),
-                    app.t(
-                        "Size of the active line at 900×190; resizing or scrolling the unlocked window scales the lyrics and buttons together, and long lines still shrink to fit.",
-                        "900×190 窗口下的当前行字号；缩放解锁窗口会让歌词和按钮一起放大或缩小，长歌词仍会缩小以完整显示。",
-                    ),
                     |ui| {
                         ui.horizontal(|ui| {
                             if ui
@@ -3170,13 +2786,20 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         });
                     },
                 );
-                let default_unplayed = Color32::from_rgb(0xF8, 0xF3, 0xEA);
+                let [default_played_r, default_played_g, default_played_b] =
+                    crate::model::DEFAULT_DESKTOP_LYRIC_PLAYED_COLOR;
+                let default_played =
+                    Color32::from_rgb(default_played_r, default_played_g, default_played_b);
+                let [default_unplayed_r, default_unplayed_g, default_unplayed_b] =
+                    crate::model::DEFAULT_DESKTOP_LYRIC_UNPLAYED_COLOR;
+                let default_unplayed =
+                    Color32::from_rgb(default_unplayed_r, default_unplayed_g, default_unplayed_b);
                 let mut played = app
                     .state
                     .settings
                     .desktop_lyrics_played_color
                     .map(|[r, g, b]| Color32::from_rgb(r, g, b))
-                    .unwrap_or(palette.accent);
+                    .unwrap_or(default_played);
                 let mut unplayed = app
                     .state
                     .settings
@@ -3187,10 +2810,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Played lyric color", "已播放歌词颜色"),
-                    app.t(
-                        "The sung part of the active line. Follows the theme accent until you pick a colour.",
-                        "当前行已经唱过的部分；未自定义前跟随主题强调色。",
-                    ),
                     |ui| {
                         if ui.color_edit_button_srgba(&mut played).changed() {
                             played = Color32::from_rgb(played.r(), played.g(), played.b());
@@ -3201,10 +2820,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         if app.state.settings.desktop_lyrics_played_color.is_some()
                             && ui
                                 .small_button("↺")
-                                .on_hover_text(app.t(
-                                    "Follow the theme accent",
-                                    "恢复跟随主题强调色",
-                                ))
+                                .on_hover_text(app.t("Restore default", "恢复默认颜色"))
                                 .clicked()
                         {
                             app.state.settings.desktop_lyrics_played_color = None;
@@ -3216,10 +2832,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     ui,
                     palette,
                     app.t("Remaining lyric color", "未播放歌词颜色"),
-                    app.t(
-                        "The part still to sing and the next line.",
-                        "当前行还没唱到的部分，以及下一行。",
-                    ),
                     |ui| {
                         if ui.color_edit_button_srgba(&mut unplayed).changed() {
                             unplayed = Color32::from_rgb(unplayed.r(), unplayed.g(), unplayed.b());
@@ -3230,7 +2842,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         if app.state.settings.desktop_lyrics_unplayed_color.is_some()
                             && ui
                                 .small_button("↺")
-                                .on_hover_text(app.t("Use warm white", "恢复暖白色"))
+                                .on_hover_text(app.t("Restore default", "恢复默认颜色"))
                                 .clicked()
                         {
                             app.state.settings.desktop_lyrics_unplayed_color = None;
@@ -3245,32 +2857,14 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                 lyrics_color_preview(ui, &preview, played, unplayed, 18.0);
                 ui.add_space(2.0);
                 let mut mini_player = app.state.settings.mini_player;
-                setting_row(
-                    ui,
-                    palette,
-                    app.t("Mini player", "迷你播放器"),
-                    app.t(
-                        "A small always-on-top window with transport and seek.",
-                        "带播放控制和进度条的小型置顶窗口。",
-                    ),
-                    |ui| {
-                        if widgets::toggle_switch(ui, &mut mini_player, palette).clicked() {
-                            app.state.settings.mini_player = mini_player;
-                            app.mark_dirty();
-                        }
-                    },
-                );
+                setting_row(ui, palette, app.t("Mini player", "迷你播放器"), |ui| {
+                    if widgets::toggle_switch(ui, &mut mini_player, palette).clicked() {
+                        app.state.settings.mini_player = mini_player;
+                        app.mark_dirty();
+                    }
+                });
                 if cfg!(target_os = "windows") {
                     ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(app.t(
-                            "Available even when Lilt is in the tray:",
-                            "Lilt 在托盘后台时同样生效：",
-                        ))
-                        .size(10.5)
-                        .color(palette.muted),
-                    );
-                    ui.add_space(2.0);
                     for (keys, label) in [
                         ("Ctrl + Alt + Space", app.t("Play / pause", "播放 / 暂停")),
                         ("Ctrl + Alt + ←", app.t("Previous track", "上一首")),
@@ -3289,15 +2883,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                             });
                         });
                     }
-                } else {
-                    ui.label(
-                        RichText::new(app.t(
-                            "Tray integration is available in the Windows build.",
-                            "托盘集成仅在 Windows 版提供。",
-                        ))
-                        .size(10.5)
-                        .color(palette.muted),
-                    );
                 }
                 if let Some(error) = &app.desktop_error {
                     ui.add_space(4.0);
@@ -3319,7 +2904,10 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         egui::Label::new(
                             RichText::new(format!(
                                 "{} {error}",
-                                app.t("Some shortcuts could not be registered:", "部分快捷键注册失败：")
+                                app.t(
+                                    "Some shortcuts could not be registered:",
+                                    "部分快捷键注册失败："
+                                )
                             ))
                             .size(10.5)
                             .color(palette.warn),
@@ -3333,7 +2921,10 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                         egui::Label::new(
                             RichText::new(format!(
                                 "{} {error}",
-                                app.t("Windows media controls unavailable:", "Windows 媒体控制不可用：")
+                                app.t(
+                                    "Windows media controls unavailable:",
+                                    "Windows 媒体控制不可用："
+                                )
                             ))
                             .size(10.5)
                             .color(palette.warn),
@@ -3342,29 +2933,12 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     );
                 }
             });
-            }
-            if active_tab == SettingsTab::Data {
+        }
+        if active_tab == SettingsTab::Data {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
-                common::section_title(
-                    ui,
-                    palette,
-                    app.t("Backup & restore", "备份与恢复"),
-                    app.t(
-                        "One local JSON file with playlists, queues, favourites, lyrics, bookmarks and settings.",
-                        "一个本地 JSON 文件，包含歌单、队列、收藏、歌词、书签与设置。",
-                    ),
-                );
+                common::section_title(ui, palette, app.t("Backup & restore", "备份与恢复"), "");
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(app.t(
-                        "The backup never includes audio files or the scanned library index. Restoring replaces the user data on this device and rescans the folders.",
-                        "备份不包含音频文件和扫描索引。恢复会替换本机的用户数据，并重新扫描文件夹。",
-                    ))
-                    .size(10.5)
-                    .color(palette.muted),
-                );
-                ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if widgets::primary_button(
                         ui,
@@ -3390,25 +2964,13 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             });
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
-                common::section_title(
-                    ui,
-                    palette,
-                    app.t("Developer", "开发者"),
-                    app.t(
-                        "Diagnostics. Leave this off for normal use.",
-                        "诊断选项，正常使用时保持关闭。",
-                    ),
-                );
+                common::section_title(ui, palette, app.t("Developer", "开发者"), "");
                 ui.add_space(6.0);
                 let mut developer_mode = app.state.settings.developer_mode;
                 setting_row(
                     ui,
                     palette,
                     app.t("Developer mode", "开发者模式"),
-                    app.t(
-                        "Show a console window for diagnostics. Closing it does not stop playback.",
-                        "显示用于诊断的控制台窗口。关闭控制台不会停止播放。",
-                    ),
                     |ui| {
                         if widgets::toggle_switch(ui, &mut developer_mode, palette).clicked() {
                             app.state.settings.developer_mode = developer_mode;
@@ -3424,8 +2986,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     },
                 );
             });
-            }
-            if active_tab == SettingsTab::About {
+        }
+        if active_tab == SettingsTab::About {
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("About", "关于"), "");
@@ -3434,14 +2996,6 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                     RichText::new(format!("Lilt {}", APP_VERSION))
                         .font(display_font(15.0))
                         .color(palette.text),
-                );
-                ui.label(
-                    RichText::new(app.t(
-                        "A local music player. Audio stays on this device; online lyrics are optional and can be turned off.",
-                        "本地音乐播放器。音频只保存在本机；在线歌词可选，可随时关闭。",
-                    ))
-                    .size(11.0)
-                    .color(palette.muted),
                 );
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
@@ -3481,8 +3035,8 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
                 });
                 let _ = compact;
             });
-            }
-        });
+        }
+    });
     if rescan {
         app.start_scan();
     }
@@ -3490,15 +3044,7 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
 
 fn sound_output_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     card_frame(palette).show(ui, |ui| {
-        common::section_title(
-            ui,
-            palette,
-            app.t("Sound output", "声音输出"),
-            app.t(
-                "Pick the speaker or headphones that should make sound.",
-                "选择真正发声的扬声器或耳机。",
-            ),
-        );
+        common::section_title(ui, palette, app.t("Sound output", "声音输出"), "");
         ui.add_space(8.0);
         let mut chosen_device = app.state.settings.output_device.clone();
         let default_name = AudioEngine::default_output_device_name()
@@ -3511,41 +3057,32 @@ fn sound_output_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         };
         let mut test_output = false;
         let devices = app.output_devices.clone();
-        setting_row(
-            ui,
-            palette,
-            app.t("Device", "输出设备"),
-            app.t(
-                "If music is silent, choose another device and press Test.",
-                "如果没有声音，换一个设备再点“试听”。",
-            ),
-            |ui| {
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("sound_output_device_top")
-                        .selected_text(current_label.clone())
-                        .width(210.0)
-                        .show_ui(ui, |ui| {
+        setting_row(ui, palette, app.t("Device", "输出设备"), |ui| {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("sound_output_device_top")
+                    .selected_text(current_label.clone())
+                    .width(210.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut chosen_device,
+                            String::new(),
+                            default_label.clone(),
+                        );
+                        for device in &devices {
                             ui.selectable_value(
                                 &mut chosen_device,
-                                String::new(),
-                                default_label.clone(),
+                                device.clone(),
+                                device.as_str(),
                             );
-                            for device in &devices {
-                                ui.selectable_value(
-                                    &mut chosen_device,
-                                    device.clone(),
-                                    device.as_str(),
-                                );
-                            }
-                        });
-                    if widgets::ghost_button(ui, app.t("Test", "试听"), Some(Icon::Volume), palette)
-                        .clicked()
-                    {
-                        test_output = true;
-                    }
-                });
-            },
-        );
+                        }
+                    });
+                if widgets::ghost_button(ui, app.t("Test", "试听"), Some(Icon::Volume), palette)
+                    .clicked()
+                {
+                    test_output = true;
+                }
+            });
+        });
         if chosen_device != app.state.settings.output_device {
             app.set_output_device(chosen_device);
         }

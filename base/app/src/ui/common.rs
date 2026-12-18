@@ -1740,26 +1740,16 @@ pub fn segmented(ui: &mut Ui, palette: &Palette, labels: &[(&str, bool)]) -> Opt
     clicked
 }
 
-pub fn setting_row(
-    ui: &mut Ui,
-    palette: &Palette,
-    title: &str,
-    subtitle: &str,
-    control: impl FnOnce(&mut Ui),
-) {
+pub fn setting_row(ui: &mut Ui, palette: &Palette, title: &str, control: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         let control_width = 260.0;
         let text_width = (ui.available_width() - control_width).max(150.0);
         ui.allocate_ui_with_layout(
-            Vec2::new(text_width, 46.0),
+            Vec2::new(text_width, 34.0),
             Layout::top_down(Align::LEFT),
             |ui| {
-                ui.add_space(5.0);
+                ui.add_space(2.0);
                 ui.label(RichText::new(title).size(12.8).color(palette.text).strong());
-                if !subtitle.is_empty() {
-                    ui.add_space(1.0);
-                    ui.label(RichText::new(subtitle).size(10.5).color(palette.muted));
-                }
             },
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

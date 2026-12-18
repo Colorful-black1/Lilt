@@ -72,7 +72,7 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 
 ## Put it on a phone
 
-1. Copy `app/Lilt-0.2.5-debug.apk` to the phone by USB or a local file transfer.
+1. Copy `app/Lilt-0.2.6-debug.apk` to the phone by USB or a local file transfer.
 2. Tap the file in the phone's file manager. If Android asks, allow that file manager to
    install unknown apps.
 3. Open Lilt and allow audio access. The first scan starts automatically; the refresh
@@ -272,16 +272,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   a version updates every surface and keeps the per-song offset. Fetched text is
   converted from Traditional to Simplified Chinese by default (the shared
   `assets/zh_t2s.tsv` table), and NetEase/QQ translations are stored as `//` lines and
-  shown smaller under each line in the full-lyrics screen. When every service has nothing,
-  the lyrics panel offers a manual **AI lyrics** button. The prompt asks for a draft LRC
-  with approximate timestamps rather than requiring web search or verified timing, and
-  short copyright refusals are reported as errors. AI output is previewed and validated
-  before saving. Settings has a master switch, a preferred-source selector,
-  simplified/translation switches, OpenAI-compatible provider/model fields, model
-  fetching, an encrypted API key (Android Keystore) and a cache clear button. Room v10
-  adds `lyrics.provider`; the migration clears the old lookup state so cached misses do not
-  block the new providers. Only title, artist, album and duration are sent; audio files and
-  paths never leave the device.
+  shown smaller under each line in the full-lyrics screen. Settings has a master switch,
+  a preferred-source selector, simplified/translation switches and a cache clear button.
+  Room v10 adds `lyrics.provider`; the migration clears the old lookup state so cached
+  misses do not block the new providers. Only title, artist, album and duration are sent;
+  audio files and paths never leave the device.
 - **Lyric timing and display** are adjustable. Each song keeps its own offset (`-500`,
   `-100`, `+100`, `+500` ms and reset, limited to ±60 s); positive values delay the lyrics.
   The player, full-screen lyrics and lock screen all fill the active line by its elapsed
@@ -424,16 +419,14 @@ wake lock, `SYSTEM_ALERT_WINDOW` for floating lyrics and the automatic lock-scre
 and `INTERNET` plus `ACCESS_NETWORK_STATE` for the optional online lyrics feature. The
 overlay permission is optional, is only requested when the user turns the feature on, and
 is never needed for playback. Online lyrics are optional and can be turned off in Settings;
-the app sends only
-the track title, artist, album and duration to LRCLIB or the configured AI endpoint. It
-contains no advertising, analytics or crash-reporting SDK. The AI key is encrypted with an
-Android Keystore AES key and is excluded from backups. Media3 also declares
-`ACCESS_NETWORK_STATE`; Lilt now keeps it for the online lyrics feature.
+the app sends only the track title, artist, album and duration to NetEase, QQ Music or
+LRCLIB. It contains no advertising, analytics or crash-reporting SDK. Media3 also
+declares `ACCESS_NETWORK_STATE`; Lilt keeps it for the online lyrics feature.
 
 ## Verification in this workspace
 
 - `./gradlew assembleDebug` passes and produces the APK above.
-- `./gradlew testDebugUnitTest` passes 99 unit tests for M3U round trips, path imports,
+- `./gradlew testDebugUnitTest` passes unit tests for M3U round trips, path imports,
   include/exclude filtering, album/artist grouping, sorting, search grouping, the letter
   index, filename tag fallback and track-prefix handling, LRC parsing, lyric offsets,
   wrapped-line karaoke fill fractions, floating lyric line windows and font clamping, widget
@@ -441,15 +434,13 @@ Android Keystore AES key and is excluded from backups. Media3 also declares
   reference resolution, A-B loop bounds, stop-after bounds, playhead projection between
   controller samples, duplicate grouping, missing-reference grouping, EQ curves/profiles,
   queue resume positions, list reordering, virtual tag merging, online lyric
-  matching/cleanup, draft AI prompt/refusal handling, base URL normalization, the
-  OpenAI-compatible HTTP client and playback-session JSON round trips.
+  matching/cleanup and playback-session JSON round trips.
 - `./gradlew connectedDebugAndroidTest` passes the Room 1→2, 2→3, 3→4, 4→5, 5→6, 6→7,
   7→8 and 8→9 migration tests on an Android 15 emulator.
 - The APK was installed on an Android 15 emulator and the main flow was exercised; see
   `../checks/filename-tag-fallback/README.md` for filename-derived artist/title evidence,
-  `../checks/ai-lyrics-prompt-fix/README.md` for the draft AI prompt and live endpoint
-  check, `../checks/round-8-b-online-lyrics-android/README.md` for automatic LRCLIB lookup,
-  candidate selection, AI preview/save and the manifest permission dump,
+  `../checks/round-8-b-online-lyrics-android/README.md` for automatic LRCLIB lookup,
+  candidate selection and the manifest permission dump,
   `../checks/round-7-d/README.md` for stop-after and duplicate-song evidence,
   `../checks/round-7-c/README.md` for A-B loop and missing-file re-link evidence,
   `../checks/round-7-b/README.md` for backup export, restore confirmation and restored

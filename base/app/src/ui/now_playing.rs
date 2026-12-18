@@ -567,9 +567,6 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         if lyrics_offset_ms != app.lyrics_offset_for(key) {
             app.set_lyrics_offset(key, lyrics_offset_ms);
         }
-        if lyric_actions.start_ai {
-            app.start_ai_lyrics(key);
-        }
         if lyric_actions.retry {
             app.retry_lyrics_for(key);
         }
@@ -937,7 +934,6 @@ fn left_column(
 
 #[derive(Default)]
 struct LyricActions {
-    start_ai: bool,
     retry: bool,
     candidates: bool,
 }
@@ -1841,7 +1837,6 @@ fn empty_lyrics(
     };
     match status {
         LyricsStatus::Fetching => spinner(app.t("Looking up lyrics…", "正在获取歌词…")),
-        LyricsStatus::AiFetching => spinner(app.t("Asking the AI provider…", "正在请求 AI…")),
         LyricsStatus::NotFound => {
             ui.label(
                 RichText::new(app.t(
@@ -1889,18 +1884,10 @@ fn empty_lyrics(
                 )
                 .wrap(),
             );
-            ui.horizontal_wrapped(|ui| {
-                if widgets::ghost_button(ui, app.t("Retry", "重试"), Some(Icon::Refresh), op)
-                    .clicked()
-                {
-                    actions.retry = true;
-                }
-                if widgets::ghost_button(ui, app.t("AI lyrics", "AI 获取"), Some(Icon::Sparkle), op)
-                    .clicked()
-                {
-                    actions.start_ai = true;
-                }
-            });
+            if widgets::ghost_button(ui, app.t("Retry", "重试"), Some(Icon::Refresh), op).clicked()
+            {
+                actions.retry = true;
+            }
         }
         LyricsStatus::Idle => {
             ui.label(
@@ -1920,18 +1907,6 @@ fn empty_lyrics(
             RichText::new(app.t(
                 "Online lyrics are off. Enable them in Settings.",
                 "在线歌词已关闭，可在设置中开启。",
-            ))
-            .size(10.0)
-            .color(ink_muted),
-        );
-    } else if !app.ai_key_saved
-        && !matches!(status, LyricsStatus::Fetching | LyricsStatus::AiFetching)
-    {
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(app.t(
-                "AI fallback needs an API key in Settings.",
-                "AI 兜底需要先在设置中填写 API Key。",
             ))
             .size(10.0)
             .color(ink_muted),
@@ -1961,12 +1936,6 @@ fn online_actions(
             .clicked()
         {
             actions.candidates = true;
-        }
-        if app.ai_key_saved
-            && widgets::ghost_button(ui, app.t("AI lyrics", "AI 获取"), Some(Icon::Sparkle), op)
-                .clicked()
-        {
-            actions.start_ai = true;
         }
         if widgets::ghost_button(
             ui,

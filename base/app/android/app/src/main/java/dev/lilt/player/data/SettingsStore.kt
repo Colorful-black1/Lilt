@@ -3,12 +3,9 @@ package dev.lilt.player.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import dev.lilt.player.library.AiConfig
 import dev.lilt.player.library.FLOATING_WIDTH_DEFAULT_DP
-import dev.lilt.player.library.findAiProvider
 import dev.lilt.player.library.clampFloatingFontSize
 import dev.lilt.player.library.clampFloatingWidthDp
-import dev.lilt.player.library.normalizeBaseUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -101,15 +98,6 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getBoolean("lyrics_simplified", true))
     val lyricsTranslation: StateFlow<Boolean> =
         MutableStateFlow(prefs.getBoolean("lyrics_translation", true))
-    val aiProvider: StateFlow<String> =
-        MutableStateFlow(prefs.getString("ai_provider", "deepseek") ?: "deepseek")
-    val aiBaseUrl: StateFlow<String> =
-        MutableStateFlow(prefs.getString("ai_base_url", "https://api.deepseek.com/v1") ?: "")
-    val aiModel: StateFlow<String> =
-        MutableStateFlow(prefs.getString("ai_model", "deepseek-v4-pro") ?: "")
-    private val secrets = SecretStore(context)
-    private val aiKeyState = MutableStateFlow(secrets.hasApiKey())
-    val aiKeySaved: StateFlow<Boolean> = aiKeyState
 
     /**
      * The overlay service and the app share one preferences file. The service
@@ -168,6 +156,15 @@ class SettingsStore(context: Context) {
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+        // Removing the AI fallback also discards its old configuration and key.
+        val staleKeys = prefs.all.keys.filter { it.startsWith("ai_") }
+        if (staleKeys.isNotEmpty()) {
+            prefs.edit { staleKeys.forEach { remove(it) } }
+        }
+        runCatching {
+            val secrets = context.getSharedPreferences("lilt_secrets", Context.MODE_PRIVATE)
+            if (secrets.all.isNotEmpty()) secrets.edit { clear() }
+        }
     }
 
     fun setLanguage(value: String) {
@@ -376,54 +373,22 @@ class SettingsStore(context: Context) {
         (onlineLyrics as MutableStateFlow).value = value
     }
 
-    fun setAiProvider(id: String) {
-        val preset = findAiProvider(id)
+    /** Resets lyric appearance without touching online/fetch switches. */
+    fun resetLyricsAppearance() {
         prefs.edit {
-            putString("ai_provider", preset.id)
-            putString("ai_base_url", preset.baseUrl)
-            putString("ai_model", preset.models.firstOrNull() ?: "")
+            putFloat("lyrics_font_size", 15f)
+            putFloat("lyrics_opacity", 1f)
+            putFloat("floating_font_size", 26f)
+            putInt("floating_width_dp", FLOATING_WIDTH_DEFAULT_DP)
+            remove("floating_played_color")
+            remove("floating_unplayed_color")
         }
-        (aiProvider as MutableStateFlow).value = preset.id
-        (aiBaseUrl as MutableStateFlow).value = preset.baseUrl
-        (aiModel as MutableStateFlow).value = preset.models.firstOrNull() ?: ""
-    }
-
-    fun setAiBaseUrl(value: String) {
-        val cleaned = value.trim()
-        prefs.edit { putString("ai_base_url", cleaned) }
-        (aiBaseUrl as MutableStateFlow).value = cleaned
-    }
-
-    fun setAiModel(value: String) {
-        val cleaned = value.trim()
-        prefs.edit { putString("ai_model", cleaned) }
-        (aiModel as MutableStateFlow).value = cleaned
-    }
-
-    fun saveAiKey(value: String): Boolean {
-        val ok = secrets.saveApiKey(value)
-        if (ok) aiKeyState.value = true
-        return ok
-    }
-
-    fun clearAiKey() {
-        secrets.clearApiKey()
-        aiKeyState.value = false
-    }
-
-    fun hasAiKey(): Boolean = secrets.hasApiKey()
-
-    fun aiConfig(): AiConfig? {
-        val key = secrets.loadApiKey() ?: return null
-        val base = normalizeBaseUrl(aiBaseUrl.value) ?: return null
-        val model = aiModel.value.trim()
-        if (model.isEmpty()) return null
-        return AiConfig(
-            provider = aiProvider.value,
-            baseUrl = base,
-            model = model,
-            apiKey = key,
-        )
+        (lyricsFontSize as MutableStateFlow).value = 15f
+        (lyricsOpacity as MutableStateFlow).value = 1f
+        (floatingFontSize as MutableStateFlow).value = 26f
+        (floatingWidthDp as MutableStateFlow).value = FLOATING_WIDTH_DEFAULT_DP
+        (floatingPlayedColor as MutableStateFlow).value = null
+        (floatingUnplayedColor as MutableStateFlow).value = null
     }
 
     fun snapshotForBackup(): BackupSettings = BackupSettings(
@@ -462,9 +427,6 @@ class SettingsStore(context: Context) {
         floatingUnplayedColor = floatingUnplayedColor.value,
         lockScreenPlayer = lockScreenPlayer.value,
         onlineLyrics = onlineLyrics.value,
-        aiProvider = aiProvider.value,
-        aiBaseUrl = aiBaseUrl.value,
-        aiModel = aiModel.value,
     )
 
     /** Applies typed, range-checked values from a backup through the normal setters. */
@@ -506,9 +468,6 @@ class SettingsStore(context: Context) {
         setFloatingUnplayedColor(backup.floatingUnplayedColor)
         setLockScreenPlayer(backup.lockScreenPlayer)
         setOnlineLyrics(backup.onlineLyrics)
-        setAiProvider(backup.aiProvider)
-        setAiBaseUrl(backup.aiBaseUrl)
-        setAiModel(backup.aiModel)
     }
 
     fun setSleepDefaults(

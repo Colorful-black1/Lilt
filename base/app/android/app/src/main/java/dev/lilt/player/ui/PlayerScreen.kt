@@ -124,14 +124,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.lilt.player.AiLyricsUiState
 import dev.lilt.player.LyricsSearchUiState
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.SleepUiState
 import dev.lilt.player.library.INSTRUMENTAL_LYRIC_TEXT
 import dev.lilt.player.library.floatingLyricLines
-import dev.lilt.player.library.inspectLyrics
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
 import dev.lilt.player.library.providerLabel
@@ -166,7 +164,6 @@ fun PlayerScreen(
         .collectAsStateWithLifecycle(initialValue = null)
     val lyricsFetch by remember(state.mediaId) { vm.lyricsFetchFor(state.mediaId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val aiLyrics by vm.aiLyrics.collectAsStateWithLifecycle()
     val lyricsSearch by vm.lyricsSearch.collectAsStateWithLifecycle()
     val sleep by vm.sleep.collectAsStateWithLifecycle()
     val abLoop by vm.abLoop.collectAsStateWithLifecycle()
@@ -750,13 +747,6 @@ fun PlayerScreen(
             },
         )
     }
-    if (aiLyrics.visible) {
-        AiLyricsDialog(
-            state = aiLyrics,
-            onSave = vm::saveAiLyrics,
-            onDismiss = vm::dismissAiLyrics,
-        )
-    }
     if (lyricsSearch.visible) {
         LyricsSearchDialog(
             state = lyricsSearch,
@@ -1165,9 +1155,7 @@ private fun LyricStripLine(text: String, size: Float, color: Color) {
 internal fun LyricsEmptyState(
     fetchState: dev.lilt.player.data.LyricsFetchEntity?,
     onlineLyrics: Boolean,
-    aiKeySaved: Boolean,
     onRetry: () -> Unit,
-    onAi: () -> Unit,
     onCandidates: () -> Unit,
 ) {
     val status = fetchState?.status ?: dev.lilt.player.data.LyricsFetchStatus.IDLE
@@ -1187,20 +1175,6 @@ internal fun LyricsEmptyState(
                 color = muted,
             )
         }
-        dev.lilt.player.data.LyricsFetchStatus.AI_FETCHING -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 2.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                t("Asking the AI provider…", "正在请求 AI…"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
-        }
         dev.lilt.player.data.LyricsFetchStatus.NOT_FOUND -> {
             Text(
                 t(
@@ -1214,7 +1188,6 @@ internal fun LyricsEmptyState(
                 onlineLyrics = onlineLyrics,
                 canChoose = false,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
         }
@@ -1231,7 +1204,6 @@ internal fun LyricsEmptyState(
                 onlineLyrics = onlineLyrics,
                 canChoose = false,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
         }
@@ -1248,7 +1220,6 @@ internal fun LyricsEmptyState(
                 onlineLyrics = onlineLyrics,
                 canChoose = true,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
         }
@@ -1265,7 +1236,6 @@ internal fun LyricsEmptyState(
                 onlineLyrics = onlineLyrics,
                 canChoose = false,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
         }
@@ -1282,7 +1252,6 @@ internal fun LyricsEmptyState(
                 onlineLyrics = onlineLyrics,
                 canChoose = false,
                 onRetry = onRetry,
-                onAi = onAi,
                 onCandidates = onCandidates,
             )
         }
@@ -1296,15 +1265,6 @@ internal fun LyricsEmptyState(
             style = MaterialTheme.typography.labelSmall,
             color = muted,
         )
-    } else if (!aiKeySaved) {
-        Text(
-            t(
-                "AI fallback needs an API key in Settings.",
-                "AI 兜底需要先在设置中填写 API Key。",
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = muted,
-        )
     }
 }
 
@@ -1313,7 +1273,6 @@ internal fun LyricsOnlineActions(
     onlineLyrics: Boolean,
     canChoose: Boolean,
     onRetry: () -> Unit,
-    onAi: () -> Unit,
     onCandidates: () -> Unit,
 ) {
     if (!onlineLyrics) return
@@ -1326,9 +1285,6 @@ internal fun LyricsOnlineActions(
                 Text(t("Choose version", "选择版本"))
             }
         }
-        TextButton(onClick = onAi) {
-            Text(t("AI lyrics", "AI 获取"))
-        }
         TextButton(onClick = onRetry) {
             Text(t("Search again", "重新搜索"))
         }
@@ -1338,8 +1294,7 @@ internal fun LyricsOnlineActions(
 @Composable
 internal fun lyricsSourceLabel(source: String?): String = when (source) {
     "lrclib" -> "LRCLIB"
-    "ai" -> "AI"
-    "user" -> t("Edited", "已编辑")
+    "ai", "user" -> t("Edited", "已编辑")
     else -> t("Local", "本地")
 }
 
@@ -1654,93 +1609,6 @@ private fun SpeedDialog(initial: Float, onDismiss: (Float?) -> Unit) {
         },
         dismissButton = {
             TextButton(onClick = { onDismiss(null) }) { Text(t("Cancel", "取消")) }
-        },
-    )
-}
-
-@Composable
-internal fun AiLyricsDialog(
-    state: AiLyricsUiState,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by remember(state.mediaId, state.text) { mutableStateOf(state.text) }
-    val check = remember(text) { inspectLyrics(text, 0L) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(t("AI lyrics", "AI 歌词")) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp)) {
-                Text(
-                    listOf(state.title, state.provider).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(6.dp))
-                when {
-                    state.loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(t("Asking the AI provider…", "正在请求 AI…"))
-                    }
-                    state.error.isNotBlank() -> Text(
-                        state.error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    else -> {
-                        Text(
-                            t(
-                                "AI results can be incomplete or inaccurate. Check the text before saving. Only LRC with timestamps highlights lines.",
-                                "AI 结果可能不完整或不准确，请检查后再保存。只有带时间轴的 LRC 才能同步高亮。",
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t(
-                                "${check.lines} line(s) · ${if (check.timed) "timed LRC" else "plain text"}",
-                                "${check.lines} 行 · ${if (check.timed) "带时间轴" else "纯文本"}",
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (check.timed) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            modifier = Modifier.fillMaxWidth().height(280.dp),
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                            ),
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (!state.loading && state.error.isBlank()) {
-                TextButton(
-                    onClick = { onSave(text) },
-                    enabled = text.isNotBlank(),
-                ) {
-                    Text(t("Save AI lyrics", "保存 AI 歌词"))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(t("Cancel", "取消"))
-            }
         },
     )
 }
