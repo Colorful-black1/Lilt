@@ -26,7 +26,7 @@ import java.time.LocalDate
 
 sealed interface ScanState {
     data object Idle : ScanState
-    data class Scanning(val seen: Int) : ScanState
+    data class Scanning(val seen: Int, val silent: Boolean = false) : ScanState
     data class Done(val count: Int, val at: Long) : ScanState
     data class Error(val message: String, val permissionDenied: Boolean = false) : ScanState
 }
@@ -176,9 +176,9 @@ class MusicRepository(
         }
     }
 
-    suspend fun scan() = withContext(Dispatchers.IO) {
+    suspend fun scan(silent: Boolean = false) = withContext(Dispatchers.IO) {
         if (!scanMutex.tryLock()) return@withContext
-        scanState.value = ScanState.Scanning(0)
+        scanState.value = ScanState.Scanning(0, silent)
         try {
             val token = System.currentTimeMillis()
             val found = queryMediaStore(token) { chunk ->
@@ -187,7 +187,8 @@ class MusicRepository(
                     music.deleteMissing(chunk.map { it.mediaId })
                 }
                 scanState.value = ScanState.Scanning(
-                    (scanState.value as? ScanState.Scanning)?.seen?.plus(chunk.size) ?: chunk.size
+                    (scanState.value as? ScanState.Scanning)?.seen?.plus(chunk.size) ?: chunk.size,
+                    silent,
                 )
             }
             db.withTransaction {

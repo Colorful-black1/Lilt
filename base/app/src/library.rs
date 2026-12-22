@@ -2,6 +2,7 @@ use crate::model::*;
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -67,6 +68,58 @@ pub fn save_state(state: &Persisted) -> std::io::Result<()> {
     }
     fs::rename(&tmp, &path)?;
     Ok(())
+}
+
+fn library_cache_path() -> PathBuf {
+    data_dir().join("library-cache.json")
+}
+
+#[derive(Serialize, Deserialize)]
+struct LibraryCache {
+    version: u32,
+    roots: Vec<String>,
+    songs: Vec<Song>,
+}
+
+fn load_library_cache_at(path: &Path, roots: &[String]) -> Option<Vec<Song>> {
+    let text = fs::read_to_string(path).ok()?;
+    let cache: LibraryCache = serde_json::from_str(&text).ok()?;
+    (cache.version == 1 && cache.roots == roots).then_some(cache.songs)
+}
+
+fn save_library_cache_at(path: &Path, roots: &[String], songs: &[Song]) -> bool {
+    let cache = LibraryCache {
+        version: 1,
+        roots: roots.to_vec(),
+        songs: songs.to_vec(),
+    };
+    let Ok(text) = serde_json::to_string(&cache) else {
+        return false;
+    };
+    if let Some(parent) = path.parent() {
+        if fs::create_dir_all(parent).is_err() {
+            return false;
+        }
+    }
+    let tmp = path.with_extension("json.tmp");
+    if fs::write(&tmp, text).is_err() {
+        return false;
+    }
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+    fs::rename(&tmp, path).is_ok()
+}
+
+/// Last scanned song metadata for the same library roots. Loading it keeps
+/// startup free of an empty-library scan prompt while the background refresh
+/// rereads tags and picks up file changes.
+pub fn load_library_cache(roots: &[String]) -> Option<Vec<Song>> {
+    load_library_cache_at(&library_cache_path(), roots)
+}
+
+pub fn save_library_cache(roots: &[String], songs: &[Song]) {
+    let _ = save_library_cache_at(&library_cache_path(), roots, songs);
 }
 
 pub fn is_audio(path: &Path) -> bool {
@@ -360,35 +413,7 @@ pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Son
     }
 
     let extra = extras.get(&key).cloned().unwrap_or_default();
-    if let Some(value) = extra.title.as_deref() {
-        if !value.trim().is_empty() {
-            title = value.to_owned();
-        }
-    }
-    if let Some(value) = extra.artist.as_deref() {
-        if !value.trim().is_empty() {
-            artist = value.to_owned();
-        }
-    }
-    if let Some(value) = extra.album.as_deref() {
-        if !value.trim().is_empty() {
-            album = value.to_owned();
-        }
-    }
-    if let Some(value) = extra.genre.as_deref() {
-        genre = value.to_owned();
-    }
-    if let Some(value) = extra.year.as_deref() {
-        year = value.to_owned();
-    }
-    if let Some(value) = extra.track {
-        track = value;
-    }
-    if extra.replay_gain.is_some() {
-        replay_gain = extra.replay_gain;
-    }
-
-    Some(Song {
+    let mut song = Song {
         key,
         path: canonical,
         title,
@@ -407,19 +432,21 @@ pub fn read_song(path: &Path, extras: &HashMap<String, SongExtra>) -> Option<Son
         size: meta.len(),
         modified,
         added,
-        favorite: extra.favorite,
-        favorite_at: favorite_sort_time(extra.favorite, extra.favorite_at, added),
-        play_count: extra.play_count,
-        last_played: extra.last_played,
-        last_position: extra.last_position,
-        lyrics_source: extra.lyrics_source,
-        lyrics_provider: extra.lyrics_provider.clone(),
-        lyrics_autofetch: extra.lyrics_autofetch,
-        lyrics_override: extra.lyrics,
-        cover_path: extra.cover.map(PathBuf::from),
+        favorite: false,
+        favorite_at: 0,
+        play_count: 0,
+        last_played: None,
+        last_position: 0.0,
+        lyrics_source: LyricsSource::Local,
+        lyrics_provider: String::new(),
+        lyrics_autofetch: true,
+        lyrics_override: None,
+        cover_path: None,
         replay_gain,
-        bookmarks: extra.bookmarks,
-    })
+        bookmarks: Vec::new(),
+    };
+    song.apply_extra(&extra);
+    Some(song)
 }
 
 fn parse_gain(text: &str) -> Option<f32> {
@@ -1396,6 +1423,42 @@ mod tests {
         )
         .is_err());
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn library_cache_round_trips_scanned_songs() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("lilt-cache-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join("tone.m4a");
+        fs::copy(source, dir.join("tone.m4a")).unwrap();
+        let roots = vec![dir.to_string_lossy().to_string()];
+        let (mut songs, _) = scan_library(
+            &[dir.clone()],
+            &[],
+            &[],
+            false,
+            &Settings::default(),
+            &HashMap::new(),
+            |_, _| {},
+        )
+        .unwrap();
+        songs[0].favorite = true;
+        let path = dir.join("cache/library-cache.json");
+        assert!(save_library_cache_at(&path, &roots, &songs));
+        let loaded = load_library_cache_at(&path, &roots).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].key, songs[0].key);
+        assert!(loaded[0].favorite);
+        assert!(load_library_cache_at(&path, &["other".to_owned()]).is_none());
+        fs::write(&path, "{broken").unwrap();
+        assert!(load_library_cache_at(&path, &roots).is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

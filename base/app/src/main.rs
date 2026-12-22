@@ -10,6 +10,7 @@ mod i18n;
 mod icon;
 mod icons;
 mod library;
+mod library_watch;
 mod lyrics_fetch;
 mod model;
 mod playback_source;

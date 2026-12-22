@@ -1075,7 +1075,7 @@ impl Persisted {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Song {
     pub key: String,
     pub path: PathBuf,
@@ -1114,6 +1114,50 @@ pub struct Song {
 impl Song {
     pub fn exists(&self) -> bool {
         self.path.is_file()
+    }
+
+    /// Applies user-owned fields on top of the scanned file metadata. Shared
+    /// by a fresh scan and by the startup snapshot so a cached library shows
+    /// the same favourites, tags and lyrics before the silent refresh lands.
+    pub fn apply_extra(&mut self, extra: &SongExtra) {
+        if let Some(value) = extra.title.as_deref() {
+            if !value.trim().is_empty() {
+                self.title = value.to_owned();
+            }
+        }
+        if let Some(value) = extra.artist.as_deref() {
+            if !value.trim().is_empty() {
+                self.artist = value.to_owned();
+            }
+        }
+        if let Some(value) = extra.album.as_deref() {
+            if !value.trim().is_empty() {
+                self.album = value.to_owned();
+            }
+        }
+        if let Some(value) = extra.genre.as_deref() {
+            self.genre = value.to_owned();
+        }
+        if let Some(value) = extra.year.as_deref() {
+            self.year = value.to_owned();
+        }
+        if let Some(value) = extra.track {
+            self.track = value;
+        }
+        if extra.replay_gain.is_some() {
+            self.replay_gain = extra.replay_gain;
+        }
+        self.favorite = extra.favorite;
+        self.favorite_at = favorite_sort_time(extra.favorite, extra.favorite_at, self.added);
+        self.play_count = extra.play_count;
+        self.last_played = extra.last_played;
+        self.last_position = extra.last_position;
+        self.lyrics_source = extra.lyrics_source;
+        self.lyrics_provider = extra.lyrics_provider.clone();
+        self.lyrics_autofetch = extra.lyrics_autofetch;
+        self.lyrics_override = extra.lyrics.clone();
+        self.cover_path = extra.cover.as_ref().map(PathBuf::from);
+        self.bookmarks = extra.bookmarks.clone();
     }
 
     pub fn display_title(&self) -> &str {

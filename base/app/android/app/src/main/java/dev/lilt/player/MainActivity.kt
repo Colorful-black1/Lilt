@@ -3,9 +3,13 @@ package dev.lilt.player
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -150,17 +154,71 @@ private fun LiltRoot(vm: LiltViewModel) {
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val floatingLyrics by vm.floatingLyrics.collectAsStateWithLifecycle()
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val mediaObserver = remember(context) {
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            private fun notifyChanged() {
+                if (hasPermission(context, audioPermission())) vm.onMediaStoreChanged()
+            }
+
+            override fun onChange(selfChange: Boolean) {
+                notifyChanged()
+            }
+
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                notifyChanged()
+            }
+        }
+    }
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                granted = hasPermission(context, audioPermission())
+                val audioGranted = hasPermission(context, audioPermission())
+                granted = audioGranted
                 overlayAllowed = Settings.canDrawOverlays(context)
                 vm.refreshFloatingOverlay()
+                // Coming back from a file manager or settings can carry
+                // MediaStore changes made while the observer was inactive.
+                if (audioGranted) vm.scanSilently()
             }
         }
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(lifecycle, granted) {
+        val resolver = context.contentResolver
+        var observing = false
+
+        fun startObserving() {
+            if (!granted || observing) return
+            resolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                mediaObserver,
+            )
+            observing = true
+        }
+
+        fun stopObserving() {
+            if (!observing) return
+            resolver.unregisterContentObserver(mediaObserver)
+            observing = false
+        }
+
+        startObserving()
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> startObserving()
+                Lifecycle.Event.ON_STOP -> stopObserving()
+                else -> Unit
+            }
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.lifecycle.removeObserver(observer)
+            stopObserving()
+        }
     }
 
     LaunchedEffect(floatingLyrics, overlayAllowed, granted) {
@@ -171,7 +229,7 @@ private fun LiltRoot(vm: LiltViewModel) {
         if (granted) {
             if (needsPermissionScan || vm.scanState.value is ScanState.Idle ||
                 (vm.scanState.value as? ScanState.Error)?.permissionDenied == true
-            ) vm.scan()
+            ) vm.scanSilently()
             needsPermissionScan = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)

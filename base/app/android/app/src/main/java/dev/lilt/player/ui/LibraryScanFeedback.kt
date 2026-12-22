@@ -32,6 +32,10 @@ fun LibraryScanFeedback(
     onRetry: () -> Unit,
 ) {
     if (scan !is ScanState.Scanning && scan !is ScanState.Error) return
+    // Startup, resume and MediaStore refreshes happen behind the library
+    // already on screen. Manual scans and empty-library onboarding keep the
+    // progress strip; errors are always shown.
+    if (scan is ScanState.Scanning && scan.silent) return
     var showDetails by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {

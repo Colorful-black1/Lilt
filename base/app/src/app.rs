@@ -18,6 +18,23 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+/// How long file-system events are collected before one background rescan.
+/// Copying an album emits a burst of create/modify events over a short time.
+const WATCH_DEBOUNCE: Duration = Duration::from_millis(1500);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScanTrigger {
+    Manual,
+    Startup,
+    LibraryChanged,
+}
+
+impl ScanTrigger {
+    fn is_silent(self) -> bool {
+        !matches!(self, Self::Manual)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Toast {
     pub text: String,
@@ -286,6 +303,13 @@ pub struct LiltApp {
     pub last_scan: Option<u64>,
     pub scan_error: Option<String>,
     pub scan_feedback_dismissed: bool,
+    /// Automatic scans update the library without showing progress chrome.
+    pub scan_silent: bool,
+    scan_trigger: Option<ScanTrigger>,
+    pending_scan: Option<ScanTrigger>,
+    library_watcher: Option<crate::library_watch::LibraryWatcher>,
+    watchers_dirty: bool,
+    watch_refresh_at: Option<Instant>,
 
     pub page: Page,
     pub detail: Option<DetailPage>,
@@ -533,6 +557,12 @@ impl LiltApp {
             last_scan: None,
             scan_error: None,
             scan_feedback_dismissed: false,
+            scan_silent: false,
+            scan_trigger: None,
+            pending_scan: None,
+            library_watcher: None,
+            watchers_dirty: true,
+            watch_refresh_at: None,
             page: initial_page,
             detail: None,
             settings_tab: initial_settings_tab,
@@ -650,8 +680,9 @@ impl LiltApp {
             app.state.settings.mini_player_size,
         );
 
+        app.restore_cached_library();
         if app.state.settings.scan_on_start {
-            app.start_scan();
+            app.start_scan_with(ScanTrigger::Startup);
         } else {
             app.current_key = None;
         }
@@ -733,10 +764,57 @@ impl LiltApp {
         });
     }
 
-    pub fn start_scan(&mut self) {
-        if self.scanning {
+    fn restore_cached_library(&mut self) {
+        let Some(mut songs) = library::load_library_cache(&self.state.library_roots) else {
+            return;
+        };
+        if songs.is_empty() {
             return;
         }
+        for song in &mut songs {
+            if let Some(extra) = self.state.songs.get(&song.key) {
+                song.apply_extra(extra);
+            }
+        }
+        self.songs = songs;
+        self.rebuild_groups();
+        let roots: Vec<PathBuf> = self
+            .state
+            .library_roots
+            .iter()
+            .map(|r| canonical_clean(&PathBuf::from(r)))
+            .collect();
+        self.folders = FolderIndex::build(&self.songs, &roots);
+        if self.folder_path.is_none() && roots.len() == 1 {
+            self.folder_path = Some(roots[0].clone());
+        }
+        let active_key = self
+            .state
+            .active_queue()
+            .and_then(|queue| queue.songs.get(queue.index))
+            .cloned();
+        self.current_key = active_key.or_else(|| self.songs.first().map(|song| song.key.clone()));
+    }
+
+    pub fn start_scan(&mut self) {
+        self.start_scan_with(ScanTrigger::Manual);
+    }
+
+    fn start_scan_with(&mut self, trigger: ScanTrigger) {
+        if self.scanning {
+            // Changes made while a scan is running must not be lost. Coalesce
+            // them into one follow-up scan; an explicit request keeps its
+            // visible feedback.
+            self.pending_scan = Some(match (self.pending_scan, trigger) {
+                (Some(ScanTrigger::Manual), _) | (_, ScanTrigger::Manual) => ScanTrigger::Manual,
+                (_, next) => next,
+            });
+            return;
+        }
+        self.begin_scan(trigger);
+    }
+
+    fn begin_scan(&mut self, trigger: ScanTrigger) {
         if self.state.library_roots.is_empty() {
             library::ensure_starter_library(&mut self.state);
         }
@@ -751,10 +829,12 @@ impl LiltApp {
         let only_included = self.state.settings.only_included;
         let settings = self.state.settings.clone();
         let extras = self.state.songs.clone();
-        crate::console::log(format!("Scanning {} root(s)", roots.len()));
+        crate::console::log(format!("Scanning {} root(s) ({trigger:?})", roots.len()));
         let (tx, rx) = channel();
         self.scan_rx = Some(rx);
         self.scanning = true;
+        self.scan_trigger = Some(trigger);
+        self.scan_silent = trigger.is_silent();
         self.scan_seen = 0;
         self.scan_path.clear();
         self.scan_error = None;
@@ -782,6 +862,74 @@ impl LiltApp {
             };
             let _ = tx.send(event);
         });
+    }
+
+    /// Keep one recursive watcher per active library root. The watcher only
+    /// signals changes; the existing scan worker still applies the filters,
+    /// tag reads and duplicate rules.
+    fn sync_library_watcher(&mut self, ctx: &egui::Context) {
+        if !self.watchers_dirty {
+            return;
+        }
+        self.watchers_dirty = false;
+        let roots: Vec<PathBuf> = self
+            .state
+            .library_roots
+            .iter()
+            .map(|root| canonical_clean(&PathBuf::from(root)))
+            .filter(|root| root.is_dir())
+            .collect();
+        if roots.is_empty() {
+            self.library_watcher = None;
+            self.watch_refresh_at = None;
+            return;
+        }
+        if self
+            .library_watcher
+            .as_ref()
+            .is_some_and(|watcher| watcher.watches(&roots))
+        {
+            return;
+        }
+        self.library_watcher = match crate::library_watch::LibraryWatcher::start(&roots, ctx) {
+            Ok(watcher) => Some(watcher),
+            Err(error) => {
+                crate::console::log(format!("Library watch unavailable: {error}"));
+                None
+            }
+        };
+        self.watch_refresh_at = None;
+    }
+
+    fn poll_library_watcher(&mut self, ctx: &egui::Context) {
+        let notices = self
+            .library_watcher
+            .as_ref()
+            .map(|watcher| watcher.drain())
+            .unwrap_or_default();
+        if !notices.is_empty() {
+            let song_paths: Vec<PathBuf> =
+                self.songs.iter().map(|song| song.path.clone()).collect();
+            let relevant = notices.iter().any(|notice| match notice {
+                crate::library_watch::WatchNotice::Rescan => true,
+                crate::library_watch::WatchNotice::Paths(paths) => {
+                    crate::library_watch::paths_affect_library(paths, &song_paths)
+                }
+            });
+            if relevant {
+                self.watch_refresh_at = Some(Instant::now() + WATCH_DEBOUNCE);
+            }
+        }
+        let Some(due) = self.watch_refresh_at else {
+            return;
+        };
+        let now = Instant::now();
+        if now >= due {
+            self.watch_refresh_at = None;
+            self.start_scan_with(ScanTrigger::LibraryChanged);
+        } else {
+            ctx.request_repaint_after(due - now);
+        }
     }
 
     fn poll_scan(&mut self) {
@@ -830,6 +978,11 @@ impl LiltApp {
         }
         if done && !restarted {
             self.scan_rx = None;
+            self.scan_trigger = None;
+            self.scan_silent = false;
+            if let Some(trigger) = self.pending_scan.take() {
+                self.begin_scan(trigger);
+            }
         }
     }
 
@@ -838,15 +991,18 @@ impl LiltApp {
             if let Some(demo) = library::bundled_demo_dir() {
                 self.fallback_attempted = true;
                 self.state.library_roots = vec![demo.to_string_lossy().to_string()];
+                let trigger = self.scan_trigger.unwrap_or(ScanTrigger::Manual);
                 self.scanning = false;
                 self.scan_rx = None;
-                self.start_scan();
+                self.begin_scan(trigger);
                 return true;
             }
         }
         self.songs = songs;
         self.scanning = false;
+        self.watchers_dirty = true;
         self.last_scan = Some(now_secs());
+        library::save_library_cache(&self.state.library_roots, &self.songs);
         crate::console::log(format!(
             "Scan finished: {} songs, {} files seen, {} skipped",
             self.songs.len(),
@@ -4401,6 +4557,9 @@ impl LiltApp {
         // receiver; the worker only sends progress and exits on its own.
         self.scan_rx = None;
         self.scanning = false;
+        self.scan_silent = false;
+        self.scan_trigger = None;
+        self.pending_scan = None;
         if let Some(audio) = &mut self.audio {
             audio.stop();
         }
@@ -6078,6 +6237,8 @@ impl eframe::App for LiltApp {
         self.update_desktop(ctx, frame);
         self.handle_companion_actions(ctx);
         self.update_theme(ctx);
+        self.sync_library_watcher(ctx);
+        self.poll_library_watcher(ctx);
         self.poll_scan();
         self.poll_lyrics_fetch();
         self.update_sleep_timer();

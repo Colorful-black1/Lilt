@@ -9,6 +9,12 @@ pub fn scan_feedback(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     if app.songs.is_empty() || app.scan_feedback_dismissed {
         return;
     }
+    // Startup and file-watch refreshes keep the existing library on screen
+    // without turning the scan into a banner. Only a finish with an error
+    // reaches the branch below; manual rescans keep their progress.
+    if app.scanning && app.scan_silent {
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         if app.scanning {
             ui.spinner();

@@ -58,6 +58,7 @@ import dev.lilt.player.playback.repeatSetting
 import dev.lilt.player.playback.effectiveRepeatMode
 import dev.lilt.player.playback.shuffleEnabled
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +71,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+private const val MEDIA_CHANGE_DEBOUNCE_MS = 900L
 
 data class PlayerUiState(
     val mediaId: Long = -1,
@@ -150,6 +153,10 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = SettingsStore(application)
     private val backupManager by lazy { BackupManager(application) }
     val repository = MusicRepository(application, db, settings)
+    private var scanJob: Job? = null
+    private var pendingSilentScan = false
+    private var pendingManualScan = false
+    private var mediaChangeJob: Job? = null
 
     val songs: StateFlow<List<SongEntity>> = repository.observeSongs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -430,10 +437,48 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Manual rescan: keeps the visible progress feedback. */
     fun scan() {
-        viewModelScope.launch {
-            repository.scan()
-            refreshMissingFiles()
+        requestScan(silent = false)
+    }
+
+    /** Startup, resume and MediaStore refreshes run without scan chrome. */
+    fun scanSilently() {
+        requestScan(silent = true)
+    }
+
+    /** MediaStore can emit a burst while a file is copied; scan once it settles. */
+    fun onMediaStoreChanged() {
+        mediaChangeJob?.cancel()
+        mediaChangeJob = viewModelScope.launch {
+            delay(MEDIA_CHANGE_DEBOUNCE_MS)
+            requestScan(silent = true)
+        }
+    }
+
+    private fun requestScan(silent: Boolean) {
+        if (scanJob?.isActive == true) {
+            if (silent) pendingSilentScan = true else pendingManualScan = true
+            return
+        }
+        scanJob = viewModelScope.launch {
+            var nextSilent = silent
+            while (true) {
+                repository.scan(silent = nextSilent)
+                refreshMissingFiles()
+                if (pendingManualScan) {
+                    pendingManualScan = false
+                    pendingSilentScan = false
+                    nextSilent = false
+                    continue
+                }
+                if (pendingSilentScan) {
+                    pendingSilentScan = false
+                    nextSilent = true
+                    continue
+                }
+                break
+            }
         }
     }
 
