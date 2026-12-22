@@ -5,8 +5,8 @@ use crate::theme::{display_font, mix, with_alpha, Palette};
 use crate::ui::common::{detail_parent, nav_page};
 use crate::widgets;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Ui,
-    UiBuilder, Vec2,
+    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2,
 };
 
 pub fn render(app: &mut LiltApp, ui: &mut Ui) {
@@ -225,58 +225,62 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
         |ui| {
             let right_reserve = if compact { 236.0 } else { 330.0 };
             let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
-            let frame = egui::Frame::NONE
-                .fill(mix(palette.bg, palette.text, 0.045))
-                .stroke(Stroke::new(1.0, mix(palette.bg, palette.text, 0.09)))
-                .corner_radius(9.0)
-                .inner_margin(Margin::symmetric(11, 7));
-            let mut search_rect = None;
-            let mut search_focused = false;
-            frame.show(ui, |ui| {
-                ui.set_width(search_width - 20.0);
-                ui.horizontal(|ui| {
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_min_size(
-                            ui.cursor().min + Vec2::new(0.0, 5.0),
-                            Vec2::splat(15.0),
-                        ),
-                        Icon::Search,
-                        palette.muted,
-                        1.5,
-                    );
-                    ui.add_space(22.0);
-                    let hint = app.t("Search your library", "搜索曲库");
-                    let response = ui.add(
-                        egui::TextEdit::singleline(&mut app.search)
-                            .hint_text(hint)
-                            .frame(egui::Frame::NONE)
-                            .desired_width((search_width - 72.0).max(60.0))
-                            .text_color(palette.text),
-                    );
-                    if response.changed() {
-                        app.search_group = crate::app::SearchGroup::All;
-                    }
-                    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        let query = app.search.trim().to_owned();
-                        app.record_search(&query);
-                    }
-                    if app.search_focus {
-                        response.request_focus();
-                        app.search_focus = false;
-                    }
-                    search_rect = Some(response.rect);
-                    search_focused = response.has_focus();
-                    if !app.search.is_empty() {
-                        if crate::widgets::text_button(ui, "×", palette, false).clicked() {
-                            app.search.clear();
-                        }
-                    }
-                });
-            });
+            let (field_rect, _) =
+                ui.allocate_exact_size(Vec2::new(search_width, 38.0), Sense::hover());
+            let radius = 9.0;
+            ui.painter()
+                .rect_filled(field_rect, radius, mix(palette.bg, palette.text, 0.045));
+            ui.painter().rect_stroke(
+                field_rect,
+                radius,
+                Stroke::new(1.0, mix(palette.bg, palette.text, 0.09)),
+                StrokeKind::Inside,
+            );
+            // Icon, input and clear button share one centered row. The old
+            // layout positioned the icon with a manual pixel offset while the
+            // text edit sized itself, so the placeholder drifted off-centre.
+            let inner_rect = field_rect.shrink2(Vec2::new(11.0, 0.0));
+            let mut field = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(inner_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            field.spacing_mut().item_spacing.x = 0.0;
+            let (icon_rect, _) = field.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
+            icons::paint(field.painter(), icon_rect, Icon::Search, palette.muted, 1.5);
+            field.add_space(8.0);
+            let clear_slot = 24.0;
+            let text_width = (inner_rect.width() - 15.0 - 8.0 - clear_slot).max(40.0);
+            let hint = app.t("Search your library", "搜索曲库");
+            let response = field.add(
+                egui::TextEdit::singleline(&mut app.search)
+                    .hint_text(hint)
+                    .frame(egui::Frame::NONE)
+                    .margin(Margin::symmetric(0, 0))
+                    .desired_width(text_width)
+                    .text_color(palette.text),
+            );
+            if response.changed() {
+                app.search_group = crate::app::SearchGroup::All;
+            }
+            if response.has_focus() && field.input(|i| i.key_pressed(egui::Key::Enter)) {
+                let query = app.search.trim().to_owned();
+                app.record_search(&query);
+            }
+            if app.search_focus {
+                response.request_focus();
+                app.search_focus = false;
+            }
+            let search_focused = response.has_focus();
+            let search_rect = Some(field_rect);
+            if app.search.is_empty() {
+                field.add_space(clear_slot);
+            } else if crate::widgets::text_button(&mut field, "×", palette, false).clicked() {
+                app.search.clear();
+            }
             if search_focused && app.search.trim().is_empty() {
                 if let Some(anchor) = search_rect {
-                    search_history_popup(app, ui.ctx(), palette, anchor);
+                    search_history_popup(app, field.ctx(), palette, anchor);
                 }
             }
 
@@ -732,7 +736,7 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                 ui,
                 Icon::Refresh,
                 34.0,
-                if app.scanning {
+                if app.scanning && !app.scan_silent {
                     palette.accent
                 } else {
                     palette.muted
@@ -774,7 +778,7 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                             ui,
                             Icon::Refresh,
                             24.0,
-                            if app.scanning {
+                            if app.scanning && !app.scan_silent {
                                 palette.accent
                             } else {
                                 palette.muted
@@ -811,7 +815,7 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     .size(9.0)
                     .color(palette.faint),
                 );
-                if app.scanning {
+                if app.scanning && !app.scan_silent {
                     let response = ui.label(
                         RichText::new(format!(
                             "{} {}",
