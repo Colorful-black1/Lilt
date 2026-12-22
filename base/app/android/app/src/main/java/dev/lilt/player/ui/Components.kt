@@ -146,7 +146,6 @@ import dev.lilt.player.PlayerUiState
 import dev.lilt.player.data.PlaylistSummary
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.clampLyricsOffset
-import dev.lilt.player.library.miniPlayerNeighborIds
 import dev.lilt.player.library.miniSwipeDirection
 import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.playback.PlaybackMode
@@ -913,24 +912,19 @@ fun PlayerQueueBar(
     val previousRestarts by remember(previousAlways) {
         derivedStateOf { restartOnPrevious(positionState.value, previousAlways) }
     }
-    val neighbors = remember(state.queueIds, state.index, state.repeatMode) {
-        miniPlayerNeighborIds(
-            queueIds = state.queueIds,
-            index = state.index,
-            repeatAll = state.repeatMode == Player.REPEAT_MODE_ALL,
-        )
-    }
     val nextLabel = t("Next", "下一首")
     val previousLabel = t("Previous", "上一首")
     val restartLabel = t("Restart", "从头播放")
     val currentTrack = MiniTrack(state.mediaId, state.title, state.artist, state.albumId)
-    val nextPreview = neighbors.nextId?.let { id ->
+    // The controller resolves next/previous through Media3's own timeline, so
+    // the preview follows shuffle order and the active repeat mode exactly.
+    val nextPreview = state.nextMediaId?.let { id ->
         songsById[id]?.let { song -> MiniTrackPreview(song.toMiniTrack(), nextLabel) }
     }
     val previousPreview = when {
         previousRestarts && state.mediaId > 0 ->
             MiniTrackPreview(currentTrack, restartLabel, restartsCurrent = true)
-        else -> neighbors.previousId?.let { id ->
+        else -> state.previousMediaId?.let { id ->
             songsById[id]?.let { song -> MiniTrackPreview(song.toMiniTrack(), previousLabel) }
         }
     }
@@ -1113,9 +1107,12 @@ fun MiniPlayer(
                                 flingThresholdPxPerSec = flingThreshold,
                             )
                             val width = trackWidthPx.takeIf { it > 0 }?.toFloat() ?: fallbackWidth
+                            // Offset and target use the drag direction: the
+                            // next strip enters from the right, so committing
+                            // it moves the current strip out to the left.
                             val target = when {
-                                direction > 0 && nextAvailable -> width
-                                direction < 0 && previousAvailable -> -width
+                                direction > 0 && nextAvailable -> -width
+                                direction < 0 && previousAvailable -> width
                                 else -> 0f
                             }
                             settleJob?.cancel()

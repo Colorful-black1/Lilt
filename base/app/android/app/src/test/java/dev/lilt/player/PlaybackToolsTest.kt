@@ -26,15 +26,42 @@ class PlaybackToolsTest {
     }
 
     @Test
-    fun miniPlayerNeighborsWrapAndHandleSingleTrackQueues() {
-        val queue = listOf(10L, 20L, 30L)
-        assertEquals(10L to 30L, miniPlayerNeighborIds(queue, 1, false).let { it.previousId to it.nextId })
-        assertEquals(null to 20L, miniPlayerNeighborIds(queue, 0, false).let { it.previousId to it.nextId })
-        assertEquals(30L to 20L, miniPlayerNeighborIds(queue, 0, true).let { it.previousId to it.nextId })
-        assertEquals(20L to 10L, miniPlayerNeighborIds(queue, 2, false).let { it.previousId to it.nextId })
-        assertEquals(null to null, miniPlayerNeighborIds(listOf(10L), 0, true).let { it.previousId to it.nextId })
-        assertEquals(null to null, miniPlayerNeighborIds(emptyList(), 0, true).let { it.previousId to it.nextId })
-        assertEquals(null to null, miniPlayerNeighborIds(queue, 3, true).let { it.previousId to it.nextId })
+    fun miniPlayerNeighborsUsePlayerOrderAndHandleQueueEdges() {
+        val queue = listOf(10L, 20L, 30L, 40L)
+        // Media3 indices may jump around the linear queue in shuffle order.
+        assertEquals(
+            20L to 40L,
+            miniPlayerNeighborIds(queue, nextIndex = 3, previousIndex = 1)
+                .let { it.previousId to it.nextId },
+        )
+        assertEquals(
+            40L to 30L,
+            miniPlayerNeighborIds(queue, nextIndex = 2, previousIndex = 3)
+                .let { it.previousId to it.nextId },
+        )
+        // No next index falls back to the first item, mirroring next() at the
+        // end of a non-looping queue. No previous index reveals nothing.
+        assertEquals(
+            null to 10L,
+            miniPlayerNeighborIds(queue, nextIndex = -1, previousIndex = -1, wrapNext = true)
+                .let { it.previousId to it.nextId },
+        )
+        assertEquals(
+            null to null,
+            miniPlayerNeighborIds(queue, nextIndex = -1, previousIndex = -1)
+                .let { it.previousId to it.nextId },
+        )
+        // A single-item queue has no adjacent track to preview.
+        assertEquals(
+            null to null,
+            miniPlayerNeighborIds(listOf(10L), nextIndex = 0, previousIndex = 0, wrapNext = true)
+                .let { it.previousId to it.nextId },
+        )
+        assertEquals(
+            null to null,
+            miniPlayerNeighborIds(emptyList(), nextIndex = -1, previousIndex = -1, wrapNext = true)
+                .let { it.previousId to it.nextId },
+        )
     }
 
     @Test

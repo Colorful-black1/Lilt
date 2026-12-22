@@ -49,6 +49,7 @@ import dev.lilt.player.library.LyricsSearchHit
 import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.PreampMode
 import dev.lilt.player.library.ProviderStatus
+import dev.lilt.player.library.miniPlayerNeighborIds
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
 import dev.lilt.player.playback.PlaybackService
@@ -91,6 +92,8 @@ data class PlayerUiState(
     val itemCount: Int = 0,
     val index: Int = 0,
     val queueIds: List<Long> = emptyList(),
+    val nextMediaId: Long? = null,
+    val previousMediaId: Long? = null,
 )
 
 data class EqUiState(
@@ -407,6 +410,12 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             }
             queueIdsDirty = false
         }
+        val neighbors = miniPlayerNeighborIds(
+            queueIds = cachedQueueIds,
+            nextIndex = player.getNextMediaItemIndex(),
+            previousIndex = player.getPreviousMediaItemIndex(),
+            wrapNext = true,
+        )
         val position = player.currentPosition.coerceAtLeast(0)
         _positionMs.value = position
         val next = PlayerUiState(
@@ -426,6 +435,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             itemCount = player.mediaItemCount,
             index = player.currentMediaItemIndex.coerceAtLeast(0),
             queueIds = cachedQueueIds,
+            nextMediaId = neighbors.nextId,
+            previousMediaId = neighbors.previousId,
         )
         // Position samples change twice a second; only emit a new UI state when
         // a track flag or metadata field actually changed. Screens that collect

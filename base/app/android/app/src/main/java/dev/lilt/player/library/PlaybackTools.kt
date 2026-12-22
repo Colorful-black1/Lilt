@@ -15,23 +15,25 @@ data class MiniPlayerNeighborIds(
 )
 
 /**
- * Mirrors `next()` (which wraps at the end) and the previous button (which
- * wraps at the first item only when the queue repeats). A single-item queue
- * has no neighbour to reveal.
+ * Resolves the player's true neighbours for the mini player preview. The
+ * indices come from Media3 (`nextMediaItemIndex` / `previousMediaItemIndex`),
+ * so shuffle order and repeat modes are already applied; the linear queue is
+ * only used to map those indices back to media ids. `wrapNext` mirrors the
+ * next button, which returns to the first item at the end of a queue.
  */
 fun miniPlayerNeighborIds(
     queueIds: List<Long>,
-    index: Int,
-    repeatAll: Boolean,
+    nextIndex: Int,
+    previousIndex: Int,
+    wrapNext: Boolean = false,
 ): MiniPlayerNeighborIds {
-    if (queueIds.isEmpty() || index !in queueIds.indices) return MiniPlayerNeighborIds(null, null)
-    val size = queueIds.size
-    val nextId = if (size > 1) queueIds[(index + 1) % size] else null
-    val previousId = when {
-        index > 0 -> queueIds[index - 1]
-        repeatAll && size > 1 -> queueIds.last()
+    if (queueIds.size <= 1) return MiniPlayerNeighborIds(null, null)
+    val nextId = when {
+        nextIndex in queueIds.indices -> queueIds[nextIndex]
+        wrapNext -> queueIds.first()
         else -> null
     }
+    val previousId = queueIds.getOrNull(previousIndex)
     return MiniPlayerNeighborIds(previousId = previousId, nextId = nextId)
 }
 
