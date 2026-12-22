@@ -8,6 +8,56 @@ fun restartOnPrevious(positionMs: Long, alwaysPrevious: Boolean): Boolean =
 fun abLoopReady(startMs: Long, endMs: Long): Boolean =
     startMs >= 0L && endMs > startMs
 
+/** Queue neighbours used by the mini player's interactive swipe preview. */
+data class MiniPlayerNeighborIds(
+    val previousId: Long?,
+    val nextId: Long?,
+)
+
+/**
+ * Mirrors `next()` (which wraps at the end) and the previous button (which
+ * wraps at the first item only when the queue repeats). A single-item queue
+ * has no neighbour to reveal.
+ */
+fun miniPlayerNeighborIds(
+    queueIds: List<Long>,
+    index: Int,
+    repeatAll: Boolean,
+): MiniPlayerNeighborIds {
+    if (queueIds.isEmpty() || index !in queueIds.indices) return MiniPlayerNeighborIds(null, null)
+    val size = queueIds.size
+    val nextId = if (size > 1) queueIds[(index + 1) % size] else null
+    val previousId = when {
+        index > 0 -> queueIds[index - 1]
+        repeatAll && size > 1 -> queueIds.last()
+        else -> null
+    }
+    return MiniPlayerNeighborIds(previousId = previousId, nextId = nextId)
+}
+
+/**
+ * Resolves the release of a horizontal drag: -1 for previous, 1 for next and
+ * 0 to spring back. A drag left of zero targets next; a drag right of zero
+ * targets previous. A quick flick shortens the distance needed.
+ */
+fun miniSwipeDirection(
+    offsetPx: Float,
+    velocityPxPerSec: Float,
+    distanceThresholdPx: Float,
+    flingThresholdPxPerSec: Float,
+): Int {
+    if (!offsetPx.isFinite() || !velocityPxPerSec.isFinite()) return 0
+    val distance = distanceThresholdPx.coerceAtLeast(0f)
+    val fling = flingThresholdPxPerSec.coerceAtLeast(0f)
+    if (offsetPx <= -distance || (offsetPx < 0f && fling > 0f && velocityPxPerSec <= -fling)) {
+        return 1
+    }
+    if (offsetPx >= distance || (offsetPx > 0f && fling > 0f && velocityPxPerSec >= fling)) {
+        return -1
+    }
+    return 0
+}
+
 /** The service ticker asks this before seeking back to A. */
 fun abLoopShouldJump(startMs: Long, endMs: Long, positionMs: Long): Boolean =
     abLoopReady(startMs, endMs) && positionMs >= endMs

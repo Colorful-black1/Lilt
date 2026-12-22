@@ -151,9 +151,12 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   player, the same way the desktop bar works. Search and queue detail carry the queue bar
   and mini player for that reason, so playback started there still has an entry point.
 - **Mini player controls and swipe.** The bottom bar keeps only favorite, playback mode and
-  play/pause. Swipe left on the bar for the next track and right for the previous track;
-  both are also exposed as custom accessibility actions. Tapping the bar still opens the
-  full player.
+  play/pause. Swipe left on the bar for the next track and right for the previous track; the
+  cover/title/artist strip follows the finger and reveals the adjacent track with its
+  direction label while dragging. Releasing past the distance threshold or flicking
+  completes the slide, otherwise the strip springs back. The progress bar and the three
+  controls stay fixed, both track changes are also exposed as custom accessibility actions,
+  and tapping the bar still opens the full player.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse. Opening Search focuses the
   field and raises the keyboard once; a restored query is left alone so the keyboard is not

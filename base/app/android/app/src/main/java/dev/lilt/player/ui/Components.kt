@@ -35,6 +35,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -94,16 +95,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -112,12 +118,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -131,14 +140,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.data.PlaylistSummary
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.clampLyricsOffset
+import dev.lilt.player.library.miniPlayerNeighborIds
+import dev.lilt.player.library.miniSwipeDirection
+import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.playback.PlaybackMode
 import dev.lilt.player.playback.playbackMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
 import kotlin.math.absoluteValue
@@ -855,6 +871,30 @@ fun QueueSheet(
     }
 }
 
+data class MiniTrack(
+    val mediaId: Long,
+    val title: String,
+    val artist: String,
+    val albumId: Long,
+)
+
+data class MiniTrackPreview(
+    val track: MiniTrack,
+    val label: String,
+    val restartsCurrent: Boolean = false,
+)
+
+private const val MINI_SWIPE_SETTLE_MS = 210
+private const val MINI_SWIPE_CANCEL_MS = 180
+private const val MINI_SWIPE_FALLBACK_MS = 450L
+
+private fun SongEntity.toMiniTrack() = MiniTrack(
+    mediaId = mediaId,
+    title = title,
+    artist = artist.ifBlank { "Unknown artist" },
+    albumId = albumId,
+)
+
 @Composable
 fun PlayerQueueBar(
     vm: LiltViewModel,
@@ -865,9 +905,35 @@ fun PlayerQueueBar(
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
     val songsById = remember(allSongs) { allSongs.associateBy { it.mediaId } }
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
+    val previousAlways by vm.previousAlways.collectAsStateWithLifecycle()
     val positionState = vm.positionMs.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
     var showSaveQueue by remember { mutableStateOf(false) }
+
+    val previousRestarts by remember(previousAlways) {
+        derivedStateOf { restartOnPrevious(positionState.value, previousAlways) }
+    }
+    val neighbors = remember(state.queueIds, state.index, state.repeatMode) {
+        miniPlayerNeighborIds(
+            queueIds = state.queueIds,
+            index = state.index,
+            repeatAll = state.repeatMode == Player.REPEAT_MODE_ALL,
+        )
+    }
+    val nextLabel = t("Next", "下一首")
+    val previousLabel = t("Previous", "上一首")
+    val restartLabel = t("Restart", "从头播放")
+    val currentTrack = MiniTrack(state.mediaId, state.title, state.artist, state.albumId)
+    val nextPreview = neighbors.nextId?.let { id ->
+        songsById[id]?.let { song -> MiniTrackPreview(song.toMiniTrack(), nextLabel) }
+    }
+    val previousPreview = when {
+        previousRestarts && state.mediaId > 0 ->
+            MiniTrackPreview(currentTrack, restartLabel, restartsCurrent = true)
+        else -> neighbors.previousId?.let { id ->
+            songsById[id]?.let { song -> MiniTrackPreview(song.toMiniTrack(), previousLabel) }
+        }
+    }
 
     Column {
         AnimatedVisibility(
@@ -881,6 +947,9 @@ fun PlayerQueueBar(
         MiniPlayer(
             state = state,
             positionMs = positionState,
+            currentTrack = currentTrack,
+            nextPreview = nextPreview,
+            previousPreview = previousPreview,
             isFavorite = state.mediaId in favoriteIds,
             onOpen = onOpenPlayer,
             onToggle = vm::togglePlayPause,
@@ -926,6 +995,9 @@ fun PlayerQueueBar(
 fun MiniPlayer(
     state: PlayerUiState,
     positionMs: androidx.compose.runtime.State<Long>,
+    currentTrack: MiniTrack,
+    nextPreview: MiniTrackPreview?,
+    previousPreview: MiniTrackPreview?,
     isFavorite: Boolean,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
@@ -948,10 +1020,33 @@ fun MiniPlayer(
     ) {
         val currentOnNext by rememberUpdatedState(onNext)
         val currentOnPrevious by rememberUpdatedState(onPrevious)
-        val swipeThreshold = with(LocalDensity.current) { 40.dp.toPx() }
+        val nextAvailable by rememberUpdatedState(nextPreview != null)
+        val previousAvailable by rememberUpdatedState(previousPreview != null)
+        val previousRestarts by rememberUpdatedState(previousPreview?.restartsCurrent == true)
+        val reduceMotion = LocalReduceMotion.current
+        val density = LocalDensity.current
+        val swipeThreshold = with(density) { 40.dp.toPx() }
+        val flingThreshold = with(density) { 560.dp.toPx() }
+        val edgeResist = with(density) { 24.dp.toPx() }
+        val fallbackWidth = with(density) {
+            (LocalConfiguration.current.screenWidthDp.dp * 0.6f).toPx()
+        }
+        val scope = rememberCoroutineScope()
+        // Keyed by media id: when the controller publishes the previewed
+        // track, the new current track starts at the resting position in the
+        // same composition, so there is no one-frame flash of the old offset.
+        val dragOffset = remember(state.mediaId) { mutableFloatStateOf(0f) }
+        var trackWidthPx by remember { mutableIntStateOf(0) }
+        var settleJob by remember { mutableStateOf<Job?>(null) }
         val nextLabel = t("Next", "下一首")
         val previousLabel = t("Previous", "上一首")
         val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+
+        LaunchedEffect(state.mediaId) {
+            settleJob?.cancel()
+            settleJob = null
+        }
+
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
             tonalElevation = 6.dp,
@@ -962,21 +1057,129 @@ fun MiniPlayer(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .liltClickable(pressedScale = 0.99f, onClick = onOpen)
                 // The bar keeps only favorite, playback mode and play/pause.
-                // Track changes live on a horizontal swipe: left = next,
-                // right = previous.
-                .pointerInput(state.mediaId) {
-                    var dragged = 0f
+                // Track changes live on an interactive horizontal swipe:
+                // the track strip follows the finger, revealing the next or
+                // previous track before the release commits or springs back.
+                .pointerInput(state.mediaId, reduceMotion) {
+                    val velocityTracker = VelocityTracker()
                     detectHorizontalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onDragCancel = { dragged = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragged += dragAmount },
-                        onDragEnd = {
-                            if (dragged <= -swipeThreshold) {
-                                currentOnNext()
-                            } else if (dragged >= swipeThreshold) {
-                                currentOnPrevious()
+                        onDragStart = {
+                            settleJob?.cancel()
+                            settleJob = null
+                            velocityTracker.resetTracking()
+                        },
+                        onDragCancel = {
+                            settleJob?.cancel()
+                            if (reduceMotion) {
+                                dragOffset.floatValue = 0f
+                            } else {
+                                settleJob = scope.launch {
+                                    Animatable(dragOffset.floatValue).animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = 520f,
+                                        ),
+                                    ) {
+                                        dragOffset.floatValue = value
+                                    }
+                                }
                             }
-                            dragged = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val width = trackWidthPx.takeIf { it > 0 }?.toFloat() ?: fallbackWidth
+                            val current = dragOffset.floatValue
+                            val proposed = current + dragAmount
+                            dragOffset.floatValue = when {
+                                proposed < 0f && nextAvailable ->
+                                    proposed.coerceAtLeast(-width)
+                                proposed < 0f ->
+                                    (current + dragAmount * 0.28f).coerceAtLeast(-edgeResist)
+                                proposed > 0f && previousAvailable ->
+                                    proposed.coerceAtMost(width)
+                                proposed > 0f ->
+                                    (current + dragAmount * 0.28f).coerceAtMost(edgeResist)
+                                else -> 0f
+                            }
+                        },
+                        onDragEnd = {
+                            val offset = dragOffset.floatValue
+                            val velocity = velocityTracker.calculateVelocity().x
+                            val direction = miniSwipeDirection(
+                                offsetPx = offset,
+                                velocityPxPerSec = velocity,
+                                distanceThresholdPx = swipeThreshold,
+                                flingThresholdPxPerSec = flingThreshold,
+                            )
+                            val width = trackWidthPx.takeIf { it > 0 }?.toFloat() ?: fallbackWidth
+                            val target = when {
+                                direction > 0 && nextAvailable -> width
+                                direction < 0 && previousAvailable -> -width
+                                else -> 0f
+                            }
+                            settleJob?.cancel()
+                            if (target == 0f) {
+                                if (reduceMotion) {
+                                    dragOffset.floatValue = 0f
+                                } else {
+                                    settleJob = scope.launch {
+                                        Animatable(offset).animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.82f,
+                                                stiffness = 520f,
+                                            ),
+                                        ) {
+                                            dragOffset.floatValue = value
+                                        }
+                                    }
+                                }
+                            } else {
+                                settleJob = scope.launch {
+                                    if (reduceMotion) {
+                                        dragOffset.floatValue = target
+                                    } else {
+                                        Animatable(offset).animateTo(
+                                            targetValue = target,
+                                            animationSpec = tween(
+                                                durationMillis = MINI_SWIPE_SETTLE_MS,
+                                                easing = LiltMotion.EaseOut,
+                                            ),
+                                        ) {
+                                            dragOffset.floatValue = value
+                                        }
+                                    }
+                                    if (target > 0f && previousRestarts) {
+                                        currentOnPrevious()
+                                        dragOffset.floatValue = 0f
+                                    } else if (target > 0f) {
+                                        currentOnPrevious()
+                                    } else {
+                                        currentOnNext()
+                                    }
+                                    // The controller normally publishes the new
+                                    // media id immediately, cancelling this job
+                                    // through LaunchedEffect. If nothing changed
+                                    // (controller unavailable), spring back.
+                                    delay(MINI_SWIPE_FALLBACK_MS)
+                                    if (dragOffset.floatValue != 0f) {
+                                        if (reduceMotion) {
+                                            dragOffset.floatValue = 0f
+                                        } else {
+                                            Animatable(dragOffset.floatValue).animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = tween(
+                                                    durationMillis = MINI_SWIPE_CANCEL_MS,
+                                                    easing = LiltMotion.EaseOut,
+                                                ),
+                                            ) {
+                                                dragOffset.floatValue = value
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         },
                     )
                 }
@@ -1016,40 +1219,15 @@ fun MiniPlayer(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AlbumArt(
-                        albumId = state.albumId,
+                    MiniTrackStrip(
+                        current = currentTrack,
+                        next = nextPreview,
+                        previous = previousPreview,
+                        offset = dragOffset,
                         modifier = Modifier
-                            .size(44.dp)
-                            .shadow(8.dp, RoundedCornerShape(10.dp)),
-                        corner = 10.dp,
+                            .weight(1f)
+                            .onSizeChanged { trackWidthPx = it.width },
                     )
-                    Spacer(Modifier.width(11.dp))
-                    AnimatedContent(
-                        targetState = state.title to state.artist,
-                        transitionSpec = {
-                            (fadeIn(tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut)) +
-                                slideInVertically { it / 5 }) togetherWith
-                                (fadeOut(tween(LiltMotion.PressMs)) + slideOutVertically { -it / 6 })
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = "mini-track",
-                    ) { (title, artist) ->
-                        Column {
-                            Text(
-                                title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                artist,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                     PlaybackModeButton(
                         shuffle = state.shuffle,
                         repeatMode = state.repeatMode,
@@ -1086,6 +1264,94 @@ fun MiniPlayer(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The sliding track viewport. Only the cover/title/artist strip moves; the
+ * queue progress and the three controls stay fixed. Offset is read inside
+ * `graphicsLayer` so a drag invalidates layers without recomposing the bar.
+ */
+@Composable
+private fun MiniTrackStrip(
+    current: MiniTrack,
+    next: MiniTrackPreview?,
+    previous: MiniTrackPreview?,
+    offset: androidx.compose.runtime.State<Float>,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        MiniTrackInfo(
+            track = current,
+            directionLabel = null,
+            modifier = Modifier.fillMaxWidth().graphicsLayer {
+                val value = offset.value
+                translationX = value
+                alpha = 1f - 0.22f * (value.absoluteValue / widthPx).coerceIn(0f, 1f)
+            },
+        )
+        next?.let { preview ->
+            MiniTrackInfo(
+                track = preview.track,
+                directionLabel = preview.label,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {}
+                    .graphicsLayer {
+                        val value = offset.value
+                        translationX = widthPx + value
+                        alpha = 0.55f + 0.45f * (-value / widthPx).coerceIn(0f, 1f)
+                    },
+            )
+        }
+        previous?.let { preview ->
+            MiniTrackInfo(
+                track = preview.track,
+                directionLabel = preview.label,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {}
+                    .graphicsLayer {
+                        val value = offset.value
+                        translationX = -widthPx + value
+                        alpha = 0.55f + 0.45f * (value / widthPx).coerceIn(0f, 1f)
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniTrackInfo(
+    track: MiniTrack,
+    directionLabel: String?,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        AlbumArt(
+            albumId = track.albumId,
+            modifier = Modifier
+                .size(44.dp)
+                .shadow(8.dp, RoundedCornerShape(10.dp)),
+            corner = 10.dp,
+        )
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                track.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                if (directionLabel == null) track.artist else "$directionLabel · ${track.artist}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

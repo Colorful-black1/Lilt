@@ -3,6 +3,8 @@ package dev.lilt.player
 import dev.lilt.player.library.restartOnPrevious
 import dev.lilt.player.library.abLoopReady
 import dev.lilt.player.library.abLoopShouldJump
+import dev.lilt.player.library.miniPlayerNeighborIds
+import dev.lilt.player.library.miniSwipeDirection
 import dev.lilt.player.library.projectPlaybackPosition
 import dev.lilt.player.library.stopAfterShouldStop
 import org.junit.Assert.assertEquals
@@ -21,6 +23,33 @@ class PlaybackToolsTest {
         for (position in listOf(0L, 10_000L, 10_001L, 180_000L)) {
             assertFalse(restartOnPrevious(position, true))
         }
+    }
+
+    @Test
+    fun miniPlayerNeighborsWrapAndHandleSingleTrackQueues() {
+        val queue = listOf(10L, 20L, 30L)
+        assertEquals(10L to 30L, miniPlayerNeighborIds(queue, 1, false).let { it.previousId to it.nextId })
+        assertEquals(null to 20L, miniPlayerNeighborIds(queue, 0, false).let { it.previousId to it.nextId })
+        assertEquals(30L to 20L, miniPlayerNeighborIds(queue, 0, true).let { it.previousId to it.nextId })
+        assertEquals(20L to 10L, miniPlayerNeighborIds(queue, 2, false).let { it.previousId to it.nextId })
+        assertEquals(null to null, miniPlayerNeighborIds(listOf(10L), 0, true).let { it.previousId to it.nextId })
+        assertEquals(null to null, miniPlayerNeighborIds(emptyList(), 0, true).let { it.previousId to it.nextId })
+        assertEquals(null to null, miniPlayerNeighborIds(queue, 3, true).let { it.previousId to it.nextId })
+    }
+
+    @Test
+    fun miniSwipeUsesDistanceOrFlickDirection() {
+        // offset is pixels from the resting position; negative = drag left/next.
+        assertEquals(1, miniSwipeDirection(-120f, 0f, 110f, 800f))
+        assertEquals(-1, miniSwipeDirection(120f, 0f, 110f, 800f))
+        assertEquals(0, miniSwipeDirection(-60f, 0f, 110f, 800f))
+        assertEquals(0, miniSwipeDirection(60f, 0f, 110f, 800f))
+        // A quick flick counts even before the distance threshold.
+        assertEquals(1, miniSwipeDirection(-25f, -950f, 110f, 800f))
+        assertEquals(-1, miniSwipeDirection(25f, 950f, 110f, 800f))
+        // A flick in the opposite direction never flips the result.
+        assertEquals(0, miniSwipeDirection(-25f, 950f, 110f, 800f))
+        assertEquals(0, miniSwipeDirection(0f, 2_000f, 110f, 800f))
     }
 
     @Test
