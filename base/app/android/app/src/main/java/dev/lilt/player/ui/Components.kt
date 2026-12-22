@@ -32,6 +32,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +98,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,10 +111,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -878,6 +885,7 @@ fun PlayerQueueBar(
             onOpen = onOpenPlayer,
             onToggle = vm::togglePlayPause,
             onNext = vm::next,
+            onPrevious = vm::previous,
             onCyclePlaybackMode = vm::cyclePlaybackMode,
             onToggleFavorite = { if (state.mediaId > 0) vm.toggleFavorite(state.mediaId) },
         )
@@ -922,6 +930,7 @@ fun MiniPlayer(
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
@@ -937,6 +946,11 @@ fun MiniPlayer(
         ) + fadeOut(tween(LiltMotion.PressMs)) + shrinkVertically(),
         label = "mini-player",
     ) {
+        val currentOnNext by rememberUpdatedState(onNext)
+        val currentOnPrevious by rememberUpdatedState(onPrevious)
+        val swipeThreshold = with(LocalDensity.current) { 40.dp.toPx() }
+        val nextLabel = t("Next", "下一首")
+        val previousLabel = t("Previous", "上一首")
         val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -946,7 +960,38 @@ fun MiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .liltClickable(pressedScale = 0.99f, onClick = onOpen),
+                .liltClickable(pressedScale = 0.99f, onClick = onOpen)
+                // The bar keeps only favorite, playback mode and play/pause.
+                // Track changes live on a horizontal swipe: left = next,
+                // right = previous.
+                .pointerInput(state.mediaId) {
+                    var dragged = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragCancel = { dragged = 0f },
+                        onHorizontalDrag = { _, dragAmount -> dragged += dragAmount },
+                        onDragEnd = {
+                            if (dragged <= -swipeThreshold) {
+                                currentOnNext()
+                            } else if (dragged >= swipeThreshold) {
+                                currentOnPrevious()
+                            }
+                            dragged = 0f
+                        },
+                    )
+                }
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(nextLabel) {
+                            currentOnNext()
+                            true
+                        },
+                        CustomAccessibilityAction(previousLabel) {
+                            currentOnPrevious()
+                            true
+                        },
+                    )
+                },
         ) {
             Column {
                 // The bar is a deferred read: the playhead moves every frame,
@@ -1031,13 +1076,6 @@ fun MiniPlayer(
                                 modifier = Modifier.size(25.dp),
                             )
                         }
-                    }
-                    IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            Icons.Rounded.SkipNext,
-                            contentDescription = t("Next", "下一首"),
-                            modifier = Modifier.size(24.dp),
-                        )
                     }
                     FavoriteButton(
                         favorite = isFavorite,
