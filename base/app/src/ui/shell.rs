@@ -258,6 +258,12 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     .frame(egui::Frame::NONE)
                     .margin(Margin::symmetric(0, 0))
                     .desired_width(text_width)
+                    // TextEdit defaults to LEFT_TOP even when the surrounding
+                    // row is centered, which leaves the hint and caret near
+                    // the top of the field. Fill the field height and align
+                    // the text itself to the same centre line as the icon.
+                    .min_size(Vec2::new(text_width, inner_rect.height()))
+                    .align(Align2::LEFT_CENTER)
                     .text_color(palette.text),
             );
             if response.changed() {
