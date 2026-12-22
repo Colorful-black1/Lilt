@@ -75,8 +75,8 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 1. Copy `app/Lilt-0.2.6-debug.apk` to the phone by USB or a local file transfer.
 2. Tap the file in the phone's file manager. If Android asks, allow that file manager to
    install unknown apps.
-3. Open Lilt and allow audio access. The first scan starts automatically; the refresh
-   button scans again.
+3. Open Lilt and allow audio access. The first scan starts automatically in the background;
+   the refresh button in Settings scans again with visible progress.
 4. For the notification controls on Android 13+, allow notifications when asked.
 5. Optional: open **Settings → Lyrics → Floating lyrics** and turn on **Show over other apps**. If
    Android opens the display-over-other-apps screen, allow Lilt there; this is needed for
@@ -94,7 +94,9 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 
 - Kotlin + Jetpack Compose, one activity and Compose Navigation.
 - MediaStore scan for mp3, flac, ogg, opus, wav, m4a, aac and m4b, persisted in Room.
-  Opening the app rescans; stale rows are removed; progress is shown.
+  Startup, resume and MediaStore `ContentObserver` refreshes run silently in the background;
+  stale rows are removed and new songs appear without reopening the app. Manual rescans in
+  Settings still show progress, and scan errors remain visible.
 - **Filename tag fallback.** When MediaStore reports a blank title/artist or the
   `<unknown>` placeholder, a filename such as `周杰伦 - 晴天`, `Aimer-After Rain`,
   `01. Artist - Title` or `(02) Artist-Title` is split into artist and title for display.
@@ -148,6 +150,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   playback in place and leaves the page open; the now-playing page opens from the mini
   player, the same way the desktop bar works. Search and queue detail carry the queue bar
   and mini player for that reason, so playback started there still has an entry point.
+- **Mini player controls and swipe.** The bottom bar keeps only favorite, playback mode and
+  play/pause. Swipe left on the bar for the next track and right for the previous track;
+  both are also exposed as custom accessibility actions. Tapping the bar still opens the
+  full player.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse. Opening Search focuses the
   field and raises the keyboard once; a restored query is left alone so the keyboard is not

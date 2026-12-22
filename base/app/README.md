@@ -141,7 +141,10 @@ Set `LILT_DATA_DIR` to use a different data folder.
 
 - Real folder scanning (mp3/flac/ogg/opus/wav/m4a/aac and more), hierarchical folder
   browsing, breadcrumbs, exclude/include rules, hidden-folder and scan-on-start options,
-  manual rescan and live scan progress.
+  manual rescan with progress, and a silent background refresh on startup. Library folders
+  are watched for added, changed, renamed or removed audio files, so new songs appear
+  without a manual rescan; the last scan snapshot is shown immediately while the refresh
+  runs.
 - **Filename tag fallback.** When a file has no title or artist tag, a filename such as
   `周杰伦 - 晴天`, `Aimer-After Rain`, `01. Artist - Title` or `(02) Artist-Title` is split
   into artist and title for display. Leading track numbers are only removed when they look
