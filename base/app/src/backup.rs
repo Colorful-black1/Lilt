@@ -45,6 +45,7 @@ pub struct BackupData {
     pub library_roots: Vec<String>,
     pub excluded: Vec<String>,
     pub included: Vec<String>,
+    pub removed_songs: Vec<String>,
     pub playlists: Vec<Playlist>,
     pub queues: Vec<Queue>,
     pub active_queue: u64,
@@ -91,6 +92,7 @@ pub fn make_backup(state: &Persisted) -> BackupFile {
             library_roots: state.library_roots.clone(),
             excluded: state.excluded.clone(),
             included: state.included.clone(),
+            removed_songs: state.removed_songs.clone(),
             playlists: state.playlists.clone(),
             queues: state.queues.clone(),
             active_queue: state.active_queue,
@@ -170,6 +172,7 @@ pub fn apply_backup(
     }
     state.excluded = data.excluded;
     state.included = data.included;
+    state.removed_songs = data.removed_songs;
     state.playlists = data.playlists;
     state.queues = data.queues;
     state.active_queue = data.active_queue;
@@ -325,6 +328,7 @@ mod tests {
         state.settings.repeat = RepeatMode::One;
         state.settings.stats_unit = "minutes".to_owned();
         state.recent_searches = vec!["glass".to_owned(), "aurora".to_owned()];
+        state.removed_songs = vec!["c.mp3".to_owned()];
         state.listen_days.insert("2026-11-27".to_owned(), 540);
         state.playlists.push(Playlist {
             id: 7,
@@ -376,6 +380,7 @@ mod tests {
         assert_eq!(parsed.data.queues[0].position, 12.5);
         assert!(parsed.data.songs["a.mp3"].favorite);
         assert_eq!(parsed.data.songs["a.mp3"].bookmarks[0].note, "Chorus");
+        assert_eq!(parsed.data.removed_songs, vec!["c.mp3"]);
         let mut restored = Persisted::default();
         let summary = apply_backup(&mut restored, parsed, &[]);
         assert_eq!(summary.playlists, 1);
@@ -387,6 +392,7 @@ mod tests {
         assert_eq!(restored.recent_searches, vec!["glass", "aurora"]);
         assert_eq!(restored.listen_days["2026-11-27"], 540);
         assert_eq!(restored.active_queue, 9);
+        assert_eq!(restored.removed_songs, vec!["c.mp3"]);
     }
 
     #[test]

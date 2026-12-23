@@ -116,6 +116,7 @@ fun AlbumDetailScreen(
                             SongAction.AddToQueue -> vm.addToQueue(song)
                             SongAction.AddToPlaylist -> songForPlaylist = song
                             SongAction.EditTags -> onEditTags(song.mediaId)
+                            SongAction.Delete -> vm.requestDeleteSong(song)
                         }
                     },
                 )
@@ -198,6 +199,7 @@ fun ArtistDetailScreen(
                             SongAction.AddToQueue -> vm.addToQueue(song)
                             SongAction.AddToPlaylist -> songForPlaylist = song
                             SongAction.EditTags -> onEditTags(song.mediaId)
+                            SongAction.Delete -> vm.requestDeleteSong(song)
                         }
                     },
                 )

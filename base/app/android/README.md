@@ -358,6 +358,17 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   the position every 100 ms and pauses in the last 180 ms of the track, then seeks to 0:00
   so the same song remains loaded. Changing tracks clears the toggle. Because the check
   runs in the existing service, it also works with the screen off or the app backgrounded.
+- **Deleting songs.** Every song menu and the now-playing menu have **Delete**. The
+  confirmation dialog offers **Also delete local file**, off by default. Unchecked, the
+  button reads **Remove**: the song is removed from Room and from all playlist and queue
+  references, the file stays on disk, and its folder + file name are stored in the
+  `removed_songs` table so MediaStore rescans skip it. Checked, the button reads **Delete**
+  and the app uses the permanent MediaStore delete flow: Android 11+ opens the system
+  delete confirmation after the in-app dialog, Android 10 handles
+  `RecoverableSecurityException`, and Android 8–9 requests `WRITE_EXTERNAL_STORAGE`
+  (capped at API 28). Deleting the current track advances to the next live queue item;
+  cancelling or denying the system prompt changes nothing. **Settings → Data → Removed
+  songs** shows the count with **Restore**, which clears the table and silently rescans.
 - **Duplicate songs.** **Settings → Library → Duplicate songs** groups tracks with the same
   normalised title and artist and a length within two seconds. Each group marks the
   highest-bitrate, then largest copy **KEEP** and lists format, estimated bitrate, size,
@@ -394,7 +405,7 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **History and bookmarks.** Playback history keeps the latest 200 starts and can be
   cleared. A bookmark stores a song position plus an optional note; bookmarks are listed
   in the library and as one-tap chips on the now-playing screen.
-- **Room database v11** with separate `song_state` and `listen_daily` tables for
+- **Room database v13** with separate `song_state` and `listen_daily` tables for
   favourites, play counts, last-played time and daily listening seconds, so a MediaStore
   rescan cannot wipe user data. It also stores bookmarks, search history, lyrics with a
   per-song offset, named queue positions, virtual tag overrides and `missing_songs`

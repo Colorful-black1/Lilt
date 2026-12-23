@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
 sealed interface ScanState {
@@ -69,6 +70,7 @@ class MusicRepository(
         tagOverrides.observe(mediaId)
 
     fun observeRules(): Flow<List<FolderRuleEntity>> = music.observeRules()
+    fun observeRemovedCount(): Flow<Int> = music.observeRemovedCount()
     fun observeFavoriteIds(): Flow<Set<Long>> = songStates.observeFavoriteIds().map { it.toSet() }
     fun observeSongStates(): Flow<Map<Long, SongStateEntity>> =
         songStates.observeStates().map { states -> states.associateBy { it.mediaId } }
@@ -181,7 +183,9 @@ class MusicRepository(
         scanState.value = ScanState.Scanning(0, silent)
         try {
             val token = System.currentTimeMillis()
-            val found = queryMediaStore(token) { chunk ->
+            val removed = music.removedSongs()
+                .mapTo(mutableSetOf()) { it.folder to it.displayName }
+            val found = queryMediaStore(token, removed) { chunk ->
                 db.withTransaction {
                     music.upsertSongs(chunk)
                     music.deleteMissing(chunk.map { it.mediaId })
@@ -193,6 +197,7 @@ class MusicRepository(
             }
             db.withTransaction {
                 val stale = music.staleSongs(token)
+                    .filterNot { (it.folder to it.displayName) in removed }
                 if (stale.isNotEmpty()) {
                     music.upsertMissingSongs(
                         stale.map { song ->
@@ -226,6 +231,7 @@ class MusicRepository(
 
     private suspend fun queryMediaStore(
         token: Long,
+        removed: Set<Pair<String, String>>,
         onBatch: suspend (List<SongEntity>) -> Unit,
     ): List<SongEntity> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -279,6 +285,8 @@ class MusicRepository(
                 val displayName = cursor.getString(nameIndex) ?: ""
                 val extension = displayName.substringAfterLast('.', "").lowercase()
                 if (extension.isNotEmpty() && extension !in supported) continue
+                val folder = folderFrom(cursor.getString(folderIndex), displayName)
+                if ((folder to displayName) in removed) continue
                 val rawTitle = cursor.getString(titleIndex)
                 val resolved = resolveScannedTags(
                     displayName = displayName,
@@ -286,7 +294,6 @@ class MusicRepository(
                     rawArtist = cursor.getString(artistIndex),
                     rawTrack = cursor.getInt(trackIndex),
                 )
-                val folder = folderFrom(cursor.getString(folderIndex), displayName)
                 rows += SongEntity(
                     mediaId = cursor.getLong(idIndex),
                     title = resolved.title,
@@ -334,6 +341,47 @@ class MusicRepository(
 
     suspend fun setRule(path: String, kind: String, on: Boolean) = withContext(Dispatchers.IO) {
         if (on) music.putRule(FolderRuleEntity(path, kind)) else music.removeRule(path, kind)
+    }
+
+    /** Removes one song from the visible library while keeping its file on disk. */
+    suspend fun removeFromLibrary(mediaId: Long) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val song = music.song(mediaId) ?: return@withLock
+            db.withTransaction {
+                music.putRemoved(
+                    RemovedSongEntity(
+                        folder = song.folder,
+                        displayName = song.displayName,
+                        removedAt = System.currentTimeMillis(),
+                    ),
+                )
+                playlists.deleteSongReferences(mediaId)
+                queues.deleteSongReferences(mediaId)
+                music.deleteSong(mediaId)
+            }
+        }
+    }
+
+    /** Purges a song after its local file was permanently deleted. */
+    suspend fun deleteSong(mediaId: Long) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            db.withTransaction {
+                playlists.deleteSongReferences(mediaId)
+                queues.deleteSongReferences(mediaId)
+                songStates.deleteReferences(mediaId)
+                lyrics.deleteReferences(mediaId)
+                lyricsFetch.deleteReferences(mediaId)
+                tagOverrides.deleteReferences(mediaId)
+                bookmarks.deleteReferences(mediaId)
+                music.deleteHistory(mediaId)
+                music.deleteMissing(mediaId)
+                music.deleteSong(mediaId)
+            }
+        }
+    }
+
+    suspend fun restoreRemovedSongs() = withContext(Dispatchers.IO) {
+        scanMutex.withLock { music.clearRemoved() }
     }
 
     suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {

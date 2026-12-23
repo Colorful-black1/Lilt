@@ -553,7 +553,13 @@ impl SongTable {
                                         ui.close();
                                     }
                                 }
+                                ui.separator();
+                                if ui.button(app.t("Delete", "删除")).clicked() {
+                                    menu_action = Some(MenuAction::DeleteSong(song.key.clone()));
+                                    ui.close();
+                                }
                                 if allow_reorder {
+                                    ui.separator();
                                     if ui.button(app.t("Move up", "上移")).clicked() {
                                         menu_action = Some(MenuAction::MoveUp(position));
                                         ui.close();
@@ -974,6 +980,7 @@ pub fn song_table_inline(
 enum MenuAction {
     PlayNow(usize),
     PlayNext(String),
+    DeleteSong(String),
     Queue(String),
     Playlist(String),
     Tags(String),
@@ -1002,6 +1009,12 @@ fn apply_row_action(
         }
         MenuAction::PlayNext(key) => {
             app.play_next(&key);
+        }
+        MenuAction::DeleteSong(key) => {
+            app.modal = Some(crate::app::Modal::DeleteSong {
+                key,
+                delete_file: false,
+            });
         }
         MenuAction::Queue(key) => {
             app.add_to_active_queue(vec![key]);

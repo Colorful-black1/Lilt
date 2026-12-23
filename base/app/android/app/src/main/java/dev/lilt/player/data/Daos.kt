@@ -42,6 +42,24 @@ interface MusicDao {
     @Query("DELETE FROM missing_songs WHERE mediaId IN (:mediaIds)")
     suspend fun deleteMissing(mediaIds: List<Long>)
 
+    @Query("DELETE FROM songs WHERE mediaId = :mediaId")
+    suspend fun deleteSong(mediaId: Long)
+
+    @Query("DELETE FROM history WHERE mediaId = :mediaId")
+    suspend fun deleteHistory(mediaId: Long)
+
+    @Query("SELECT * FROM removed_songs")
+    suspend fun removedSongs(): List<RemovedSongEntity>
+
+    @Query("SELECT COUNT(*) FROM removed_songs")
+    fun observeRemovedCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRemoved(song: RemovedSongEntity)
+
+    @Query("DELETE FROM removed_songs")
+    suspend fun clearRemoved()
+
     @Query("UPDATE history SET mediaId = :newId WHERE mediaId = :oldId")
     suspend fun remapHistory(oldId: Long, newId: Long)
 

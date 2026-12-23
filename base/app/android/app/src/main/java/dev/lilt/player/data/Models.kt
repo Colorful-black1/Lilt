@@ -189,6 +189,18 @@ data class FolderRuleEntity(
     val kind: String,
 )
 
+/**
+ * Tracks removed from the library without deleting their files. Scans skip
+ * these entries so automatic MediaStore refreshes cannot add them back until
+ * the user restores removed songs.
+ */
+@Entity(tableName = "removed_songs", primaryKeys = ["folder", "displayName"])
+data class RemovedSongEntity(
+    val folder: String,
+    val displayName: String,
+    val removedAt: Long,
+)
+
 data class PlaylistSummary(
     val id: Long,
     val name: String,

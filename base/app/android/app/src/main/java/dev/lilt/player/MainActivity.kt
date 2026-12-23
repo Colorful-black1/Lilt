@@ -1,6 +1,9 @@
 package dev.lilt.player
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -11,11 +14,14 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,6 +81,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.lilt.player.ui.AlbumDetailScreen
 import dev.lilt.player.ui.AboutScreen
 import dev.lilt.player.ui.ArtistDetailScreen
+import dev.lilt.player.ui.DeleteSongDialog
 import dev.lilt.player.ui.DuplicatesScreen
 import dev.lilt.player.ui.HomeScreen
 import dev.lilt.player.ui.LiltMotion
@@ -94,6 +101,7 @@ import dev.lilt.player.ui.TagEditorScreen
 import dev.lilt.player.ui.t
 import dev.lilt.player.ui.themePackById
 import dev.lilt.player.data.ScanState
+import dev.lilt.player.data.SongEntity
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,6 +161,109 @@ private fun LiltRoot(vm: LiltViewModel) {
         // The granted-state effect owns scanning, including permission recovery.
     }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val deleteTarget by vm.deleteTarget.collectAsStateWithLifecycle()
+    val deleteFailedText = t("Could not delete the local file", "无法删除本地文件")
+    val deleteCancelledText = t("Cancelled", "已取消")
+    val deleteResultLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val song = vm.pendingFileDeleteSong()
+        vm.setPendingFileDelete(null)
+        if (song != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                vm.deleteLocalSong(song)
+            } else {
+                Toast.makeText(context, deleteCancelledText, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val writePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { grantedWrite ->
+        val song = vm.pendingFileDeleteSong()
+        vm.setPendingFileDelete(null)
+        if (song != null) {
+            if (!grantedWrite) {
+                Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+            } else {
+                val uri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    song.mediaId,
+                )
+                val deleted = runCatching {
+                    context.contentResolver.delete(uri, null, null)
+                }.getOrDefault(0)
+                if (deleted > 0) {
+                    vm.deleteLocalSong(song)
+                } else {
+                    Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    fun startLocalFileDelete(song: SongEntity) {
+        val uri = ContentUris.withAppendedId(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            song.mediaId,
+        )
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                vm.setPendingFileDelete(song)
+                val request = runCatching {
+                    MediaStore.createDeleteRequest(
+                        context.contentResolver,
+                        listOf(uri),
+                    )
+                }.getOrNull()
+                if (request == null) {
+                    vm.setPendingFileDelete(null)
+                    Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+                } else {
+                    deleteResultLauncher.launch(
+                        IntentSenderRequest.Builder(request.intentSender).build(),
+                    )
+                }
+            }
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                vm.setPendingFileDelete(song)
+                try {
+                    val deleted = context.contentResolver.delete(uri, null, null)
+                    vm.setPendingFileDelete(null)
+                    if (deleted > 0) {
+                        vm.deleteLocalSong(song)
+                    } else {
+                        Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (error: RecoverableSecurityException) {
+                    deleteResultLauncher.launch(
+                        IntentSenderRequest.Builder(
+                            error.userAction.actionIntent.intentSender,
+                        ).build(),
+                    )
+                } catch (_: SecurityException) {
+                    vm.setPendingFileDelete(null)
+                    Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+                }
+            }
+            else -> {
+                if (hasPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                    val deleted = runCatching {
+                        context.contentResolver.delete(uri, null, null)
+                    }.getOrDefault(0)
+                    if (deleted > 0) {
+                        vm.deleteLocalSong(song)
+                    } else {
+                        Toast.makeText(context, deleteFailedText, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    vm.setPendingFileDelete(song)
+                    writePermissionLauncher.launch(
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    )
+                }
+            }
+        }
+    }
     val floatingLyrics by vm.floatingLyrics.collectAsStateWithLifecycle()
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val mediaObserver = remember(context) {
@@ -258,7 +369,20 @@ private fun LiltRoot(vm: LiltViewModel) {
         return
     }
 
-    LiltNavHost(vm = vm, nav = nav)
+    Box(Modifier.fillMaxSize()) {
+        LiltNavHost(vm = vm, nav = nav)
+        deleteTarget?.let { song ->
+            DeleteSongDialog(
+                song = song,
+                onDismiss = vm::cancelDeleteSong,
+                onConfirmRemove = { vm.removeSongFromLibrary(song) },
+                onConfirmLocal = {
+                    vm.cancelDeleteSong()
+                    startLocalFileDelete(song)
+                },
+            )
+        }
+    }
 }
 
 @Composable

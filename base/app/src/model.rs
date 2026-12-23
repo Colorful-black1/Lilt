@@ -993,6 +993,9 @@ pub struct Persisted {
     pub library_roots: Vec<String>,
     pub excluded: Vec<String>,
     pub included: Vec<String>,
+    /// Keys of songs explicitly removed from the library. Automatic scans skip
+    /// them until the user restores removed songs; the files may still exist.
+    pub removed_songs: Vec<String>,
     pub playlists: Vec<Playlist>,
     pub queues: Vec<Queue>,
     pub active_queue: u64,
@@ -1014,6 +1017,7 @@ impl Default for Persisted {
             library_roots: Vec::new(),
             excluded: Vec::new(),
             included: Vec::new(),
+            removed_songs: Vec::new(),
             playlists: Vec::new(),
             queues: Vec::new(),
             active_queue: 0,

@@ -132,6 +132,7 @@ fun HomeScreen(
             SongAction.AddToQueue -> vm.addToQueue(song)
             SongAction.AddToPlaylist -> songForPlaylist = song
             SongAction.EditTags -> onEditTags(song.mediaId)
+            SongAction.Delete -> vm.requestDeleteSong(song)
         }
     }
 

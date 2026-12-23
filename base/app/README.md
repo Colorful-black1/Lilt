@@ -251,6 +251,16 @@ Set `LILT_DATA_DIR` to use a different data folder.
   applies the batch when confirmed. The same batch can be added to several
   playlists at once; duplicates are ignored. The playlists page keeps rename,
   delete, reorder and M3U import/export.
+- **Deleting songs.** Every song-row menu and the now-playing action row open a
+  confirmation dialog with an optional **Also delete local file** checkbox. Left unchecked,
+  the confirmation button reads **Remove**: the song leaves the library and all playlist and
+  queue references while the file stays on disk, and its key is persisted so automatic
+  scans and watched-folder refreshes skip it. Checked, the button reads **Delete** and the
+  audio file is permanently deleted (no recycle bin); deleting the current track stops
+  playback and advances to the next queue item. A failed file delete leaves the library
+  untouched and reports the error. **Settings → Data → Removed songs** shows the removed
+  count with a **Restore** action that clears the list and rescans; PC backups include the
+  removed-song list.
 - **Pinyin-aware sorting and grouped settings.** Song, album, artist, folder and search
   lists collate Chinese names by pinyin; the A-Z rail uses the pinyin initial. The folder
   page has the same sort menu as the song list, with title/artist/album/duration/date/

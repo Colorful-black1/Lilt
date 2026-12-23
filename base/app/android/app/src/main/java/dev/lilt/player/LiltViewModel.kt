@@ -171,6 +171,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val rules = repository.observeRules()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val removedSongCount: StateFlow<Int> = repository.observeRemovedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val favoriteIds: StateFlow<Set<Long>> = repository.observeFavoriteIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val songStates: StateFlow<Map<Long, SongStateEntity>> = repository.observeSongStates()
@@ -237,6 +239,17 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _player = MutableStateFlow(PlayerUiState())
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+
+    private val _deleteTarget = MutableStateFlow<SongEntity?>(null)
+    val deleteTarget: StateFlow<SongEntity?> = _deleteTarget.asStateFlow()
+    @Volatile
+    private var pendingFileDelete: SongEntity? = null
+
+    fun setPendingFileDelete(song: SongEntity?) {
+        pendingFileDelete = song
+    }
+
+    fun pendingFileDeleteSong(): SongEntity? = pendingFileDelete
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
@@ -644,6 +657,50 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         player.removeMediaItem(index)
         queueIdsDirty = true
         publish(player)
+    }
+
+    fun requestDeleteSong(song: SongEntity) {
+        _deleteTarget.value = song
+    }
+
+    fun cancelDeleteSong() {
+        _deleteTarget.value = null
+    }
+
+    /** Removes the song from the library and queues while keeping its file. */
+    fun removeSongFromLibrary(song: SongEntity) {
+        _deleteTarget.value = null
+        removeFromLivePlayer(song.mediaId)
+        viewModelScope.launch { repository.removeFromLibrary(song.mediaId) }
+    }
+
+    /** Cleans up a song whose local file has already been deleted. */
+    fun deleteLocalSong(song: SongEntity) {
+        _deleteTarget.value = null
+        removeFromLivePlayer(song.mediaId)
+        viewModelScope.launch { repository.deleteSong(song.mediaId) }
+    }
+
+    fun restoreRemovedSongs() {
+        viewModelScope.launch {
+            repository.restoreRemovedSongs()
+            requestScan(silent = true)
+        }
+    }
+
+    private fun removeFromLivePlayer(mediaId: Long) {
+        val player = controller ?: return
+        var removed = false
+        for (index in player.mediaItemCount - 1 downTo 0) {
+            if (player.getMediaItemAt(index).mediaId.toLongOrNull() == mediaId) {
+                player.removeMediaItem(index)
+                removed = true
+            }
+        }
+        if (removed) {
+            queueIdsDirty = true
+            publish(player)
+        }
     }
 
     fun saveCurrentQueue(name: String) {

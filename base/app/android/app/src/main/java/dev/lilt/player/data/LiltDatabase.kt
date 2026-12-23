@@ -24,8 +24,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LyricsFetchEntity::class,
         FolderRuleEntity::class,
         TagOverrideEntity::class,
+        RemovedSongEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class LiltDatabase : RoomDatabase() {
@@ -219,6 +220,21 @@ abstract class LiltDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `removed_songs` (
+                        `folder` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `removedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`folder`, `displayName`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var instance: LiltDatabase? = null
 
@@ -240,6 +256,7 @@ abstract class LiltDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                     .build()
                     .also { instance = it }

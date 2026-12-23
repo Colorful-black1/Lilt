@@ -183,6 +183,7 @@ fun SettingsScreen(
     val scan by vm.scanState.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val allSongs by vm.allSongs.collectAsStateWithLifecycle()
+    val removedSongCount by vm.removedSongCount.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -767,6 +768,22 @@ fun SettingsScreen(
             }
 
             if (category == SettingsCategory.Data) {
+            if (removedSongCount > 0) {
+                Spacer(Modifier.height(12.dp))
+                SettingCard(t("Removed songs", "已移除的歌曲")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "$removedSongCount " + t("removed", "首已移除"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = vm::restoreRemovedSongs) {
+                            Text(t("Restore", "恢复"))
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             SettingCard(t("Backup & restore", "备份与恢复")) {
                 SettingLink(

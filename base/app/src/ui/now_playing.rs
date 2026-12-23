@@ -210,6 +210,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     let mut open_lyrics_editor = false;
     let mut toggle_desktop = false;
     let mut locate_current = false;
+    let mut delete_song = false;
     let mut toggle_ab = false;
     let mut toggle_stop_after = false;
     let mut lyric_actions = LyricActions::default();
@@ -416,6 +417,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                                     &mut open_playlist,
                                     &mut locate_current,
                                     &mut toggle_desktop,
+                                    &mut delete_song,
                                 );
                             },
                         );
@@ -479,6 +481,9 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
                     }
                     if header_actions.desktop_lyrics {
                         toggle_desktop = true;
+                    }
+                    if header_actions.delete {
+                        delete_song = true;
                     }
                     // Fill the rest of the window so the 44 px transport row
                     // anchored to the screen bottom is never clipped. The
@@ -598,6 +603,14 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
     if locate_current {
         app.locate_current_song();
     }
+    if delete_song {
+        if let Some(key) = app.current_key.clone() {
+            app.modal = Some(Modal::DeleteSong {
+                key,
+                delete_file: false,
+            });
+        }
+    }
     if toggle_ab {
         app.toggle_ab_loop();
     }
@@ -630,6 +643,7 @@ fn left_column(
     open_playlist: &mut bool,
     locate_current: &mut bool,
     toggle_desktop: &mut bool,
+    delete_song: &mut bool,
 ) {
     let ink = theme.ink;
     let ink_muted = theme.muted;
@@ -929,6 +943,20 @@ fn left_column(
         {
             *toggle_desktop = true;
         }
+        if let Some(_song) = current {
+            if icons::icon_button(
+                ui,
+                Icon::Trash,
+                30.0,
+                with_alpha(app.palette.danger, 190),
+                with_alpha(ink, 18),
+                app.t("Delete", "删除"),
+            )
+            .clicked()
+            {
+                *delete_song = true;
+            }
+        }
     });
 }
 
@@ -948,6 +976,7 @@ struct HeaderActions {
     queue: bool,
     locate: bool,
     desktop_lyrics: bool,
+    delete: bool,
 }
 
 /// The now-playing title's gradient follows the active pack's accent ramp.
@@ -1218,6 +1247,18 @@ fn compact_header(
             .clicked()
             {
                 actions.favorite = true;
+            }
+            if icons::icon_button(
+                ui,
+                Icon::Trash,
+                action,
+                with_alpha(app.palette.danger, 190),
+                with_alpha(ink, 18),
+                app.t("Delete", "删除"),
+            )
+            .clicked()
+            {
+                actions.delete = true;
             }
         }
     });

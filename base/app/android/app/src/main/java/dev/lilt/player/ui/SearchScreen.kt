@@ -200,6 +200,7 @@ fun SearchScreen(
                                 SongAction.AddToQueue -> vm.addToQueue(song)
                                 SongAction.AddToPlaylist -> playlistTarget = song
                                 SongAction.EditTags -> onEditTags(song.mediaId)
+                                SongAction.Delete -> vm.requestDeleteSong(song)
                             }
                         },
                         onOpenPlaylist = {

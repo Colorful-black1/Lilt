@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lyrics
@@ -277,6 +278,15 @@ fun PlayerScreen(
                                 onClick = {
                                     menu = false
                                     current?.let { onOpenLyrics(it.mediaId) }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("Delete", "删除")) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                enabled = current != null,
+                                onClick = {
+                                    menu = false
+                                    current?.let { vm.requestDeleteSong(it) }
                                 },
                             )
                             DropdownMenuItem(

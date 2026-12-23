@@ -187,6 +187,10 @@ pub enum Modal {
         body: String,
         action: ConfirmAction,
     },
+    DeleteSong {
+        key: String,
+        delete_file: bool,
+    },
     About,
     Shortcuts,
     MissingFiles(Vec<MissingFile>),
@@ -768,6 +772,7 @@ impl LiltApp {
         let Some(mut songs) = library::load_library_cache(&self.state.library_roots) else {
             return;
         };
+        retain_visible_songs(&mut songs, &self.state.removed_songs);
         if songs.is_empty() {
             return;
         }
@@ -986,8 +991,13 @@ impl LiltApp {
         }
     }
 
-    fn apply_scan(&mut self, songs: Vec<Song>, stats: library::ScanStats) -> bool {
-        if songs.is_empty() && self.state.starter_library && !self.fallback_attempted {
+    fn apply_scan(&mut self, mut songs: Vec<Song>, stats: library::ScanStats) -> bool {
+        retain_visible_songs(&mut songs, &self.state.removed_songs);
+        if songs.is_empty()
+            && self.state.starter_library
+            && !self.fallback_attempted
+            && self.state.removed_songs.is_empty()
+        {
             if let Some(demo) = library::bundled_demo_dir() {
                 self.fallback_attempted = true;
                 self.state.library_roots = vec![demo.to_string_lossy().to_string()];
@@ -3075,6 +3085,127 @@ impl LiltApp {
         }
         self.dirty = true;
         self.save_now();
+    }
+
+    /// Removes one song from the library. When `delete_file` is true the audio
+    /// file is permanently deleted first; a failed delete leaves the library
+    /// untouched. Keeping the file records the key so automatic scans skip it
+    /// until the user restores removed songs.
+    pub fn delete_song(&mut self, key: &str, delete_file: bool) {
+        let Some(song) = self.songs.iter().find(|song| song.key == key).cloned() else {
+            return;
+        };
+        let had_queued_next = self.pending_next.is_some();
+        if had_queued_next {
+            self.drop_queued_next();
+        }
+        if delete_file {
+            match std::fs::remove_file(&song.path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    if had_queued_next && self.playing && self.state.settings.gapless {
+                        self.queue_next();
+                    }
+                    self.notify(format!(
+                        "{}: {error}",
+                        self.t("Could not delete the local file", "无法删除本地文件")
+                    ));
+                    return;
+                }
+            }
+        }
+        let was_current = self.current_key.as_deref() == Some(key);
+        let was_playing = self.playing;
+        let active_was_current = self
+            .active_queue()
+            .is_some_and(|queue| queue.songs.get(queue.index).is_some_and(|item| item == key));
+        if was_current {
+            self.forced_next = None;
+            self.pending_next = None;
+            self.fade = None;
+            self.ab_loop = None;
+            self.lyrics = None;
+            self.lyrics_for = None;
+            self.playing = false;
+            if let Some(audio) = &mut self.audio {
+                audio.stop();
+            }
+        }
+        self.songs.retain(|song| song.key != key);
+        let active_next_index = remove_song_references(&mut self.state, key, active_was_current);
+        self.selected.remove(key);
+        if delete_file {
+            self.state.songs.remove(key);
+            self.state.removed_songs.retain(|item| item != key);
+            self.lyrics_status.remove(key);
+            self.lyrics_search_hits.remove(key);
+            self.lyrics_inflight.remove(key);
+            self.lyrics_fetch_cache.remove(key);
+            self.cover_cache.clear();
+            self.cover_palette_cache.clear();
+        } else if !self.state.removed_songs.iter().any(|item| item == key) {
+            self.state.removed_songs.push(key.to_owned());
+        }
+        self.rebuild_groups();
+        let roots: Vec<PathBuf> = self
+            .state
+            .library_roots
+            .iter()
+            .map(|root| canonical_clean(&PathBuf::from(root)))
+            .collect();
+        self.folders = FolderIndex::build(&self.songs, &roots);
+        library::save_library_cache(&self.state.library_roots, &self.songs);
+        if was_current {
+            self.current_key = None;
+            self.last_play_pos = 0.0;
+            self.counted_current = false;
+            if let Some(index) = active_next_index {
+                if was_playing {
+                    self.start_index(index, 0.0);
+                } else if let Some(next_key) = self
+                    .active_queue()
+                    .and_then(|queue| queue.songs.get(index))
+                    .cloned()
+                {
+                    self.current_key = Some(next_key);
+                }
+            }
+        } else if self
+            .current_key
+            .as_ref()
+            .is_some_and(|current| !self.songs.iter().any(|song| &song.key == current))
+        {
+            self.current_key = self
+                .active_queue()
+                .and_then(|queue| queue.songs.get(queue.index).cloned())
+                .or_else(|| self.songs.first().map(|song| song.key.clone()));
+        }
+        if !was_current && was_playing && self.state.settings.gapless {
+            self.queue_next();
+        }
+        self.dirty = true;
+        self.save_now();
+        let title = song.display_title().to_owned();
+        if delete_file {
+            self.notify(format!("{} {}", self.t("Deleted", "已删除"), title));
+        } else {
+            self.notify(format!("{} {}", self.t("Removed", "已移除"), title));
+        }
+    }
+
+    pub fn restore_removed_songs(&mut self) {
+        if self.state.removed_songs.is_empty() {
+            return;
+        }
+        self.state.removed_songs.clear();
+        self.mark_dirty();
+        self.save_now();
+        self.start_scan();
+        self.notify(
+            self.t("Removed songs restored", "已恢复已移除的歌曲")
+                .to_owned(),
+        );
     }
 
     pub fn remove_from_queue(&mut self, id: u64, key: &str) {
@@ -6366,6 +6497,67 @@ impl Drop for LiltApp {
     }
 }
 
+fn retain_visible_songs(songs: &mut Vec<Song>, removed: &[String]) {
+    if !removed.is_empty() {
+        songs.retain(|song| !removed.iter().any(|key| key == &song.key));
+    }
+}
+
+/// Drops every playlist and queue reference to `key` and returns the active
+/// queue's new index when its current track was the removed song.
+fn remove_song_references(
+    state: &mut Persisted,
+    key: &str,
+    active_was_current: bool,
+) -> Option<usize> {
+    for playlist in &mut state.playlists {
+        if playlist.songs.iter().any(|item| item == key) {
+            playlist.songs.retain(|item| item != key);
+            playlist.updated = now_secs();
+        }
+    }
+    let mut active_next_index = None;
+    for queue in &mut state.queues {
+        if !queue.songs.iter().any(|item| item == key) {
+            continue;
+        }
+        let before_index = queue.index;
+        let removed_current = queue
+            .songs
+            .get(before_index)
+            .is_some_and(|item| item == key);
+        let mut next_songs = Vec::with_capacity(queue.songs.len());
+        let mut next_index = 0usize;
+        for (index, item) in queue.songs.iter().enumerate() {
+            if item == key {
+                continue;
+            }
+            if index < before_index {
+                next_index += 1;
+            }
+            next_songs.push(item.clone());
+        }
+        queue.songs = next_songs;
+        queue.index = if queue.songs.is_empty() {
+            0
+        } else {
+            next_index.min(queue.songs.len() - 1)
+        };
+        if removed_current || queue.songs.is_empty() {
+            queue.position = 0.0;
+        }
+        queue.updated = now_secs();
+        if queue.id == state.active_queue && active_was_current {
+            active_next_index = if queue.songs.is_empty() {
+                None
+            } else {
+                Some(queue.index)
+            };
+        }
+    }
+    active_next_index
+}
+
 fn position_changed(old: Option<[f32; 2]>, new: [f32; 2]) -> bool {
     old.map_or(true, |value| {
         (value[0] - new[0]).abs() > 0.5 || (value[1] - new[1]).abs() > 0.5
@@ -6517,6 +6709,53 @@ mod tests {
             1
         );
         assert!(!record_recent_search(&mut state, "   "));
+    }
+
+    #[test]
+    fn removing_song_prunes_references_and_keeps_queue_playhead() {
+        let mut state = Persisted::default();
+        state.playlists.push(Playlist {
+            id: 1,
+            name: "List".to_owned(),
+            songs: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+            created: 1,
+            updated: 1,
+        });
+        state.queues.push(Queue {
+            id: 10,
+            name: "Active".to_owned(),
+            songs: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+            index: 1,
+            position: 12.5,
+            updated: 1,
+        });
+        state.queues.push(Queue {
+            id: 11,
+            name: "Other".to_owned(),
+            songs: vec!["x".to_owned(), "a".to_owned(), "y".to_owned()],
+            index: 2,
+            position: 7.0,
+            updated: 1,
+        });
+        state.active_queue = 10;
+
+        assert_eq!(remove_song_references(&mut state, "b", true), Some(1));
+        assert_eq!(state.playlists[0].songs, vec!["a", "c"]);
+        assert_eq!(state.queues[0].songs, vec!["a", "c"]);
+        assert_eq!(state.queues[0].index, 1);
+        assert_eq!(state.queues[0].position, 0.0);
+
+        assert_eq!(remove_song_references(&mut state, "a", false), None);
+        assert_eq!(state.queues[0].songs, vec!["c"]);
+        assert_eq!(state.queues[0].index, 0);
+        assert_eq!(state.queues[1].songs, vec!["x", "y"]);
+        assert_eq!(state.queues[1].index, 1);
+        assert_eq!(state.queues[1].position, 7.0);
+
+        assert_eq!(remove_song_references(&mut state, "c", true), None);
+        assert!(state.queues[0].songs.is_empty());
+        assert_eq!(state.queues[0].index, 0);
+        assert_eq!(state.queues[0].position, 0.0);
     }
 
     #[test]

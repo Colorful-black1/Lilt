@@ -2935,6 +2935,34 @@ fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: boo
             });
         }
         if active_tab == SettingsTab::Data {
+            if !app.state.removed_songs.is_empty() {
+                ui.add_space(12.0);
+                card_frame(palette).show(ui, |ui| {
+                    common::section_title(ui, palette, app.t("Removed songs", "已移除的歌曲"), "");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} {}",
+                                app.state.removed_songs.len(),
+                                app.t("removed", "首已移除")
+                            ))
+                            .size(10.5)
+                            .color(palette.muted),
+                        );
+                        if widgets::ghost_button(
+                            ui,
+                            app.t("Restore", "恢复"),
+                            Some(Icon::Refresh),
+                            palette,
+                        )
+                        .clicked()
+                        {
+                            app.restore_removed_songs();
+                        }
+                    });
+                });
+            }
             ui.add_space(12.0);
             card_frame(palette).show(ui, |ui| {
                 common::section_title(ui, palette, app.t("Backup & restore", "备份与恢复"), "");

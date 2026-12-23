@@ -421,7 +421,7 @@ fun SectionTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
     }
 }
 
-enum class SongAction { PlayNext, AddToQueue, AddToPlaylist, EditTags }
+enum class SongAction { PlayNext, AddToQueue, AddToPlaylist, EditTags, Delete }
 
 @Composable
 private fun SongTitle(title: String, highlight: String?, isCurrent: Boolean) {
@@ -594,6 +594,11 @@ fun SongRow(
                     text = { Text(t("Edit tags", "编辑标签")) },
                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     onClick = { menu = false; onAction(SongAction.EditTags) },
+                )
+                DropdownMenuItem(
+                    text = { Text(t("Delete", "删除")) },
+                    leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                    onClick = { menu = false; onAction(SongAction.Delete) },
                 )
                 if (onRemove != null) {
                     DropdownMenuItem(

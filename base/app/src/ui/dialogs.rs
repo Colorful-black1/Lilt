@@ -55,6 +55,7 @@ enum ModalAction {
     SleepStop,
     Speed(f32),
     Confirm(ConfirmAction),
+    DeleteSong(String, bool),
 }
 
 pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
@@ -1140,6 +1141,99 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 }
                             });
                         }
+                        Modal::DeleteSong { key, delete_file } => {
+                            modal_header(ui, &palette, app.t("Delete song", "删除歌曲"), &mut close);
+                            let song = app.songs.iter().find(|song| &song.key == key).cloned();
+                            if let Some(song) = song {
+                                ui.add_space(6.0);
+                                ui.label(
+                                    RichText::new(song.display_title())
+                                        .size(12.5)
+                                        .color(palette.text),
+                                );
+                                let meta = format!(
+                                    "{} · {}",
+                                    song.display_artist(),
+                                    song.display_album()
+                                );
+                                ui.label(RichText::new(meta).size(10.5).color(palette.muted));
+                                ui.add_space(6.0);
+                                ui.checkbox(
+                                    delete_file,
+                                    app.t("Also delete local file", "同时删除本地文件"),
+                                );
+                                ui.add_space(6.0);
+                                let (note, color) = if *delete_file {
+                                    (
+                                        app.t(
+                                            "The local file will be permanently deleted and cannot be recovered.",
+                                            "将永久删除本地文件，无法恢复。",
+                                        ),
+                                        palette.danger,
+                                    )
+                                } else {
+                                    (
+                                        app.t(
+                                            "The file stays on disk and automatic scans skip it; restore it in Settings → Data.",
+                                            "不删除本地文件；自动扫描不会再次加入，可在 设置 → 数据 中恢复。",
+                                        ),
+                                        palette.muted,
+                                    )
+                                };
+                                ui.label(RichText::new(note).size(10.5).color(color));
+                                ui.add_space(14.0);
+                                ui.horizontal(|ui| {
+                                    let confirm_label = if *delete_file {
+                                        app.t("Delete", "删除")
+                                    } else {
+                                        app.t("Remove", "移除")
+                                    };
+                                    if widgets::primary_button(
+                                        ui,
+                                        confirm_label,
+                                        Some(Icon::Trash),
+                                        &palette,
+                                    )
+                                    .clicked()
+                                    {
+                                        action =
+                                            Some(ModalAction::DeleteSong(key.clone(), *delete_file));
+                                        close = true;
+                                    }
+                                    if widgets::ghost_button(
+                                        ui,
+                                        app.t("Cancel", "取消"),
+                                        None,
+                                        &palette,
+                                    )
+                                    .clicked()
+                                    {
+                                        close = true;
+                                    }
+                                });
+                            } else {
+                                ui.add_space(6.0);
+                                ui.label(
+                                    RichText::new(app.t(
+                                        "This song is no longer in the library.",
+                                        "这首歌已不在曲库中。",
+                                    ))
+                                    .size(11.0)
+                                    .color(palette.muted),
+                                );
+                                ui.add_space(12.0);
+                                if widgets::ghost_button(
+                                    ui,
+                                    app.t("Close", "关闭"),
+                                    None,
+                                    &palette,
+                                )
+                                .clicked()
+                                {
+                                    close = true;
+                                }
+                            }
+                        }
                         Modal::Duplicates(groups) => {
                             modal_header(
                                 ui,
@@ -1890,6 +1984,7 @@ fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {
         }
         ModalAction::SleepStop => app.stop_sleep_timer(),
         ModalAction::Speed(value) => app.set_speed(value),
+        ModalAction::DeleteSong(key, delete_file) => app.delete_song(&key, delete_file),
         ModalAction::Confirm(action) => match action {
             ConfirmAction::DeletePlaylist(id) => app.delete_playlist(id),
             ConfirmAction::DeleteQueue(id) => app.delete_queue(id),
