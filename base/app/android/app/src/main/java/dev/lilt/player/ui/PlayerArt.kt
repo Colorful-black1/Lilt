@@ -30,14 +30,19 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import android.os.SystemClock
+import dev.lilt.player.library.spectrumStrandCount
+import dev.lilt.player.library.spectrumStrandTarget
 import dev.lilt.player.playback.AudioSpectrum
+import dev.lilt.player.playback.spectrumLowBandEnergy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.max
@@ -298,6 +303,7 @@ fun ArtworkStage(
 @Stable
 class SpectrumState(
     val bars: State<FloatArray>,
+    val peaks: State<FloatArray>,
     val lowEnergy: State<Float>,
 )
 
@@ -309,15 +315,19 @@ fun rememberSpectrumState(
     emitBars: Boolean = true,
 ): SpectrumState {
     val barsState = remember(mediaId) { mutableStateOf(FloatArray(AudioSpectrum.BANDS)) }
+    val peaksState = remember(mediaId) { mutableStateOf(FloatArray(AudioSpectrum.BANDS)) }
     val energyState = remember(mediaId) { mutableFloatStateOf(0f) }
     val smoothBars = remember(mediaId) { FloatArray(AudioSpectrum.BANDS) }
+    val smoothPeaks = remember(mediaId) { FloatArray(AudioSpectrum.BANDS) }
     val smoothEnergy = remember(mediaId) { floatArrayOf(0f) }
     LaunchedEffect(playing, mediaId, enabled) {
         if (!enabled) {
             barsState.value = FloatArray(AudioSpectrum.BANDS)
+            peaksState.value = FloatArray(AudioSpectrum.BANDS)
             energyState.floatValue = 0f
             smoothEnergy[0] = 0f
             smoothBars.fill(0f)
+            smoothPeaks.fill(0f)
             return@LaunchedEffect
         }
         if (!playing) {
@@ -341,12 +351,20 @@ fun rememberSpectrumState(
             val raw = AudioSpectrum.current()
             if (emitBars) {
                 for (index in smoothBars.indices) {
-                    smoothBars[index] = max(raw[index], smoothBars[index] * 0.82f)
+                    val target = raw.getOrElse(index) { 0f }.coerceIn(0f, 1f)
+                    val previous = smoothBars[index]
+                    smoothBars[index] = if (target > previous) {
+                        previous * 0.3f + target * 0.7f
+                    } else {
+                        previous * 0.5f + target * 0.5f
+                    }
+                    val level = smoothBars[index]
+                    smoothPeaks[index] = maxOf(level, smoothPeaks[index] - 0.035f)
                 }
                 barsState.value = smoothBars.copyOf()
+                peaksState.value = smoothPeaks.copyOf()
             }
-            val low = (raw[0] + raw[1] + raw[2]) / 3f
-            val target = low.coerceIn(0f, 1f)
+            val target = spectrumLowBandEnergy(raw).coerceIn(0f, 1f)
             val previous = smoothEnergy[0]
             val next = if (target > previous) target else max(target, previous * 0.86f)
             smoothEnergy[0] = next
@@ -354,92 +372,162 @@ fun rememberSpectrumState(
             delay(50)
         }
     }
-    return remember(barsState, energyState) { SpectrumState(barsState, energyState) }
+    return remember(barsState, peaksState, energyState) {
+        SpectrumState(barsState, peaksState, energyState)
+    }
 }
 
 /**
- * 16 bars straight from the decoder tap. A paused player keeps the last
- * snapshot, so the display freezes instead of inventing motion. The bars are
- * read inside [Canvas]'s draw lambda so a sample invalidates drawing only.
+ * Fine, centre-mirrored filaments sampled from the 64-band FFT snapshot.
+ * Static per-strand gain texture separates neighbouring strands without fake
+ * per-frame noise. Both levels and peak sparks are read only in the draw phase.
  */
 @Composable
 fun SpectrumVisualizer(
     bars: State<FloatArray>,
+    peaks: State<FloatArray>,
     colors: CoverColors,
     modifier: Modifier = Modifier,
 ) {
     val pack = LocalThemePack.current
     val scheme = MaterialTheme.colorScheme
+    val reduceMotion = LocalReduceMotion.current
+    val density = LocalDensity.current
     val spectrum = remember(pack, colors, scheme) {
-        when (pack) {
+        val raw = when (pack) {
             ThemePack.Genshin -> listOf(Color(0xFF2C7C78), Color(0xFF63BDB7), Color(0xFFC9A24A))
             ThemePack.Zzz -> listOf(Color(0xFFC9B72E), Color(0xFFF5E04A), Color(0xFFFFF27A))
             ThemePack.Neon -> listOf(Color(0xFF3EE8FF), Color(0xFF9B5CFF), Color(0xFFFF2F87))
             ThemePack.Soft -> listOf(Color(0xFFA9C6B2), Color(0xFF7FA88F), Color(0xFF4F7A63))
             ThemePack.Custom -> listOf(
-                scheme.primary.copy(alpha = 0.72f),
+                scheme.primary,
                 scheme.secondary,
                 scheme.primary,
             )
             ThemePack.Classic -> listOf(
-                colors.tint.copy(alpha = 0.96f),
-                colors.glow.copy(alpha = 0.72f),
-                colors.tint.copy(alpha = 0.30f),
+                colors.tint,
+                colors.glow,
+                colors.tint,
             )
         }
+        raw.map { it.copy(alpha = 1f) }
+    }
+    val axisColors = remember(spectrum) {
+        listOf(
+            spectrum[0].copy(alpha = 0.04f),
+            spectrum[1].copy(alpha = 0.30f),
+            spectrum[2].copy(alpha = 0.30f),
+            spectrum[2].copy(alpha = 0.04f),
+        )
     }
     val hard = pack == ThemePack.Zzz
-    Canvas(modifier.height(54.dp)) {
+    val lightPack = pack == ThemePack.Genshin || pack == ThemePack.Soft
+    val pitchPx = with(density) { 4.2.dp.toPx() }
+    val strandWidthPx = with(density) { 1.3.dp.toPx() }
+    val glowWidthPx = with(density) { 3.4.dp.toPx() }
+    val halfMarginPx = with(density) { 3.dp.toPx() }
+    val minHalfPx = with(density) { 0.9.dp.toPx() }
+    val dotRadiusPx = with(density) { 0.75.dp.toPx() }
+    val dotOffsetPx = with(density) { 1.3.dp.toPx() }
+    val tickWidthPx = with(density) { 1.dp.toPx() }
+    val tickHalfPx = with(density) { 1.dp.toPx() }
+    val tickStepPx = with(density) { 7.dp.toPx() }
+    val cap = if (hard) StrokeCap.Butt else StrokeCap.Round
+    val levelBuffer = remember { FloatArray(80) }
+
+    Canvas(modifier.height(40.dp)) {
         val values = bars.value
-        val count = values.size.coerceAtLeast(1)
-        val gap = 4.dp.toPx()
-        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
-        val anySignal = values.any { it > 0.02f }
+        if (values.isEmpty() || size.width <= 1f) return@Canvas
+        val count = spectrumStrandCount(size.width, pitchPx, 32, 80)
+        val midY = size.height * 0.5f
+        val halfMax = (size.height * 0.5f - halfMarginPx).coerceAtLeast(minHalfPx * 2f)
+        val axisBrush = Brush.horizontalGradient(
+            colors = axisColors,
+            startX = 0f,
+            endX = size.width,
+        )
+        drawLine(
+            brush = axisBrush,
+            start = Offset(0f, midY),
+            end = Offset(size.width, midY),
+            strokeWidth = tickWidthPx,
+        )
+
+        val anySignal = values.any { it > 0.015f }
         if (!anySignal) {
-            val lineHeight = 1.5.dp.toPx()
-            drawRoundRect(
-                color = spectrum[2].copy(alpha = 0.22f),
-                topLeft = Offset(0f, size.height / 2f - lineHeight / 2f),
-                size = Size(size.width, lineHeight),
-                cornerRadius = CornerRadius(lineHeight, lineHeight),
-            )
+            var x = tickStepPx * 0.5f
+            while (x < size.width) {
+                drawLine(
+                    color = spectrum[1].copy(alpha = 0.20f),
+                    start = Offset(x, midY - tickHalfPx),
+                    end = Offset(x, midY + tickHalfPx),
+                    strokeWidth = tickWidthPx,
+                    cap = cap,
+                )
+                x += tickStepPx
+            }
             return@Canvas
         }
-        val minHeight = 2.dp.toPx()
-        val maxHeight = size.height - 8.dp.toPx()
-        val brush = Brush.verticalGradient(
-            colors = spectrum,
-            startY = size.height,
-            endY = 0f,
-        )
-        for (index in values.indices) {
-            val level = values[index].coerceIn(0f, 1f)
-            val height = (minHeight + (maxHeight - minHeight) * level).coerceAtMost(maxHeight)
-            val x = index * (barWidth + gap)
-            if (!hard) {
-                drawRoundRect(
-                    color = spectrum[2].copy(alpha = 0.14f),
-                    topLeft = Offset(x - 1.5.dp.toPx(), size.height - height - 1.dp.toPx()),
-                    size = Size(barWidth + 3.dp.toPx(), height + 2.dp.toPx()),
-                    cornerRadius = CornerRadius((barWidth + 3.dp.toPx()) / 2f),
-                )
+
+        val peakValues = peaks.value
+        // Pass 1: soft halo behind every filament.
+        for (index in 0 until count) {
+            val position = if (count > 1) {
+                index.toFloat() * (values.size - 1) / (count - 1)
+            } else {
+                0f
             }
-            val corner = if (hard) CornerRadius(0f, 0f) else CornerRadius(barWidth / 2f, barWidth / 2f)
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(x, size.height - height),
-                size = Size(barWidth, height),
-                cornerRadius = corner,
+            val level = spectrumStrandTarget(values, position, index)
+            levelBuffer[index] = level
+            val x = if (count > 1) index.toFloat() * size.width / (count - 1) else size.width * 0.5f
+            val halfH = (minHalfPx + halfMax * level).coerceAtMost(halfMax)
+            val glowColor = spectrumColorAt(spectrum, count, index).copy(
+                alpha = if (pack == ThemePack.Soft) 0.045f else 0.11f,
             )
-            if (level > 0.06f) {
-                drawRoundRect(
-                    color = spectrum[2].copy(alpha = 0.85f),
-                    topLeft = Offset(x, size.height - height - 1.dp.toPx()),
-                    size = Size(barWidth, 1.5.dp.toPx()),
-                    cornerRadius = CornerRadius(0.75.dp.toPx()),
-                )
+            drawLine(
+                color = glowColor,
+                start = Offset(x, midY - halfH),
+                end = Offset(x, midY + halfH),
+                strokeWidth = glowWidthPx,
+                cap = cap,
+            )
+        }
+
+        // Pass 2: crisp hairline cores and small peak sparks.
+        for (index in 0 until count) {
+            val level = levelBuffer[index]
+            val x = if (count > 1) index.toFloat() * size.width / (count - 1) else size.width * 0.5f
+            val halfH = (minHalfPx + halfMax * level).coerceAtMost(halfMax)
+            val baseColor = spectrumColorAt(spectrum, count, index)
+            drawLine(
+                color = baseColor.copy(alpha = (0.64f + 0.32f * level).coerceIn(0f, 0.97f)),
+                start = Offset(x, midY - halfH),
+                end = Offset(x, midY + halfH),
+                strokeWidth = strandWidthPx,
+                cap = cap,
+            )
+            if (!reduceMotion && index < peakValues.size) {
+                val peak = peakValues[index].coerceIn(0f, 1f)
+                if (peak > level + 0.025f && peak > 0.08f) {
+                    val peakHalf = (minHalfPx + halfMax * peak).coerceAtMost(halfMax)
+                    val dotColor = lerp(baseColor, Color.White, if (lightPack) 0f else 0.22f)
+                        .copy(alpha = (0.45f + 0.45f * peak).coerceIn(0f, 1f))
+                    val topY = (midY - peakHalf - dotOffsetPx).coerceAtLeast(dotRadiusPx)
+                    val bottomY = (midY + peakHalf + dotOffsetPx).coerceAtMost(size.height - dotRadiusPx)
+                    drawCircle(dotColor, dotRadiusPx, Offset(x, topY))
+                    drawCircle(dotColor, dotRadiusPx, Offset(x, bottomY))
+                }
             }
         }
+    }
+}
+
+private fun spectrumColorAt(colors: List<Color>, count: Int, index: Int): Color {
+    val t = if (count > 1) index.toFloat() / (count - 1) else 0f
+    return if (t < 0.5f) {
+        lerp(colors[0], colors[1], t * 2f)
+    } else {
+        lerp(colors[1], colors[2], (t - 0.5f) * 2f)
     }
 }
 

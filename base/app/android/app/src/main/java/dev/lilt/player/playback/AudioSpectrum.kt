@@ -5,25 +5,17 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.log10
-import kotlin.math.max
-import kotlin.math.pow
-import kotlin.math.sqrt
 
 /**
  * Bridge between the decoder tap and the player UI.
  *
- * The audio processor writes a new immutable snapshot at roughly 40 Hz. The
- * UI only copies that array, so drawing the spectrum can never block playback.
+ * The audio processor writes a new immutable 64-band snapshot at roughly 40 Hz.
+ * The UI only copies that array, so drawing the spectrum can never block playback.
  */
 object AudioSpectrum {
-    const val BANDS = 16
-    private val frequencies = floatArrayOf(
-        60f, 90f, 130f, 190f, 270f, 390f, 560f, 780f,
-        1_050f, 1_400f, 1_900f, 2_600f, 3_600f, 5_000f, 7_200f, 10_000f,
-    )
+    const val BANDS: Int = SPECTRUM_BANDS
+
+    private val frequencies: FloatArray = FloatArray(BANDS) { spectrumBandFrequency(it, BANDS) }
 
     @Volatile
     private var bars: FloatArray = FloatArray(BANDS)
@@ -34,7 +26,7 @@ object AudioSpectrum {
     @Volatile
     private var lastUpdateMs: Long = 0L
 
-    /** Mirrors the settings switch so a hidden visualizer costs no filter work. */
+    /** Mirrors the settings switch so a hidden visualizer costs no transform work. */
     @Volatile
     var enabled: Boolean = true
         private set
@@ -51,7 +43,7 @@ object AudioSpectrum {
     }
 
     /**
-     * The latest 16-band snapshot. The array reference is replaced atomically
+     * The latest 64-band snapshot. The array reference is replaced atomically
      * by the audio processor and must be treated as read-only by the UI.
      */
     fun current(): FloatArray = bars
@@ -75,17 +67,12 @@ object AudioSpectrum {
 
 /**
  * A transparent audio sink processor. It copies every PCM frame through
- * unchanged while running a tiny Goertzel filter bank on the left channel.
+ * unchanged while running a Hann-windowed FFT on the left channel.
  */
 class SpectrumAudioProcessor : BaseAudioProcessor() {
-    private val coefficient = FloatArray(AudioSpectrum.BANDS)
-    private val s1 = FloatArray(AudioSpectrum.BANDS)
-    private val s2 = FloatArray(AudioSpectrum.BANDS)
-    private val smoothed = FloatArray(AudioSpectrum.BANDS)
     private var channels = 2
-    private var sampleRate = 44_100
-    private var frameCount = 0
-    private var energy = 0.0
+    private var analyzer: SpectrumFftAnalyzer? = null
+    private val levels = FloatArray(AudioSpectrum.BANDS)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -94,20 +81,15 @@ class SpectrumAudioProcessor : BaseAudioProcessor() {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        sampleRate = inputAudioFormat.sampleRate.coerceAtLeast(1)
-        val frequencies = AudioSpectrum.frequencies()
-        for (index in coefficient.indices) {
-            coefficient[index] =
-                2f * cos(2.0 * Math.PI * frequencies[index] / sampleRate).toFloat()
-        }
-        clearBlock()
+        analyzer = SpectrumFftAnalyzer(inputAudioFormat.sampleRate.coerceAtLeast(1))
         return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val output = replaceOutputBuffer(inputBuffer.remaining())
-        if (AudioSpectrum.enabled) {
-            analyze(inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN))
+        val active = analyzer
+        if (AudioSpectrum.enabled && active != null) {
+            analyze(inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN), active)
         }
         // The sink may hand back the same object from replaceOutputBuffer().
         // A duplicate keeps java.nio from rejecting the copy as self-put.
@@ -117,22 +99,21 @@ class SpectrumAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        clearBlock()
+        analyzer?.reset(clearSmoothed = false)
     }
 
     override fun onReset() {
-        clearBlock()
-        smoothed.fill(0f)
+        analyzer?.reset(clearSmoothed = true)
     }
 
-    private fun analyze(buffer: ByteBuffer) {
+    private fun analyze(buffer: ByteBuffer, active: SpectrumFftAnalyzer) {
         when (inputAudioFormat.encoding) {
             C.ENCODING_PCM_FLOAT -> {
                 val samples = buffer.asFloatBuffer()
                 while (samples.remaining() >= channels) {
                     val left = samples.get()
                     repeat(channels - 1) { samples.get() }
-                    pushSample(left)
+                    push(left, active)
                 }
             }
             else -> {
@@ -140,51 +121,16 @@ class SpectrumAudioProcessor : BaseAudioProcessor() {
                 while (samples.remaining() >= channels) {
                     val left = samples.get() / 32_768f
                     repeat(channels - 1) { samples.get() }
-                    pushSample(left)
+                    push(left, active)
                 }
             }
         }
     }
 
-    private fun pushSample(sample: Float) {
-        energy += sample * sample
-        var band = 0
-        while (band < coefficient.size) {
-            val value = sample + coefficient[band] * s1[band] - s2[band]
-            s2[band] = s1[band]
-            s1[band] = value
-            band++
+    private fun push(sample: Float, active: SpectrumFftAnalyzer) {
+        val level = active.pushSample(sample, levels)
+        if (level >= 0f) {
+            AudioSpectrum.update(levels, level * 2.4f)
         }
-        frameCount++
-        if (frameCount >= BLOCK_FRAMES) publishBlock()
-    }
-
-    private fun publishBlock() {
-        val count = frameCount.coerceAtLeast(1)
-        val rms = sqrt(energy / count).toFloat()
-        for (band in smoothed.indices) {
-            val power = (s1[band] * s1[band] + s2[band] * s2[band] -
-                coefficient[band] * s1[band] * s2[band]).coerceAtLeast(0f)
-            val magnitude = sqrt(power) / count
-            val db = 20f * log10(magnitude + 1e-6f)
-            val normalized = ((db + 58f) / 58f).coerceIn(0f, 1f).pow(1.35f)
-            val tilt = 1f + band.toFloat() / AudioSpectrum.BANDS * 0.18f
-            val target = (normalized * tilt).coerceIn(0f, 1f)
-            smoothed[band] = max(target, smoothed[band] * 0.70f)
-        }
-        AudioSpectrum.update(smoothed, rms * 2.4f)
-        frameCount = 0
-        energy = 0.0
-    }
-
-    private fun clearBlock() {
-        s1.fill(0f)
-        s2.fill(0f)
-        frameCount = 0
-        energy = 0.0
-    }
-
-    private companion object {
-        const val BLOCK_FRAMES = 1_024
     }
 }

@@ -372,7 +372,14 @@ fun PlayerScreen(
                 // area. The cover shrinks when the phone is short or the font is
                 // large, instead of pushing the controls out of the viewport.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val coverSize = minOf(maxWidth * 0.64f, 258.dp).coerceAtLeast(180.dp)
+                    // Leave room for title, badges, the reserved lyric block and
+                    // the spectrum sitting directly above the seek bar. On
+                    // shorter screens the cover yields space instead of
+                    // pushing the spectrum behind the pinned transport.
+                    val belowCover = 12.dp + titleBlockHeight + 32.dp + lyricsBlockHeight + 16.dp
+                    val coverSize = minOf(maxWidth * 0.64f, 258.dp)
+                        .coerceAtMost((maxHeight - belowCover).coerceAtLeast(148.dp))
+                        .coerceAtLeast(148.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -475,20 +482,6 @@ fun PlayerScreen(
                             reservedHeight = lyricsBlockHeight,
                             onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
                         )
-                        AnimatedVisibility(
-                            visible = showSpectrum,
-                            enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
-                            exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
-                            label = "spectrum",
-                        ) {
-                            SpectrumVisualizer(
-                                bars = spectrumState.bars,
-                                colors = colors,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp, start = 14.dp, end = 14.dp),
-                            )
-                        }
                     }
                 }
                 // Pinned controls: always visible, whatever the lyric length.
@@ -498,7 +491,22 @@ fun PlayerScreen(
                         .padding(horizontal = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(8.dp))
+                    AnimatedVisibility(
+                        visible = showSpectrum,
+                        enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
+                        exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
+                        label = "spectrum",
+                    ) {
+                        SpectrumVisualizer(
+                            bars = spectrumState.bars,
+                            peaks = spectrumState.peaks,
+                            colors = colors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
                     SeekBar(
                         mediaId = state.mediaId,
                         durationMs = state.durationMs,

@@ -100,7 +100,7 @@ pub fn now_playing(app: &mut LiltApp, ctx: &egui::Context) {
         None
     };
     let low_target = spectrum_values
-        .map(|values| (values[0] + values[1] + values[2]) / 3.0)
+        .map(|values| crate::spectrum::low_band_energy(&values))
         .unwrap_or(0.0);
     let low_id = egui::Id::unique("now_playing_low_energy");
     let mut low_energy = ctx.data(|data| data.get_temp::<f32>(low_id)).unwrap_or(0.0);

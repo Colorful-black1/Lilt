@@ -8,7 +8,7 @@
 //! layout and interaction.
 
 use crate::model::ThemePack;
-use crate::spectrum::BANDS;
+use crate::spectrum::{spectrum_strand_level, strand_gain, BANDS};
 use crate::theme::{mix, with_alpha, CoverPalette, Palette};
 use eframe::egui::{
     self, Color32, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, TextureHandle,
@@ -782,10 +782,10 @@ fn hazard_strip(painter: &Painter, rect: Rect, accent: Color32, ink: Color32) {
     }
 }
 
-/// The player's hero spectrum. Unlike the compact strip used elsewhere this
-/// one is deliberately large: up to 56 interpolated bars, a vertical three-stop
-/// gradient, per-bar glow, peak caps and a faint reflection. Real band levels
-/// still drive every bar; the extra density is interpolation, not fake noise.
+/// The player's fine filament spectrum. Real FFT bands are sampled into thin,
+/// centre-mirrored light threads with fixed per-thread gain texture and small
+/// peak sparks, rather than wide chart bars. Only two meshes are submitted per
+/// frame, so increasing visual density does not add per-strand draw calls.
 pub fn player_spectrum(
     ui: &mut Ui,
     values: &[f32; BANDS],
@@ -797,51 +797,12 @@ pub fn player_spectrum(
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(width, height.max(42.0)), Sense::hover());
     let painter = ui.painter().with_clip_rect(rect);
-    let inner = rect.shrink2(Vec2::new(10.0, 8.0));
+    let inner = rect.shrink2(Vec2::new(4.0, 5.0));
     if inner.width() < 24.0 || inner.height() < 16.0 {
         return response;
     }
 
-    let radius = if theme.hard {
-        0.0
-    } else {
-        (theme.radius_s * 0.6).max(6.0)
-    };
-    painter.rect_filled(
-        rect,
-        radius,
-        mix(
-            theme.panel,
-            theme.ink,
-            if theme.dark { 0.035 } else { 0.02 },
-        ),
-    );
-    painter.rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.0, with_alpha(theme.ink, if theme.dark { 22 } else { 18 })),
-        StrokeKind::Inside,
-    );
-    if theme.pack == ThemePack::Zzz {
-        // A tiny corner label bracket gives the meter the same industrial
-        // language as the rest of the pack.
-        painter.line_segment(
-            [
-                Pos2::new(rect.left() + 8.0, rect.top() + 7.0),
-                Pos2::new(rect.left() + 8.0, rect.top() + 1.0),
-            ],
-            Stroke::new(2.0, theme.accent),
-        );
-        painter.line_segment(
-            [
-                Pos2::new(rect.left() + 8.0, rect.top() + 1.0),
-                Pos2::new(rect.left() + 16.0, rect.top() + 1.0),
-            ],
-            Stroke::new(2.0, theme.accent),
-        );
-    }
-
-    let count = ((inner.width() / 8.4) as usize).clamp(24, 32);
+    let count = ((inner.width() / 4.8) as usize).clamp(56, 120);
     let levels_id = ui
         .scope_id()
         .with(("player_spectrum_levels", theme.pack as u8));
@@ -856,30 +817,28 @@ pub fn player_spectrum(
         .unwrap_or_else(|| vec![0.0; count]);
     if levels.len() != count {
         levels = vec![0.0; count];
+    }
+    if peaks.len() != count {
         peaks = vec![0.0; count];
     }
     let dt = ui.ctx().input(|input| input.stable_dt).clamp(0.0, 0.05);
     let reduce_motion = crate::ui::motion::reduce_motion();
-    let now = ui.ctx().input(|input| input.time) as f32;
 
     for index in 0..count {
-        let position = index as f32 / (count - 1) as f32 * (BANDS - 1) as f32;
-        let lower = position.floor() as usize;
-        let upper = (lower + 1).min(BANDS - 1);
-        let fraction = position - lower as f32;
-        let mut target = values[lower] * (1.0 - fraction) + values[upper] * fraction;
-        target = (target * 1.10).powf(0.58).clamp(0.0, 1.0);
-        if playing && !reduce_motion {
-            // A very small phase offset keeps adjacent bars from looking like
-            // a printed bar chart without inventing whole fake notes.
-            target *= 1.0 + 0.018 * (now * 2.2 + index as f32 * 0.55).sin();
-        }
-        let rate = if target > levels[index] { 13.0 } else { 5.0 };
+        let position = if count > 1 {
+            index as f32 * (BANDS - 1) as f32 / (count - 1) as f32
+        } else {
+            0.0
+        };
+        let target = (spectrum_strand_level(values, position) * strand_gain(index))
+            .powf(0.78)
+            .clamp(0.0, 1.0);
+        let rate = if target > levels[index] { 18.0 } else { 9.0 };
         levels[index] += (target - levels[index]) * (dt * rate).clamp(0.0, 1.0);
         if levels[index] >= peaks[index] {
             peaks[index] = levels[index];
         } else if playing && !reduce_motion {
-            peaks[index] = (peaks[index] - dt * 0.34).max(levels[index]);
+            peaks[index] = (peaks[index] - dt * 0.55).max(levels[index]);
         } else {
             peaks[index] = levels[index];
         }
@@ -889,115 +848,128 @@ pub fn player_spectrum(
         data.insert_temp(peaks_id, peaks.clone());
     });
 
-    let any_signal = values.iter().any(|value| *value > 0.015);
-    let base_y = inner.bottom();
+    let mid_y = (inner.top() + inner.bottom()) * 0.5;
+    let axis_alpha = if theme.dark { 24 } else { 26 };
     painter.line_segment(
         [
-            Pos2::new(inner.left(), base_y + 1.0),
-            Pos2::new(inner.right(), base_y + 1.0),
+            Pos2::new(inner.left(), mid_y),
+            Pos2::new(inner.right(), mid_y),
         ],
-        Stroke::new(1.0, with_alpha(theme.ink, 26)),
+        Stroke::new(1.0, with_alpha(theme.ink, axis_alpha)),
     );
 
+    let any_signal = values.iter().any(|value| *value > 0.015);
     if !any_signal {
-        // Idle: a quiet dotted rail rather than fake bars. The last snapshot
-        // fades out instead of freezing mid-air when playback stops.
-        let mut x = inner.left() + 2.0;
+        let mut x = inner.left() + 3.0;
         while x < inner.right() {
-            painter.circle_filled(Pos2::new(x, base_y), 1.0, with_alpha(theme.accent, 36));
-            x += 9.0;
+            painter.line_segment(
+                [Pos2::new(x, mid_y - 1.0), Pos2::new(x, mid_y + 1.0)],
+                Stroke::new(1.1, with_alpha(theme.spectrum_mid, 34)),
+            );
+            x += 7.0;
         }
         return response;
     }
 
     let slot = inner.width() / count as f32;
-    let bar_w = (slot
-        * if theme.pack == ThemePack::Soft {
-            0.46
-        } else {
-            0.60
-        })
-    .clamp(2.0, 10.0);
-    for index in 0..count {
-        let level = levels[index].clamp(0.0, 1.0);
-        let h = (3.0 + (inner.height() - 5.0) * level).min(inner.height());
-        let x = inner.left() + index as f32 * slot + (slot - bar_w) * 0.5;
-        let bar = Rect::from_min_max(Pos2::new(x, base_y - h), Pos2::new(x + bar_w, base_y));
-        let bar_radius = if theme.hard { 0.0 } else { bar_w * 0.5 };
+    let strand_w = (slot * 0.32).clamp(1.1, 1.9);
+    let half_max = (inner.height() * 0.5 - 2.0).max(5.0);
+    let palette = [theme.spectrum_low, theme.spectrum_mid, theme.spectrum_high];
+    let mut glow_mesh = egui::Mesh::default();
+    let mut core_mesh = egui::Mesh::default();
 
-        // Soft outer glow first; one rect per bar is enough because the colour
-        // itself is translucent.
+    for index in 0..count {
+        let t = if count > 1 {
+            index as f32 / (count - 1) as f32
+        } else {
+            0.0
+        };
+        let base_col = spectrum_color(palette, t);
+        let level = levels[index].clamp(0.0, 1.0);
+        let half_h = (1.1 + half_max * level).min(half_max);
+        let cx = inner.left() + (index as f32 + 0.5) * slot;
+        let core_alpha = ((if theme.dark { 168.0 } else { 176.0 }) + 68.0 * level).round() as u8;
+        let tip_col = with_alpha(base_col, core_alpha.saturating_sub(24));
+        let axis_col = with_alpha(
+            mix(
+                base_col,
+                if theme.dark {
+                    theme.spectrum_high
+                } else {
+                    theme.spectrum_low
+                },
+                0.35,
+            ),
+            core_alpha,
+        );
+
         if theme.pack != ThemePack::Soft {
-            painter.rect_filled(
-                bar.expand2(Vec2::new(1.6, 1.2)),
-                bar_radius + 1.0,
-                with_alpha(
-                    theme.spectrum_glow,
-                    if theme.pack == ThemePack::Neon {
-                        26
-                    } else {
-                        16
-                    },
-                ),
+            let gx0 = cx - strand_w * 1.25;
+            let gx1 = cx + strand_w * 1.25;
+            let glow_tip = with_alpha(theme.spectrum_glow, 14);
+            let glow_axis = with_alpha(theme.spectrum_glow, 28);
+            push_quad(
+                &mut glow_mesh,
+                Rect::from_min_max(Pos2::new(gx0, mid_y - half_h), Pos2::new(gx1, mid_y)),
+                glow_tip,
+                glow_axis,
+            );
+            push_quad(
+                &mut glow_mesh,
+                Rect::from_min_max(Pos2::new(gx0, mid_y), Pos2::new(gx1, mid_y + half_h)),
+                glow_axis,
+                glow_tip,
             );
         }
 
-        // Split the bar into two gradient quads. The top colour is sampled from
-        // the bar's absolute height in the meter so all bars share one canvas
-        // gradient, exactly like the HTML prototype's linear gradient.
-        let top_t = ((base_y - bar.top()) / inner.height()).clamp(0.0, 1.0);
-        let mid_y = base_y - h * 0.56;
-        let low = theme.spectrum_low;
-        let mid = spectrum_color(
-            [theme.spectrum_low, theme.spectrum_mid, theme.spectrum_high],
-            top_t * 0.48,
+        let x0 = cx - strand_w * 0.5;
+        let x1 = cx + strand_w * 0.5;
+        push_quad(
+            &mut core_mesh,
+            Rect::from_min_max(Pos2::new(x0, mid_y - half_h), Pos2::new(x1, mid_y)),
+            tip_col,
+            axis_col,
         );
-        let high = spectrum_color(
-            [theme.spectrum_low, theme.spectrum_mid, theme.spectrum_high],
-            top_t,
-        );
-        gradient_quad(
-            &painter,
-            Rect::from_min_max(bar.min, Pos2::new(bar.right(), mid_y)),
-            low,
-            mid,
-        );
-        gradient_quad(
-            &painter,
-            Rect::from_min_max(Pos2::new(bar.left(), mid_y), bar.max),
-            mid,
-            high,
+        push_quad(
+            &mut core_mesh,
+            Rect::from_min_max(Pos2::new(x0, mid_y), Pos2::new(x1, mid_y + half_h)),
+            axis_col,
+            tip_col,
         );
 
-        // Peak cap: a bright pin that hangs above the bar for a moment.
-        if peaks[index] > 0.04 && peaks[index] > level + 0.01 {
-            let peak_y = base_y - (3.0 + (inner.height() - 5.0) * peaks[index]).min(inner.height());
-            painter.line_segment(
-                [
-                    Pos2::new(bar.left(), peak_y),
-                    Pos2::new(bar.right(), peak_y),
-                ],
-                Stroke::new(1.2, with_alpha(theme.spectrum_high, 190)),
+        if peaks[index] > level + 0.025 && peaks[index] > 0.08 {
+            let peak_half = (1.1 + half_max * peaks[index].clamp(0.0, 1.0)).min(half_max);
+            let dot_color = with_alpha(theme.spectrum_high, (145.0 + 85.0 * level) as u8);
+            let dot_size = Vec2::new(strand_w.max(1.1), 1.2);
+            push_quad(
+                &mut core_mesh,
+                Rect::from_center_size(Pos2::new(cx, mid_y - peak_half - 1.0), dot_size),
+                dot_color,
+                dot_color,
+            );
+            push_quad(
+                &mut core_mesh,
+                Rect::from_center_size(Pos2::new(cx, mid_y + peak_half + 1.0), dot_size),
+                dot_color,
+                dot_color,
             );
         }
     }
 
-    // Tick marks at the quartiles keep the strip feeling like an instrument.
-    for tick in [0.25_f32, 0.5, 0.75] {
-        let x = inner.left() + inner.width() * tick;
-        painter.line_segment(
-            [Pos2::new(x, base_y - 3.0), Pos2::new(x, base_y + 2.0)],
-            Stroke::new(1.0, with_alpha(theme.ink, 24)),
-        );
+    if !glow_mesh.is_empty() {
+        painter.add(egui::Shape::mesh(glow_mesh));
+    }
+    if !core_mesh.is_empty() {
+        painter.add(egui::Shape::mesh(core_mesh));
     }
     response
 }
 
-fn gradient_quad(painter: &Painter, rect: Rect, bottom: Color32, top: Color32) {
+fn push_quad(mesh: &mut egui::Mesh, rect: Rect, top: Color32, bottom: Color32) {
     if rect.height() <= 0.1 || rect.width() <= 0.1 {
         return;
     }
-    let mut mesh = egui::Mesh::default();
+    let base = mesh.vertices.len() as u32;
     mesh.vertices.push(egui::epaint::Vertex {
         pos: rect.left_top(),
         uv: egui::epaint::WHITE_UV,
@@ -1018,9 +990,8 @@ fn gradient_quad(painter: &Painter, rect: Rect, bottom: Color32, top: Color32) {
         uv: egui::epaint::WHITE_UV,
         color: bottom,
     });
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    painter.add(egui::Shape::mesh(mesh));
+    mesh.indices
+        .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
 #[cfg(test)]
@@ -1066,6 +1037,48 @@ mod tests {
         let dim = theme.lyric_colors(0.5);
         assert!(dim.unplayed.a() < full.unplayed.a());
         assert!(dim.played.a() < full.played.a());
+    }
+
+    #[test]
+    fn player_spectrum_batches_fine_filaments_into_bounded_meshes() {
+        let ctx = egui::Context::default();
+        let theme = theme_for(ThemePack::Neon);
+        let values = std::array::from_fn(|i| if i % 4 == 0 { 0.85 } else { 0.35 });
+        let mut last_shapes = Vec::new();
+        for _ in 0..12 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
+                        ui.set_width(420.0);
+                        player_spectrum(ui, &values, &theme, true, 60.0);
+                    });
+            });
+            output.textures_delta.clear();
+            last_shapes = output.shapes;
+        }
+        let meshes: Vec<&egui::Mesh> = last_shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Mesh(mesh) => Some(mesh.as_ref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            meshes.len(),
+            2,
+            "glow and core should batch into two meshes"
+        );
+        for mesh in meshes {
+            assert!(!mesh.vertices.is_empty());
+            assert!(mesh.vertices.len() > 500, "expected dense filaments");
+            assert!(
+                mesh.indices
+                    .iter()
+                    .all(|index| (*index as usize) < mesh.vertices.len()),
+                "mesh indices must reference valid vertices",
+            );
+        }
     }
 
     #[test]

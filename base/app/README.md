@@ -222,11 +222,13 @@ Set `LILT_DATA_DIR` to use a different data folder.
   palette for Custom. An uploaded wallpaper is retained in settings but is rendered
   only while the Custom pack is active; switching to another pack restores that
   pack's own player surface. **Settings → General → Audio → Audio visualizer** draws a
-  theme-coloured spectrum measured from the decoded left channel (40 Hz snapshot,
-  frozen while paused), rendered as 24–56 interpolated bars with a three-stop vertical
-  gradient, per-bar glow, peak caps and a faint instrument baseline. The first three
-  bands also drive the cover halo and background pulse. It is off the paint thread and
-  respects the Windows reduced-animation setting. The compact persistent player bar carries
+  theme-coloured filament spectrum measured from the decoded left channel (a
+  1024-sample Hann-windowed FFT mapped to 64 logarithmic bands, published at
+  roughly 40 Hz). Instead of wide chart bars or a card frame, it draws 56–120
+  centre-mirrored hairline filaments with fixed per-filament height texture,
+  soft glow and small peak sparks, submitted as two batched meshes. The
+  low-bass bands also drive the cover halo and background pulse. It stays off
+  the paint thread and respects the Windows reduced-animation setting. The compact persistent player bar carries
   a 2–3 px seek line along its top edge: click or drag it to seek, with a live
   `current / total` bubble while dragging, so the mini player no longer needs the full
   player page for a jump. See

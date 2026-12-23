@@ -201,13 +201,15 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   ease between emphasis sizes, and play/pause uses a short icon morph plus a 90 ms press
   scale — there is no expanding ring on every state change. The album page has
   a grid/list toggle with a 30 ms stagger for the first cards. When
-  **Settings → Playback → Audio visualizer** is on, a 16-band spectrum comes from a
-  pass-through Media3 audio processor on the decoded left channel and uses the pack's
-  three-colour gradient, glow, square/striped bars for New Eridu and peak caps. It uses no
-  microphone permission, freezes when paused and stops analysing when the switch is off.
-  The first three bands also drive a cover halo and background pulse. The lyric and title blocks
-  reserve their tallest normal height, so a wrapping lyric does not move the seek bar or
-  transport. System animator scale 0 disables the continuous motion.
+  **Settings → Playback → Audio visualizer** is on, a 64-band spectrum comes from a
+  pass-through Media3 audio processor running a Hann-windowed FFT on the decoded left
+  channel and renders 32–80 centre-mirrored hairline filaments above the seek bar with
+  the pack's three-colour palette, soft glow and small peak sparks (New Eridu uses square
+  tips). It uses no microphone permission, holds the last snapshot when paused and stops
+  analysing when the switch is off. The low-bass bands also drive a cover halo and
+  background pulse. The cover yields space on shorter screens and the lyric and title
+  blocks reserve their normal height, so the spectrum stays visible directly above the
+  seek bar without pushing the transport off screen. System animator scale 0 disables the continuous motion.
 - **One press vocabulary.** Every custom tap surface goes through `Modifier.liltClickable`:
   the Material ripple plus a short press scale, and a light haptic tick on controls that
   flip a state (favourite, playback mode, the floating-lyrics 词 toggle). The player quick
