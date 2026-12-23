@@ -146,6 +146,8 @@ class PlaybackService : MediaSessionService() {
     private var overlayLyricsOffset = 0
     private var overlayLyricsJob: Job? = null
     private var lyricsFetchJob: Job? = null
+    /** In-app full-screen lyrics already shows the lyrics; skip the floating copy. */
+    private var lyricsScreenVisible = false
     private val overlayActions = object : FloatingLyricsActions {
         override fun togglePlay() {
             val exo = player ?: return
@@ -566,8 +568,15 @@ class PlaybackService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_FLOATING_REFRESH) {
-            syncOverlay()
+        when (intent?.action) {
+            ACTION_FLOATING_REFRESH -> syncOverlay()
+            ACTION_LYRICS_SCREEN_VISIBLE -> {
+                val visible = intent.getBooleanExtra(EXTRA_LYRICS_SCREEN_VISIBLE, false)
+                if (lyricsScreenVisible != visible) {
+                    lyricsScreenVisible = visible
+                    syncOverlay()
+                }
+            }
         }
         return result
     }
@@ -680,6 +689,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun syncOverlay() {
         val wanted = settingsPrefs.getBoolean("floating_lyrics", false) &&
+            !lyricsScreenVisible &&
             Settings.canDrawOverlays(this)
         if (!wanted) {
             overlay?.hide()
@@ -1536,6 +1546,8 @@ class PlaybackService : MediaSessionService() {
         const val CMD_TOGGLE_FAVORITE = "dev.lilt.player.TOGGLE_FAVORITE"
         const val CMD_TOGGLE_FLOATING_LYRICS = "dev.lilt.player.TOGGLE_FLOATING_LYRICS"
         const val ACTION_FLOATING_REFRESH = "dev.lilt.player.FLOATING_REFRESH"
+        const val ACTION_LYRICS_SCREEN_VISIBLE = "dev.lilt.player.LYRICS_SCREEN_VISIBLE"
+        const val EXTRA_LYRICS_SCREEN_VISIBLE = "visible"
     }
 }
 

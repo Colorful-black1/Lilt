@@ -1229,6 +1229,25 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var lyricsScreenVisible = false
+
+    /**
+     * Hides the floating lyrics only while the in-app full-screen lyrics page
+     * (or editor) is on screen; the preference, permission and saved position
+     * stay untouched so leaving the page restores the overlay.
+     */
+    fun setLyricsScreenVisible(visible: Boolean) {
+        if (lyricsScreenVisible == visible) return
+        lyricsScreenVisible = visible
+        runCatching {
+            app.startService(
+                Intent(app, PlaybackService::class.java)
+                    .setAction(PlaybackService.ACTION_LYRICS_SCREEN_VISIBLE)
+                    .putExtra(PlaybackService.EXTRA_LYRICS_SCREEN_VISIBLE, visible),
+            )
+        }
+    }
+
     fun toggleFavorite(mediaId: Long) {
         if (mediaId <= 0) return
         viewModelScope.launch { repository.toggleFavorite(mediaId) }

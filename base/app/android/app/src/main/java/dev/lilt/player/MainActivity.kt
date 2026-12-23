@@ -70,6 +70,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.lilt.player.ui.AlbumDetailScreen
 import dev.lilt.player.ui.AboutScreen
@@ -262,6 +263,33 @@ private fun LiltRoot(vm: LiltViewModel) {
 
 @Composable
 private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
+    val backStackEntry by nav.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route
+    val onLyricsScreen = route == "lyrics-view/{id}" || route == "lyrics/{id}"
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember {
+        mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    // Suppress the floating lyrics only while this activity is actually showing
+    // its own lyrics page; pressing Home must bring the overlay back.
+    val suppressFloatingLyrics = resumed && onLyricsScreen
+    DisposableEffect(vm, suppressFloatingLyrics) {
+        vm.setLyricsScreenVisible(suppressFloatingLyrics)
+        onDispose {
+            if (suppressFloatingLyrics) vm.setLyricsScreenVisible(false)
+        }
+    }
     NavHost(
         navController = nav,
         startDestination = "home",

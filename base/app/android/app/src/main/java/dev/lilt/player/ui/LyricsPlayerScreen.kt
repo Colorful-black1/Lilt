@@ -33,11 +33,15 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -232,7 +236,9 @@ fun LyricsPlayerScreen(
                     } else {
                         null
                     },
-                    onEdit = { onEdit(activeMediaId) },
+                    onEdit = if (document.isEmpty) null else {
+                        { onEdit(activeMediaId) }
+                    },
                 )
 
                 if (document.isEmpty) {
@@ -325,7 +331,7 @@ private fun LyricsHeader(
     versionChip: String?,
     onBack: () -> Unit,
     onVersions: (() -> Unit)?,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
 ) {
     Row(
         modifier = Modifier
@@ -390,12 +396,14 @@ private fun LyricsHeader(
                 )
             }
         }
-        IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-            Icon(
-                Icons.Rounded.Edit,
-                contentDescription = t("Edit lyrics", "编辑歌词"),
-                modifier = Modifier.size(20.dp),
-            )
+        if (onEdit != null) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = t("Edit lyrics", "编辑歌词"),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -606,52 +614,134 @@ private fun LyricsMissingBlock(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val status = fetchState?.status ?: LyricsFetchStatus.IDLE
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 430.dp),
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
                 Icons.Rounded.Lyrics,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(34.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                t("No lyrics yet", "还没有歌词"),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                t(
-                    "Tap a timed line to seek. Lyrics stay on this phone.",
-                    "点击带时间的歌词可以跳转。歌词只保存在本机。",
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                tint = muted.copy(alpha = 0.5f),
+                modifier = Modifier.size(36.dp),
             )
             Spacer(Modifier.height(10.dp))
-            LyricsEmptyState(
-                fetchState = fetchState,
-                onlineLyrics = onlineLyrics,
-                onRetry = onRetry,
-                onCandidates = onCandidates,
+            Text(
+                t("No lyrics yet", "还没有歌词"),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                t("Edit or import lyrics", "编辑或导入歌词"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
+            when (status) {
+                LyricsFetchStatus.FETCHING -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        t("Looking up lyrics…", "正在获取歌词…"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
+                    )
+                }
+                LyricsFetchStatus.NOT_FOUND -> Text(
+                    t(
+                        "No verified lyrics match was found for this track.",
+                        "没有找到可靠的歌词匹配。",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                )
+                LyricsFetchStatus.INSTRUMENTAL -> Text(
+                    t(
+                        "This track is listed as instrumental.",
+                        "这首歌被标记为纯音乐。",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                )
+                LyricsFetchStatus.AMBIGUOUS -> Text(
+                    t(
+                        "Found ${fetchState?.candidateCount ?: 0} lyrics versions.",
+                        "找到 ${fetchState?.candidateCount ?: 0} 个歌词版本。",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                )
+                LyricsFetchStatus.ERROR -> Text(
+                    t(
+                        "Could not fetch lyrics: ${fetchState?.error.orEmpty()}",
+                        "获取歌词失败：${fetchState?.error.orEmpty()}",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                else -> Text(
+                    if (onlineLyrics) {
+                        t(
+                            "Search online, or add lyrics from this phone.",
+                            "可以联网搜索，也可以手动添加本地歌词。",
+                        )
+                    } else {
+                        t(
+                            "Online lyrics are off in Settings. You can still add lyrics from this phone.",
+                            "在线歌词已关闭，可在设置中开启；也可以手动添加本地歌词。",
+                        )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            if (status == LyricsFetchStatus.AMBIGUOUS) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(onClick = onCandidates) {
+                        Text(t("Choose version", "选择版本"))
+                    }
+                    OutlinedButton(onClick = onRetry) {
+                        Text(t("Search again", "重新搜索"))
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                TextButton(onClick = onEdit) {
+                    Text(t("Edit or import lyrics", "编辑或导入歌词"))
+                }
+            } else {
+                Button(onClick = onEdit) {
+                    Text(t("Edit or import lyrics", "编辑或导入歌词"))
+                }
+                if (onlineLyrics && status != LyricsFetchStatus.FETCHING) {
+                    val searchLabel = if (status == LyricsFetchStatus.IDLE) {
+                        t("Search online", "搜索在线歌词")
+                    } else {
+                        t("Search again", "重新搜索")
+                    }
+                    TextButton(onClick = onRetry) {
+                        Text(searchLabel)
+                    }
+                }
+            }
         }
     }
 }

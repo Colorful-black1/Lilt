@@ -179,7 +179,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   bar, divider or second background; the lyric viewport is erased to transparent at its top
   and bottom edges, so lines dissolve into the backdrop instead of being cut off by a scrim
   rectangle. The page keeps centred auto-scrolling lines, tap-to-seek, offset controls, seek
-  bar and transport; the pencil opens the editor. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
+  bar and transport; the pencil opens the editor. When a track has no lyrics, the page shows
+  one centred empty state with the current fetch status (online off, searching, no match,
+  multiple versions or error) and a primary **编辑或导入歌词** button; the header pencil is
+  hidden there because it would duplicate the same action, and online search becomes
+  **搜索在线歌词** until a search has actually run. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
   `current / remaining` bubble, and returns on release. The transport keeps play/pause at
   70 dp, previous/next at 48 dp and one playback-mode button on the right; the mode button
   cycles in-order, list loop, single loop and shuffle and now prints its short label
@@ -330,7 +334,10 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   window click-through (`FLAG_NOT_TOUCHABLE`); unlock it in Settings.
   The now-playing page has a **词** quick button that only shows or hides the overlay, while
   size, lock state and lyric colours stay in Settings, where the floating size slider also has
-  explicit **缩小 / 放大** buttons. The overlay runs inside the existing playback service,
+  explicit **缩小 / 放大** buttons. While the in-app full-screen lyrics page or editor is in
+  the foreground the overlay hides itself so it never covers the song title or duplicates the
+  lyric page; leaving that page, or pressing Home so another app is in front, restores it
+  without changing the floating-lyrics switch, permission or saved position. The overlay runs inside the existing playback service,
   not a second foreground service, so it always uses the same MediaSession as the
   notification.
 - **Home-screen widget.** A resizable RemoteViews card with cover, title, artist,
