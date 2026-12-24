@@ -14,6 +14,7 @@ mod library_watch;
 mod lyrics_fetch;
 mod model;
 mod playback_source;
+mod quark_link;
 mod spectrum;
 mod theme;
 mod ui;

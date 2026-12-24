@@ -223,7 +223,7 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
         Vec2::new(ui.available_width(), height),
         Layout::left_to_right(Align::Center),
         |ui| {
-            let right_reserve = if compact { 236.0 } else { 330.0 };
+            let right_reserve = (if compact { 236.0 } else { 330.0 }) + 38.0;
             let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
             let (field_rect, _) =
                 ui.allocate_exact_size(Vec2::new(search_width, 38.0), Sense::hover());
@@ -288,6 +288,20 @@ fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                 if let Some(anchor) = search_rect {
                     search_history_popup(app, field.ctx(), palette, anchor);
                 }
+            }
+
+            ui.add_space(6.0);
+            if icons::icon_button(
+                ui,
+                Icon::Link,
+                30.0,
+                palette.muted,
+                palette.surface_hi,
+                app.t("Get Quark netdisk link", "获取夸克网盘链接"),
+            )
+            .clicked()
+            {
+                app.open_quark_link_modal("");
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

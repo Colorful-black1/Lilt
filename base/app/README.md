@@ -279,6 +279,14 @@ Set `LILT_DATA_DIR` to use a different data folder.
   bookmarks/notes, tag editing (including batch), lyrics from embedded tags /
   `Lyrics` folder / editor, and live search across songs, albums, artists, folders
   and playlists.
+- **Quark netdisk links (optional).** The link icon beside the top search bar opens
+  a **Quark netdisk links** dialog. **Search in browser** opens gequbao's browser
+  search (`/search-fallback`); after opening a song page there, right-clicking
+  「下载歌曲」 and pasting its link (`/dp/...`) back into the dialog decodes the
+  Quark share URL locally with Base64 (direct `https://pan.quark.cn/s/...` links
+  also work). `/music/{id}` page URLs prompt for the `/dp/` download link rather
+  than fetching pages. The app itself makes **zero network requests** for this
+  feature; the card offers **Copy link**, optional **Copy code** and **Open**.
 - **Online lyrics (optional).** When a track starts without lyrics, Lilt queries
   NetEase Cloud Music first, then QQ Music and finally LRCLIB in the background.
   Matches are written to a `Lyrics` subfolder beside the audio. The best-ranked recording is applied

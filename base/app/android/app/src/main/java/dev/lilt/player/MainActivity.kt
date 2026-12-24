@@ -94,6 +94,7 @@ import dev.lilt.player.ui.PlayerScreen
 import dev.lilt.player.ui.PlaylistScreen
 import dev.lilt.player.ui.QueueDetailScreen
 import dev.lilt.player.ui.QueuesScreen
+import dev.lilt.player.ui.QuarkFinderScreen
 import dev.lilt.player.ui.RulesScreen
 import dev.lilt.player.ui.SearchScreen
 import dev.lilt.player.ui.SettingsScreen
@@ -579,6 +580,15 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 onOpenAlbum = { name, albumId -> nav.navigate("album/${Uri.encode(name)}/$albumId") },
                 onOpenArtist = { nav.navigate("artist/${Uri.encode(it)}") },
                 onEditTags = { nav.navigate("tags/$it") },
+                onOpenQuarkFinder = { nav.navigate("quark-finder") },
+            )
+        }
+        composable("quark-finder") {
+            QuarkFinderScreen(
+                vm = vm,
+                onBack = { nav.popBackStack() },
+                onOpenPlayer = { nav.navigate("player") },
+                onOpenQueues = { nav.navigate("queues") },
             )
         }
     }

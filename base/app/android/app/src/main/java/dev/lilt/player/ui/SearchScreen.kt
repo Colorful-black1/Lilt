@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +70,7 @@ fun SearchScreen(
     onOpenAlbum: (String, Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     onEditTags: (Long) -> Unit,
+    onOpenQuarkFinder: () -> Unit,
 ) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -104,7 +106,20 @@ fun SearchScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-        topBar = { AppBar(title = t("Search", "搜索"), onBack = onBack) },
+        topBar = {
+            AppBar(
+                title = t("Search", "搜索"),
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = onOpenQuarkFinder) {
+                        Icon(
+                            Icons.Rounded.Language,
+                            contentDescription = t("Online songs (Quark links)", "在线找歌（夸克链接）"),
+                        )
+                    }
+                },
+            )
+        },
         bottomBar = {
             PlayerQueueBar(
                 vm = vm,

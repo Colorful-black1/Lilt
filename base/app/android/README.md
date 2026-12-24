@@ -161,7 +161,21 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Search** is grouped into songs, albums, artists, folders and playlists, highlights the
   matching text, and keeps the last 12 queries for one-tap reuse. Opening Search focuses the
   field and raises the keyboard once; a restored query is left alone so the keyboard is not
-  forced open again.
+  forced open again. The globe button in the Search bar opens **Online songs**
+  (`quark-finder`), an optional Quark share-link finder backed by an in-app
+  WebView on gequbao. The WebView is only created while this page is open; if
+  Cloudflare shows a verification page it expands automatically for the user to
+  pass and collapses once connected, and otherwise stays transparent and hidden
+  from accessibility (`NO_HIDE_DESCENDANTS` on a wrapper view). Submitted searches
+  call `/api/pre-s` inside the page session (10-minute in-memory cache); tapping
+  a song opens `/music/{business_key}` once and reads `window.appData` (never the
+  play/download APIs or any audio stream — `.mp3`/`.flac`/`.m4a` requests are
+  intercepted with an empty response). Decoding `mp3_extra_urls` `share_link`
+  Base64 locally yields `https://pan.quark.cn/s/...` links with **Copy link** /
+  **Open** (and **Copy code** when a `pwd` is present), plus a **Song page**
+  shortcut for the external browser. A paste box at the bottom decodes `/dp/...`
+  or direct `pan.quark.cn/s/...` links offline. It never downloads audio, needs
+  no storage permissions and touches neither Room nor the library scanner.
 - **Grouped settings.** The settings root has General, Library, Playback, Lyrics, Data and
   About categories, each with its own back stack. The About page keeps the manual update
   check and install flow.

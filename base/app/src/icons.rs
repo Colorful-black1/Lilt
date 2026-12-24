@@ -51,6 +51,7 @@ pub enum Icon {
     ToTop,
     Lock,
     Unlock,
+    Link,
     MiniPlayer,
     DesktopLyrics,
 }
@@ -411,6 +412,11 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thicknes
             line((-0.26, -0.02), (0.0, 0.24));
             line((0.26, -0.02), (0.0, 0.24));
             line((-0.44, 0.42), (0.44, 0.42));
+        }
+        Icon::Link => {
+            painter.circle_stroke(Pos2::new(c.x - 0.25 * h, c.y - 0.25 * h), 0.28 * h, stroke);
+            painter.circle_stroke(Pos2::new(c.x + 0.25 * h, c.y + 0.25 * h), 0.28 * h, stroke);
+            line((-0.2, -0.2), (0.2, 0.2));
         }
         Icon::Upload => {
             line((0.0, 0.44), (0.0, -0.24));

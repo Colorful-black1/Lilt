@@ -191,6 +191,13 @@ pub enum Modal {
         key: String,
         delete_file: bool,
     },
+    QuarkLink {
+        keyword: String,
+        input: String,
+        result: Option<crate::quark_link::QuarkLinkInfo>,
+        error: String,
+        copied_at: Option<std::time::Instant>,
+    },
     About,
     Shortcuts,
     MissingFiles(Vec<MissingFile>),
@@ -1196,6 +1203,10 @@ impl LiltApp {
                     self.modal = Some(Modal::Speed {
                         value: self.state.settings.playback_speed,
                     });
+                }
+                "quark" => {
+                    let preset = std::env::var("LILT_QUARK_PASTE").unwrap_or_default();
+                    self.open_quark_link_modal(&preset);
                 }
                 "about" => self.modal = Some(Modal::About),
                 "shortcuts" => self.modal = Some(Modal::Shortcuts),
@@ -4764,6 +4775,40 @@ impl LiltApp {
     pub fn open_missing_files(&mut self) {
         let files = self.missing_files();
         self.modal = Some(Modal::MissingFiles(files));
+    }
+
+    pub fn open_quark_link_modal(&mut self, initial_input: &str) {
+        use crate::quark_link::{parse_quark_input, QuarkInputParse};
+        let (result, error) = if initial_input.trim().is_empty() {
+            (None, String::new())
+        } else {
+            match parse_quark_input(initial_input) {
+                QuarkInputParse::Found(info) => (Some(info), String::new()),
+                QuarkInputParse::DetailPageOnly => (
+                    None,
+                    self.t(
+                        "This is a song page URL. On that page right-click “下载歌曲” and copy its link (containing /dp/), then paste it here.",
+                        "这是歌曲详情页地址。请在该页右键「下载歌曲」按钮复制链接（含 /dp/ 的地址）后粘贴到这里。",
+                    )
+                    .to_owned(),
+                ),
+                QuarkInputParse::Unrecognized => (
+                    None,
+                    self.t(
+                        "No Quark share link found in the pasted text.",
+                        "未能从粘贴内容中识别出夸克网盘链接。",
+                    )
+                    .to_owned(),
+                ),
+            }
+        };
+        self.modal = Some(Modal::QuarkLink {
+            keyword: self.search.trim().to_owned(),
+            input: initial_input.to_owned(),
+            result,
+            error,
+            copied_at: None,
+        });
     }
 
     /// Groups files that share normalised tags and a similar length. The best

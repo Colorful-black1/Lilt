@@ -1234,6 +1234,209 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 }
                             }
                         }
+                        Modal::QuarkLink {
+                            keyword,
+                            input,
+                            result,
+                            error,
+                            copied_at,
+                        } => {
+                            modal_header(ui, &palette, app.t("Quark netdisk links", "夸克网盘链接"), &mut close);
+                            ui.add_space(6.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(app.t(
+                                        "1. Search in your browser and open the song's page.\n2. Right-click “下载歌曲” and copy its link, then paste it below (or paste a pan.quark.cn link directly).",
+                                        "1. 在浏览器中搜索并进入歌曲详情页。\n2. 右键「下载歌曲」复制链接，粘贴到下方（也可直接粘贴 pan.quark.cn 分享链接）。",
+                                    ))
+                                    .size(11.0)
+                                    .color(palette.muted),
+                                )
+                                .wrap(),
+                            );
+                            ui.add_space(8.0);
+                            text_field(ui, &palette, app.t("Song name / artist", "歌名 / 歌手"), keyword);
+                            ui.add_space(6.0);
+                            let search_clicked = ui
+                                .add_enabled_ui(!keyword.trim().is_empty(), |ui| {
+                                    widgets::primary_button(
+                                        ui,
+                                        app.t("Search in browser", "在浏览器中搜索"),
+                                        Some(Icon::Search),
+                                        &palette,
+                                    )
+                                })
+                                .inner
+                                .clicked();
+                            if search_clicked {
+                                let url = crate::quark_link::quark_search_url(keyword);
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                            }
+                            ui.add_space(10.0);
+                            widgets::divider(ui, &palette);
+                            ui.add_space(8.0);
+
+                            let parse_paste = |raw: &str, result: &mut Option<crate::quark_link::QuarkLinkInfo>, error: &mut String| {
+                                use crate::quark_link::{parse_quark_input, QuarkInputParse};
+                                match parse_quark_input(raw) {
+                                    QuarkInputParse::Found(info) => {
+                                        *result = Some(info);
+                                        error.clear();
+                                    }
+                                    QuarkInputParse::DetailPageOnly => {
+                                        result.take();
+                                        *error = app.t(
+                                            "This is a song page URL. On that page right-click “下载歌曲” and copy its link (containing /dp/), then paste it here.",
+                                            "这是歌曲详情页地址。请在该页右键「下载歌曲」按钮复制链接（含 /dp/ 的地址）后粘贴到这里。",
+                                        )
+                                        .to_owned();
+                                    }
+                                    QuarkInputParse::Unrecognized => {
+                                        result.take();
+                                        *error = app.t(
+                                            "No Quark share link found in the pasted text.",
+                                            "未能从粘贴内容中识别出夸克网盘链接。",
+                                        )
+                                        .to_owned();
+                                    }
+                                }
+                            };
+
+                            ui.label(
+                                RichText::new(app.t(
+                                    "Paste download or Quark link",
+                                    "粘贴下载链接或夸克链接",
+                                ))
+                                .size(10.0)
+                                .color(palette.faint),
+                            );
+                            let field_resp = ui.add(
+                                egui::TextEdit::singleline(input)
+                                    .hint_text(
+                                        app.t(
+                                            "https://www.gequbao.com/dp/… or https://pan.quark.cn/s/…",
+                                            "https://www.gequbao.com/dp/… 或 https://pan.quark.cn/s/…",
+                                        ),
+                                    )
+                                    .desired_width(f32::INFINITY)
+                                    .text_color(palette.text),
+                            );
+                            let enter_pressed = field_resp.has_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if field_resp.changed() || enter_pressed {
+                                *copied_at = None;
+                                if input.trim().is_empty() {
+                                    result.take();
+                                    error.clear();
+                                } else {
+                                    parse_paste(input.as_str(), result, error);
+                                }
+                            }
+                            if !error.is_empty() {
+                                ui.add_space(6.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(error.as_str())
+                                            .size(10.5)
+                                            .color(palette.danger),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+
+                            if let Some(info) = result.as_ref() {
+                                ui.add_space(10.0);
+                                egui::Frame::NONE
+                                    .fill(palette.surface_hi)
+                                    .corner_radius(10.0)
+                                    .inner_margin(Margin::symmetric(12, 10))
+                                    .show(ui, |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(info.url.as_str())
+                                                    .size(12.0)
+                                                    .color(palette.text)
+                                                    .strong(),
+                                            )
+                                            .wrap(),
+                                        );
+                                        if let Some(pwd) = info.pwd.as_deref() {
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "{}{pwd}",
+                                                    app.t("Code: ", "提取码：")
+                                                ))
+                                                .size(11.0)
+                                                .color(palette.muted),
+                                            );
+                                        }
+                                        ui.add_space(6.0);
+                                        ui.horizontal_wrapped(|ui| {
+                                            let copied = copied_at.as_ref().is_some_and(|at| {
+                                                at.elapsed() < std::time::Duration::from_secs(2)
+                                            });
+                                            if widgets::primary_button(
+                                                ui,
+                                                if copied {
+                                                    app.t("Copied", "已复制")
+                                                } else {
+                                                    app.t("Copy link", "复制链接")
+                                                },
+                                                Some(if copied { Icon::Check } else { Icon::Link }),
+                                                &palette,
+                                            )
+                                            .clicked()
+                                            {
+                                                ui.ctx().copy_text(info.url.clone());
+                                                *copied_at = Some(std::time::Instant::now());
+                                            }
+                                            if let Some(pwd) = info.pwd.as_deref() {
+                                                if widgets::ghost_button(
+                                                    ui,
+                                                    app.t("Copy code", "复制提取码"),
+                                                    None,
+                                                    &palette,
+                                                )
+                                                .clicked()
+                                                {
+                                                    ui.ctx().copy_text(pwd.to_owned());
+                                                }
+                                            }
+                                            if widgets::ghost_button(
+                                                ui,
+                                                app.t("Open", "打开"),
+                                                Some(Icon::Expand),
+                                                &palette,
+                                            )
+                                            .clicked()
+                                            {
+                                                ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                                    info.url.clone(),
+                                                ));
+                                            }
+                                        });
+                                    });
+                            }
+                            if copied_at.as_ref().is_some_and(|at| {
+                                at.elapsed() < std::time::Duration::from_secs(2)
+                            }) {
+                                ui.ctx().request_repaint_after(
+                                    std::time::Duration::from_millis(300),
+                                );
+                            }
+                            ui.add_space(12.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(app.t(
+                                        "Links come from a third-party site. Download only music you have the right to access.",
+                                        "链接来自第三方网站，请仅下载和使用自己有版权或已获授权的音乐。",
+                                    ))
+                                    .size(10.0)
+                                    .color(palette.faint),
+                                )
+                                .wrap(),
+                            );
+                        }
                         Modal::Duplicates(groups) => {
                             modal_header(
                                 ui,
