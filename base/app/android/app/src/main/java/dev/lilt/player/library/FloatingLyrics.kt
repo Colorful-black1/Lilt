@@ -189,14 +189,9 @@ fun floatingLyricProgress(
     return lyricLineProgress(document, index, positionMs, offsetMs)
 }
 
-/** The five named accents, as opaque ARGB values for native overlay views. */
-fun accentArgb(id: String): Int = when (id) {
-    "sage" -> 0xFF9BC49A.toInt()
-    "sky" -> 0xFF8FB7F0.toInt()
-    "rose" -> 0xFFE6A0B4.toInt()
-    "violet" -> 0xFFB4A4F4.toInt()
-    else -> 0xFFF2B46B.toInt()
-}
+/** The six unified R1 accents, as opaque ARGB values for native overlay/widget views. */
+fun accentArgb(id: String, dark: Boolean = true): Int =
+    r1AccentHex(normalizeR1Accent(id), dark).toInt()
 
 /** Widget progress uses a 0..1000 range so RemoteViews never overflows. */
 fun widgetProgress(positionMs: Long, durationMs: Long): Int {

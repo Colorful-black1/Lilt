@@ -212,24 +212,29 @@ pub enum ThemeMode {
     System,
 }
 
+/// Unified R1 accent palette shared by PC and Android. Legacy `"sky"` state
+/// values map to `Cobalt` on load and are written back as `"cobalt"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Accent {
     #[default]
     Ember,
     Sage,
-    Rose,
+    #[serde(alias = "sky")]
     Cobalt,
+    Rose,
     Gold,
+    Violet,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 5] = [
+    pub const ALL: [Accent; 6] = [
         Accent::Ember,
         Accent::Sage,
-        Accent::Rose,
         Accent::Cobalt,
+        Accent::Rose,
         Accent::Gold,
+        Accent::Violet,
     ];
 }
 
@@ -1199,20 +1204,22 @@ impl Song {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SettingsTab {
     #[default]
-    General,
-    Library,
+    Appearance,
+    PlaybackAudio,
+    LibraryScan,
     Lyrics,
-    Desktop,
+    System,
     Data,
     About,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 6] = [
-        SettingsTab::General,
-        SettingsTab::Library,
+    pub const ALL: [SettingsTab; 7] = [
+        SettingsTab::Appearance,
+        SettingsTab::PlaybackAudio,
+        SettingsTab::LibraryScan,
         SettingsTab::Lyrics,
-        SettingsTab::Desktop,
+        SettingsTab::System,
         SettingsTab::Data,
         SettingsTab::About,
     ];
@@ -1220,6 +1227,8 @@ impl SettingsTab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Home,
+    Library,
     Folders,
     Playlists,
     Songs,
@@ -1233,6 +1242,24 @@ pub enum Page {
     Bookmarks,
     Equalizer,
     Settings,
+}
+
+/// Right-hand context dock tab (ephemeral UI state, never persisted).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ContextDockTab {
+    #[default]
+    Now,
+    Queue,
+    Details,
+}
+
+/// Listening Room content view (ephemeral UI state, used by Slice 3 too).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RoomView {
+    #[default]
+    Lyrics,
+    Queue,
+    Details,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1561,6 +1588,83 @@ mod tests {
         assert_eq!(ThemePack::Genshin.label(Language::En), "Teyvat");
         assert_eq!(ThemePack::Zzz.label(Language::Zh), "新艾利都");
         assert_eq!(ThemePack::Zzz.label(Language::En), "New Eridu");
+    }
+
+    #[test]
+    fn settings_tabs_have_seven_r1_categories_with_appearance_default() {
+        assert_eq!(SettingsTab::ALL.len(), 7);
+        assert_eq!(SettingsTab::default(), SettingsTab::Appearance);
+        assert_eq!(
+            SettingsTab::ALL,
+            [
+                SettingsTab::Appearance,
+                SettingsTab::PlaybackAudio,
+                SettingsTab::LibraryScan,
+                SettingsTab::Lyrics,
+                SettingsTab::System,
+                SettingsTab::Data,
+                SettingsTab::About,
+            ]
+        );
+        assert_eq!(ContextDockTab::default(), ContextDockTab::Now);
+        assert_eq!(RoomView::default(), RoomView::Lyrics);
+    }
+
+    #[test]
+    fn accent_serde_supports_six_unified_accents_and_legacy_sky() {
+        assert_eq!(Accent::ALL.len(), 6);
+        assert_eq!(
+            Accent::ALL,
+            [
+                Accent::Ember,
+                Accent::Sage,
+                Accent::Cobalt,
+                Accent::Rose,
+                Accent::Gold,
+                Accent::Violet,
+            ]
+        );
+
+        assert_eq!(
+            serde_json::from_str::<Accent>(r#""sky""#).unwrap(),
+            Accent::Cobalt
+        );
+        assert_eq!(
+            serde_json::from_str::<Accent>(r#""cobalt""#).unwrap(),
+            Accent::Cobalt
+        );
+        assert_eq!(
+            serde_json::from_str::<Accent>(r#""violet""#).unwrap(),
+            Accent::Violet
+        );
+        assert_eq!(
+            serde_json::to_string(&Accent::Cobalt).unwrap(),
+            r#""cobalt""#
+        );
+        assert_eq!(
+            serde_json::to_string(&Accent::Violet).unwrap(),
+            r#""violet""#
+        );
+
+        for (wire, expected) in [
+            ("ember", Accent::Ember),
+            ("sage", Accent::Sage),
+            ("cobalt", Accent::Cobalt),
+            ("rose", Accent::Rose),
+            ("gold", Accent::Gold),
+            ("violet", Accent::Violet),
+            ("sky", Accent::Cobalt),
+        ] {
+            let settings_json = format!(r#"{{"accent":"{wire}"}}"#);
+            let settings: Settings =
+                serde_json::from_str(&settings_json).expect("legacy accent setting loads");
+            assert_eq!(settings.accent, expected, "accent {wire}");
+
+            let state_json = format!(r#"{{"version":1,"settings":{{"accent":"{wire}"}}}}"#);
+            let state: Persisted =
+                serde_json::from_str(&state_json).expect("legacy state.json loads");
+            assert_eq!(state.settings.accent, expected, "state accent {wire}");
+        }
     }
 
     #[test]

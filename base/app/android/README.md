@@ -16,7 +16,11 @@ Classic keeps the existing light/dark/black selector and accent colours.
 accent from a 56 x 56 bitmap and paints the image behind a dark glass shell. Picking the
 pack without an image opens the picker straight away, and the shell paints its dark base
 even with no image set. `Clear` removes the image and returns the app to Lilt Classic.
-Theme tokens are documented in `docs/ui-themes/`.
+Theme tokens are documented in `docs/ui-themes/` (relative to the repository root).
+
+An offline HTML comparison prototype of the current Android/PC UI and the proposed R1 redesign can be
+opened directly in a desktop browser at `prototypes/ui-lab/index.html` (repository-root relative path; no
+server or network needed).
 
 The **提瓦特** (Teyvat) and **新艾利都** (New Eridu) packs are independent visual
 interpretations inspired by HoYoverse's *Genshin Impact* and *Zenless Zone
@@ -72,20 +76,20 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 
 ## Put it on a phone
 
-1. Copy `app/Lilt-0.2.6-debug.apk` to the phone by USB or a local file transfer.
+1. Copy `app/Lilt-0.3.0-debug.apk` to the phone by USB or a local file transfer.
 2. Tap the file in the phone's file manager. If Android asks, allow that file manager to
    install unknown apps.
 3. Open Lilt and allow audio access. The first scan starts automatically in the background;
    the refresh button in Settings scans again with visible progress.
 4. For the notification controls on Android 13+, allow notifications when asked.
-5. Optional: open **Settings → Lyrics → Floating lyrics** and turn on **Show over other apps**. If
-   Android opens the display-over-other-apps screen, allow Lilt there; this is needed for
-   the floating lyric overlay and for the lock-screen player to appear automatically. The
-   now-playing page's **词** button shows or hides the floating lyrics, and **Lock position
-   and controls** can be undone in Settings.
-6. The media notification now also has a **heart** (favourite) and **词** (floating lyrics)
-   action. **Settings → Playback → Lock screen** has the lock-screen player switch and a preview
-   action.
+5. Optional: open **Settings → System & integration (系统与集成) → Floating lyrics (悬浮歌词)** and turn on
+   **在其他应用上层显示**. If Android opens the display-over-other-apps screen, allow Lilt
+   there; this is needed for the floating lyric overlay and for the lock-screen player to
+   appear automatically. The now-playing page's bottom **词** action (or **工具** sheet switch)
+   toggles floating lyrics, and **锁定位置与控件** can be undone in Settings.
+6. The media notification also has a **heart** (favourite) and **词** (floating lyrics)
+   action. **Settings → 系统与集成 → 锁屏与通知** has the lock-screen player switch and a
+   **预览锁屏界面** row that opens `LockScreenActivity` with `EXTRA_PREVIEW`.
 
 This debug APK is for testing and sideloading, not for a store listing. A store build
 needs a release signing key and an `.aab` produced with `bundleRelease`.
@@ -103,13 +107,20 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   `7 Rings` and `1984` stay titles; real tags and single-song tag overrides always win.
 - Folder-first browsing with breadcrumbs, recursive play/shuffle and folder counts.
 - Include-only and exclude folder rules that rebuild the visible library immediately.
-- **Single home dashboard.** The app opens on a KuGou-style home page instead of a tab
-  row: a large listening-time card (today, this week and all time), four quick entries
-  for Favorites / Library / Playlists / Folders, a horizontal **Recently played** row,
-  a top-three **Leaderboard** and the latest additions. Tapping an entry opens that
-  page with a back arrow; system back returns home. Favorites is a dedicated page and
-  is no longer a filter inside Library. Library keeps songs, albums, artists, recently
-  added, the play-count Leaderboard, history and bookmarks. Album and artist detail
+- **R1 Soundfield information architecture (native default).** The native app now ships
+  the R1 interface directly: a persistent **4-tab bottom bar** (`首页 / 曲库 / 搜索 / 队列`,
+  62 dp height, 48×28 dp active icon pill) with a **floating 22 dp rounded mini player**
+  above it on main tab pages. There is **no legacy QueueButton strip**. Home is a local
+  dashboard (`Lilt 声场` title + settings gear, today/week/library stat hero, **8-grid**
+  shortcuts `我喜欢 / 歌单 / 文件夹 / 最近添加 / 排行榜 / 历史 / 书签 / 均衡器`, play-all/shuffle,
+  horizontal recent shelf, your-queues card, top-played and a Quark online-vs-offline card).
+  **曲库** is one hub with 10 scrollable capsules in order `歌曲 / 专辑 / 艺术家 / 我喜欢` (first
+  four visible) + `歌单 / 文件夹 / 最近添加 / 排行榜 / 历史 / 书签`. Song rows show duration (≥400 dp)
+  + **heart** + **More (`⋮`)** with no always-on quick-enqueue icon; **swiping a row left**
+  reveals a `下一首 / 入队` drawer (−52 dp settle threshold, −160 dp open, mutually exclusive
+  with multi-select/reorder). **队列** opens the queues hub with two segments `当前队列 (N)` /
+  `命名队列 (N/20)`. Album, artist, playlist and queue details share a dark cover-derived
+  gradient **Hero** (`R1DetailHeroHeader`, ≥5:1 contrast against `#F8F3EE` text). Album and artist detail
   pages support play all, shuffle, queue and playlist actions. Favourite hearts appear
   in the library, folder, playlist, search and now-playing screens; a liked song shows a
   filled **red** heart (the one colour that leaves the accent palette, so the state reads
@@ -141,17 +152,21 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   the playlist does not contain yet, and reports the added count in a snackbar. Removing a
   batch from a playlist shows `Removed n songs` with **Undo**, which hands the original
   indexes to a single Room transaction so the exact previous order comes back.
-- **Playback queue sheet.** Song-list pages show a queue bar above the mini player. It opens
-  the live queue from the bottom scrolled to the playing track, highlights the current row,
-  and supports tap-to-play, move up/down, remove, save as a named queue and opening queue
-  management.
-- **Play stays where you are.** Tapping a song — in Songs, Favorites, Recent, Leaderboard,
-  History, bookmarks, search results, or an album / artist / playlist / queue page — starts
-  playback in place and leaves the page open; the now-playing page opens from the mini
-  player, the same way the desktop bar works. Search and queue detail carry the queue bar
-  and mini player for that reason, so playback started there still has an entry point.
-- **Mini player controls and swipe.** The bottom bar keeps only favorite, playback mode and
-  play/pause. Swipe left on the bar for the next track and right for the previous track; the
+- **Live queue & queues hub.** The queues hub (`队列` bottom tab) shows `当前队列 (N)` (live
+  player queue rows with tap-to-play, remove, save-current prompt and `QueueSheet` sheet
+  editor) and `命名队列 (M/20)` (saved queues with play, resume info, rename, M3U import/export,
+  delete confirmation). Because native saves a snapshot of the current live queue via
+  `vm.saveCurrentQueue(name)`, the button label is honestly **存为命名队列 / 保存当前队列** (no
+  fake empty-queue creation). The player bottom **队列** key also opens the `QueueSheet`.
+- **Bottom chrome by route (`R1Shell.kt` `R1AppShell`).** Main 4 tabs (`home`, `library`,
+  `library/{tab}`, `search`, `queues`) show floating mini player + 4-tab bar. Detail routes
+  (`playlist/{id}`, `album/...`, `artist/...`, `queue/{id}`) and `quark-finder` show **only**
+  the floating mini player above system nav-bar inset. `player`, `lyrics-view/{id}`,
+  `lyrics/{id}` (editor), `settings`, `about`, `equalizer` and maintenance pages hide both.
+  Tapping a song in a list still plays in place; the full player opens from the mini player.
+- **Mini player controls and swipe.** The floating mini player's right controls are
+  **`[playback mode] [38 dp accent circle play/pause] [heart]`** (no QueueButton strip). Swipe
+  left on the strip for the next track and right for the previous track; the
   cover/title/artist strip follows the finger and reveals the track that the current playback
   order (including shuffle) will actually play, with its direction label while dragging.
   Releasing past the distance threshold or flicking completes the slide, otherwise the strip
@@ -176,40 +191,48 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   shortcut for the external browser. A paste box at the bottom decodes `/dp/...`
   or direct `pan.quark.cn/s/...` links offline. It never downloads audio, needs
   no storage permissions and touches neither Room nor the library scanner.
-- **Grouped settings.** The settings root has General, Library, Playback, Lyrics, Data and
-  About categories, each with its own back stack. The About page keeps the manual update
-  check and install flow.
+- **R1 settings (7 categories, single page).** Settings has a top rounded search bar and one
+  horizontally scrollable row of 7 capsules (`外观 / 播放与音频 / 曲库与扫描 / 歌词 / 系统与集成 /
+  数据与备份 / 关于`), with the active category's groups in full-width cards below. Typing
+  searches across all 7 categories and renders matching items **directly operable** (chips
+  unselected while searching, `key(id)` preserving row state, `BasicTextField` outside the
+  filtered list so IME caret is never rebuilt). Floating lyrics and lock screen live in
+  `系统与集成` (notification permission reads real `areNotificationsEnabled()` and opens
+  system notification settings). **About** is inline in `about` (version `0.3.0 · Lilt 声场`,
+  manual update check/install and the 3 network-boundary privacy notes; `AboutScreen`
+  wrapper is kept for the `about` route). Theme mode includes `day_night` and `eq_layout`
+  (`"faders"` default / `"sliders"`) is a new optional preference key; all pre-existing
+  SharedPreferences keys are unchanged.
 - **Lyrics** are stored per song in Room, support LRC timestamps with the current line
   highlighted in the player, plain text, and import from a local `.lrc`/`.txt` document.
   The app does not write `.lrc` files into the music folders.
-- **Lyrics-first player.** The now-playing page uses the prototype order: cover, title and
-  artist with the favourite heart, real local/year/duration badges, a three-line lyric
-  strip, then the pinned seek bar and transport. The title and lyric strip are left aligned;
-  the active lyric fills from left to right with the accent colour as it is sung, while the
-  previous/next lines stay muted. Tapping
-  the strip opens the immersive full-screen lyrics page: one borderless header (back arrow,
-  cover, a wrapping title, artist · album, the source chip and the versions/edit actions)
-  painted straight onto the same cover-derived backdrop as the lyrics, so there is no title
-  bar, divider or second background; the lyric viewport is erased to transparent at its top
-  and bottom edges, so lines dissolve into the backdrop instead of being cut off by a scrim
-  rectangle. The page keeps centred auto-scrolling lines, tap-to-seek, offset controls, seek
-  bar and transport; the pencil opens the editor. When a track has no lyrics, the page shows
-  one centred empty state with the current fetch status (online off, searching, no match,
-  multiple versions or error) and a primary **编辑或导入歌词** button; the header pencil is
-  hidden there because it would duplicate the same action, and online search becomes
-  **搜索在线歌词** until a search has actually run. The seek bar grows from 3 dp to 6 dp while dragging, shows ticks and a live
-  `current / remaining` bubble, and returns on release. The transport keeps play/pause at
-  70 dp, previous/next at 48 dp and one playback-mode button on the right; the mode button
-  cycles in-order, list loop, single loop and shuffle and now prints its short label
-  (顺序 / 列表 / 单曲 / 随机) under the icon, so the active mode is readable without
-  opening a menu. The mini player keeps the icon-only variant with its accessibility label.
-  The seek bar, transport and
-  quick-action row are pinned to the bottom; the cover stays large and the upper content
-  scrolls on short screens or large font scales instead of pushing the controls away.
-  The top-bar queue button saves the current queue as a named queue, and the bottom **队列**
-  quick action opens the live queue sheet (with its own **Manage queues** entry) instead of
-  leaving the player; the third quick action is a **添加到** playlist picker, while the
-  bookmark entry moved to the overflow menu. **Play next** from any song menu queues a song
+- **R1 now-playing page & lyrics viewer.** Player top bar has collapse chevron, centered
+  `正在播放` + `本地 · FORMAT` and a right **`⋮` right-anchored `R1DropdownMenu`** keeping all
+  14 overflow items (right edge at screen width −12 dp, 4 dp below trigger, flips/clamps
+  within screen). Below the cover (adaptive size formula, upper `verticalScroll` column)
+  is left title/artist + right bookmark button (heart lives in transport, not title row)
+  and real format + `本地` quality tags (never fabricating kHz/kbps when `SongEntity` lacks
+  them). Under tags is the **centered 3-line sandwich lyric preview** (`prev / cur / next`,
+  fixed 20/28/20 dp cell heights, `\u00A0` placeholder on out-of-range lines so height
+  never jumps, no left accent bar, `cur` 20 sp bold accent): **the whole block, including
+  whitespace, taps into `lyrics-view`**. Pinned bottom holds spectrum (when enabled), seek
+  bar, non-default badges (speed/A-B/stop-after/sleep/EQ only when active),
+  **`CenteredTransport` (`leading` = mode button with short label, `trailing` = heart,
+  equal-weight side slots keeping play circle dead-center)** and bottom 5 actions
+  **`工具 / 歌词 / 队列 / 添加到 / 词`**. **`工具`** is a real `ModalBottomSheet`
+  (`ui/ToolsSheet.kt`) aggregating EQ, speed, sleep, A-B set/move/clear, stop-after,
+  lyrics view/edit/search, bookmark, floating lyrics (real overlay permission check),
+  save named queue, add to playlist, tag edit, Quark finder link and delete.
+  The **`lyrics-view` viewer** keeps centered auto-scrolling lines with edge fade and tap-to-seek,
+  with bottom-left **`偏移` pill** opening an above-anchor `Popup` (outside-tap & Back dismiss)
+  beside search/edit icons, `SeekBar` and `CenteredTransport` (mode left, heart right).
+  All selection/picker surfaces use true `ModalBottomSheet` (`AddToPlaylistSheet`,
+  `AddSongsToPlaylistSheet`, `LyricsSearchDialog` — narrow `候选 / 预览` segmented tabs,
+  ≥600 dp dual columns, provider failure text); simple confirmations stay `AlertDialog`,
+  and **删除歌曲** uses **two mutually exclusive cards** (`保留本地文件` default →
+  `onConfirmRemove`, `永久删除文件` red warning → `onConfirmLocal`). EQ has `R1EqCurve`
+  response curve + `推子 / 滑条` layout switch persisted in `eq_layout`. All `R1DropdownMenu`
+  instances are right-anchored at screen-right −12 dp. **Play next** from any song menu queues a song
   right behind the current one and works in shuffle too.
 - **Immersive player motion and real spectrum.** The player and full-screen lyrics keep
   the current cover's colours for Classic, while the named theme packs supply their own
@@ -269,13 +292,16 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   Saved LRC lyrics appear below the title in a five-line
   window that highlights the current line and fills it with the accent colour from left to
   right as it is sung, then slides as playback advances; the line wraps
-  to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
-  (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern screen; it
-  never bypasses the secure keyguard. The surface follows the finger while you drag (the whole
-  clock/cover/lyrics block moves, clamped a little past the threshold) and springs back when
-  the drag stops short, so the gesture answers before the screen changes; the large play
-  button takes the shared press scale.
-  The setting defaults on and can be turned off or previewed in **Settings → Playback → Lock screen**.
+  to two lines when needed; a three-line window is used when the lyric area is short. **R1 bidirectional unlock**:
+  **swiping left OR right** past **104 dp** (`|dx| >= 104.dp`, horizontal intent `|dx|>8 dp` and
+  `|dx|>|dy|`) — **or tapping the bottom `‹‹ 滑动解锁 ››` outward-arrows hint**, or pressing hardware Back —
+  calls `onUnlock = { finish() }` and reveals the system PIN/pattern screen; it **never calls
+  `requestDismissKeyguard` and never bypasses the secure keyguard**. The foreground block follows
+  the finger via `translationX` (clamped to ±1.6×threshold) and springs back on short drags or
+  cancel; pure vertical swipes abort without unlocking, and touches starting inside the
+  **SeekBar, transport row or unlock hint** (measured window bounds + 4 dp pad) are excluded from
+  the drag recognizer so seek-bar drags and button taps work untouched.
+  The setting defaults on and can be turned off or previewed in **Settings → 系统与集成 → 锁屏与通知**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
   With the system animator scale at 0 the unlock hint stops pulsing and lyric changes become
   static fades.
@@ -481,19 +507,24 @@ declares `ACCESS_NETWORK_STATE`; Lilt keeps it for the online lyrics feature.
   matching/cleanup and playback-session JSON round trips.
 - `./gradlew connectedDebugAndroidTest` passes the Room 1→2, 2→3, 3→4, 4→5, 5→6, 6→7,
   7→8 and 8→9 migration tests on an Android 15 emulator.
-- The APK was installed on an Android 15 emulator and the main flow was exercised; see
-  `../checks/filename-tag-fallback/README.md` for filename-derived artist/title evidence,
-  `../checks/round-8-b-online-lyrics-android/README.md` for automatic LRCLIB lookup,
-  candidate selection and the manifest permission dump,
-  `../checks/round-7-d/README.md` for stop-after and duplicate-song evidence,
-  `../checks/round-7-c/README.md` for A-B loop and missing-file re-link evidence,
-  `../checks/round-7-b/README.md` for backup export, restore confirmation and restored
-  playlist/favourite evidence, `../checks/round-7-a/README.md` for floating lyric and
-  home-screen widget evidence,
-  `../checks/round-6-c/README.md` for lyric offset, font and opacity evidence,
-  `../checks/round-6-b/README.md` for virtual tag editing, `../checks/round-6/README.md`
-  for locate-current and playlist/queue reorder evidence, `../checks/round-5/README.md`
-  for lyrics, sleep/fade, equalizer and queue-memory evidence,
-  `../checks/round-4-c/README.md` for the library evidence, and
-  `../checks/round-3/README.md` for the remaining unverified items (headset unplug and
-  real-phone audio routing).
+- The APK was installed on an Android 15 emulator and the main flows (filename-derived
+  artist/title, online lyric lookup and candidate selection, stop-after, duplicate grouping,
+  missing-file re-link, backup export/restore, floating lyrics, home-screen widget, lyric offset,
+  tag editing, locate-current, playlist/queue reorder, sleep/fade, equalizer and queue memory)
+  were exercised. Early per-round screenshot folders have been cleaned up; current native
+  reference captures from the UI Lab pass are stored locally (gitignored) in
+  `base/app/checks/ui-html-lab/reference/android/`, and the matching live HTML Baseline scenes
+  (every screen/dialog/state with source-code anchors) are catalogued in
+  `prototypes/ui-lab/screen-matrix.md`.
+- **R1 native verification (2026-12-26).** `./gradlew testDebugUnitTest` passes **177 tests
+  across 23 suites (0 failures / 0 errors)**; `./gradlew assembleDebug` and `assembleRelease`
+  (with R8 minification and `lintVitalRelease`) both pass offline with BOM `2025.04.01` unchanged.
+  On a dedicated test AVD (`lilt_ui_ref`, never touching other emulators) with a 47-song fixture,
+  **74/74 end-to-end UI checks pass** (bottom chrome routes, right-anchored menus, row swipe and
+  real Room queue/playlist writes via SQLite checks, player/lyrics transport centering,
+  whole-preview navigation, BottomSheets, two-card delete, EQ layout persistence and preset
+  curve redraw/reset, 7 settings categories and cross-category search to system notification
+  settings, all 10 lock-screen gesture cases and mini-player swipe/mode/heart). Reports and
+  screenshots are kept locally (gitignored) in `base/app/checks/native-r1-verify/android/`.
+- Still requiring physical-device verification: headset-unplug handling (protected system
+  broadcast, cannot be injected reliably via adb) and real-phone audio routing.

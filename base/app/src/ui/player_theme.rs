@@ -1014,7 +1014,9 @@ mod tests {
 
     #[test]
     fn light_packs_keep_unplayed_lyrics_dark() {
-        for pack in [ThemePack::Genshin, ThemePack::Soft, ThemePack::Custom] {
+        // R1 fixes the Custom fallback pack to dark glass (wallpaper polarity
+        // only applies once a real wallpaper palette is loaded).
+        for pack in [ThemePack::Genshin, ThemePack::Soft] {
             let theme = theme_for(pack);
             assert!(!theme.dark, "{pack:?} should use the light player skin");
             let colors = theme.lyric_colors(1.0);
@@ -1028,6 +1030,31 @@ mod tests {
             assert_eq!(colors.unplayed.a(), 255);
             assert!(colors.played.a() < colors.unplayed.a());
         }
+    }
+
+    #[test]
+    fn custom_player_skin_follows_palette_polarity() {
+        // No wallpaper chosen: R1 Custom fallback is dark glass.
+        let fallback = theme_for(ThemePack::Custom);
+        assert!(fallback.dark, "Custom fallback should use dark glass skin");
+        assert!(fallback.lyric_colors(1.0).unplayed.r() >= 0x80);
+
+        // Light wallpaper loaded: wallpaper palette polarity drives the player.
+        let light_pixels = [248u8, 245, 238, 255].repeat(64);
+        let mut palette = crate::theme::palette_from_wallpaper(&light_pixels)
+            .expect("light wallpaper palette");
+        palette.pack = ThemePack::Custom;
+        let cover = CoverPalette {
+            base: Color32::from_rgb(0xEE, 0xE8, 0xDC),
+            deep: Color32::from_rgb(0xDD, 0xD4, 0xC4),
+            tint: palette.accent,
+            glow: palette.accent_hi,
+            ink: palette.text,
+            stripe: palette.accent,
+        };
+        let light_theme = PlayerTheme::for_palette(&palette, &cover);
+        assert!(!light_theme.dark, "light wallpaper should keep light skin");
+        assert!(light_theme.lyric_colors(1.0).unplayed.r() < 0x80);
     }
 
     #[test]

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
@@ -68,12 +70,14 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -84,6 +88,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -133,7 +138,9 @@ import dev.lilt.player.library.INSTRUMENTAL_LYRIC_TEXT
 import dev.lilt.player.library.floatingLyricLines
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
+import dev.lilt.player.library.previewCellText
 import dev.lilt.player.library.providerLabel
+import dev.lilt.player.library.shortAudioFormatLabel
 import kotlinx.coroutines.delay
 
 @Composable
@@ -145,6 +152,7 @@ fun PlayerScreen(
     onOpenLyrics: (Long) -> Unit,
     onOpenLyricsView: (Long) -> Unit,
     onEditTags: (Long) -> Unit,
+    onOpenQuarkFinder: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val overlayPermissionHint = t(
@@ -170,6 +178,7 @@ fun PlayerScreen(
     val abLoop by vm.abLoop.collectAsStateWithLifecycle()
     val stopAfter by vm.stopAfter.collectAsStateWithLifecycle()
     val stopAfterNotice by vm.stopAfterNotice.collectAsStateWithLifecycle()
+    val eqUi by vm.eq.collectAsStateWithLifecycle()
     val defaultHours by vm.sleepHours.collectAsStateWithLifecycle()
     val defaultMinutes by vm.sleepMinutes.collectAsStateWithLifecycle()
     val defaultTracks by vm.sleepTracks.collectAsStateWithLifecycle()
@@ -181,6 +190,7 @@ fun PlayerScreen(
     var showSaveQueue by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showBookmark by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
     var bookmarkPosition by remember { mutableStateOf(0L) }
     // Turning floating lyrics on without the overlay permission used to Toast
     // and throw the user into system settings. Now the request is answered in
@@ -222,470 +232,744 @@ fun PlayerScreen(
     // One interpolated playhead per surface: the controller only samples twice
     // a second, so the seek rail and the karaoke fill read this instead.
     val playhead = rememberPlayhead(playerState, positionState)
-    Box(Modifier.fillMaxSize()) {
-        ImmersiveBackdrop(colors, playing = state.isPlaying, dim = 1f, energy = lowEnergy)
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            topBar = {
-            AppBar(
-                title = t("Now playing", "正在播放"),
-                subtitle = listOf(
-                    t("LOCAL", "本地"),
-                    current?.album.orEmpty(),
-                ).filter { it.isNotBlank() }.joinToString(" · "),
-                onBack = onBack,
-                containerColor = Color.Transparent,
-                actions = {
-                    IconButton(
-                        onClick = { showSaveQueue = true },
-                        enabled = state.itemCount > 0,
-                    ) {
-                        Icon(Icons.Rounded.PlaylistAdd, t("Save queue", "存为队列"))
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) {
-                            Icon(Icons.Rounded.MoreVert, t("More", "更多"))
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(t("Add bookmark", "添加书签")) },
-                                leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) },
-                                enabled = current != null,
-                                onClick = {
-                                    menu = false
-                                    bookmarkPosition = positionState.value
-                                    showBookmark = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Lyrics", "歌词")) },
-                                leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
-                                enabled = current != null,
-                                onClick = {
-                                    menu = false
-                                    current?.let { onOpenLyricsView(it.mediaId) }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Edit lyrics", "编辑歌词")) },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                                enabled = current != null,
-                                onClick = {
-                                    menu = false
-                                    current?.let { onOpenLyrics(it.mediaId) }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Delete", "删除")) },
-                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                                enabled = current != null,
-                                onClick = {
-                                    menu = false
-                                    current?.let { vm.requestDeleteSong(it) }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (abLoop.startMs != null) {
-                                            t("Move A to here", "将 A 移到当前位置")
-                                        } else {
-                                            t("Set A for A-B loop", "设置 A-B 循环的 A 点")
-                                        },
-                                    )
-                                },
-                                enabled = current != null,
-                                onClick = { menu = false; vm.markAbStart() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Set B for A-B loop", "设置 A-B 循环的 B 点")) },
-                                enabled = abLoop.startMs != null,
-                                onClick = { menu = false; vm.markAbEnd() },
-                            )
-                            if (abLoop.active) {
-                                DropdownMenuItem(
-                                    text = { Text(t("Clear A-B loop", "清除 A-B 循环")) },
-                                    onClick = { menu = false; vm.clearAbLoop() },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (stopAfter) {
-                                            t("Stop after this song: on", "本曲结束后停止：开")
-                                        } else {
-                                            t("Stop after this song", "本曲结束后停止")
-                                        },
-                                    )
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.StopCircle, null) },
-                                onClick = { menu = false; vm.toggleStopAfter() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Sleep timer", "睡眠定时")) },
-                                leadingIcon = { Icon(Icons.Rounded.Timer, null) },
-                                onClick = { menu = false; showSleep = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Playback speed", "播放速度")) },
-                                leadingIcon = { Icon(Icons.Rounded.Speed, null) },
-                                onClick = { menu = false; showSpeed = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Equalizer", "均衡器")) },
-                                leadingIcon = { Icon(Icons.Rounded.Equalizer, null) },
-                                onClick = { menu = false; onOpenEqualizer() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Save as named queue", "存为命名队列")) },
-                                leadingIcon = { Icon(Icons.Rounded.QueueMusic, null) },
-                                enabled = state.itemCount > 0,
-                                onClick = { menu = false; showSaveQueue = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Add to playlist", "加入歌单")) },
-                                leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
-                                enabled = current != null,
-                                onClick = { menu = false; showPlaylistPicker = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Edit tags", "编辑标签")) },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                                enabled = current != null,
-                                onClick = {
-                                    menu = false
-                                    current?.let { onEditTags(it.mediaId) }
-                                },
-                            )
-                        }
-                    }
-                },
-            )
-        },
-    ) { inner ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(inner)) {
-            // The title and lyric blocks reserve their worst-case line counts so
-            // a one-line lyric or title does not resize the cover. The transport
-            // and quick actions live in the pinned column below, so a long lyric
-            // can never push them off the screen.
-            val titleBlockHeight = 56.dp
-            val lyricsBlockHeight = compactLyricsHeight(lyricsFontSize)
-            val showSpectrum = visualizer && state.mediaId > 0
+    val r1 = LocalR1Colors.current
+    val lightPack = r1.pack == "genshin" || r1.pack == "soft"
+    val ink = if (lightPack) Color(0xFF2E2A26) else Color(0xFFF8F3EE)
+    val muted = if (lightPack) Color(0xFF6B6256) else Color(0xB3F8F3EE)
+    val eqEnabled = eqUi.profile.enabled
+    val showSpectrum = visualizer && state.mediaId > 0
+    val toastOnlineOff = t(
+        "Online lyrics are off in Settings or no track is playing.",
+        "在线歌词已在设置中关闭或无正在播放的歌曲",
+    )
 
-            Column(Modifier.fillMaxSize()) {
-                // Cover, lyrics, title and spectrum share the flexible upper
-                // area. The cover shrinks when the phone is short or the font is
-                // large, instead of pushing the controls out of the viewport.
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    // Leave room for title, badges, the reserved lyric block and
-                    // the spectrum sitting directly above the seek bar. On
-                    // shorter screens the cover yields space instead of
-                    // pushing the spectrum behind the pinned transport.
-                    val belowCover = 12.dp + titleBlockHeight + 32.dp + lyricsBlockHeight + 16.dp
-                    val coverSize = minOf(maxWidth * 0.64f, 258.dp)
-                        .coerceAtMost((maxHeight - belowCover).coerceAtLeast(148.dp))
-                        .coerceAtLeast(148.dp)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Spacer(Modifier.height(6.dp))
-                        AnimatedContent(
-                            targetState = state.albumId,
-                            transitionSpec = {
-                                (fadeIn(tween(380, easing = LiltMotion.EaseOut)) +
-                                    scaleIn(initialScale = 0.94f)) togetherWith
-                                    (fadeOut(tween(210)) + scaleOut(targetScale = 1.035f))
-                            },
-                            label = "cover-change",
-                        ) { album ->
-                            ArtworkStage(
-                                albumId = album,
-                                colors = if (album == state.albumId) colors else rememberCoverColors(album),
-                                playing = state.isPlaying,
-                                size = coverSize,
-                                energy = lowEnergy,
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                AnimatedContent(
-                                    targetState = state.title to state.artist,
-                                    modifier = Modifier.height(titleBlockHeight),
-                                    contentAlignment = Alignment.CenterStart,
-                                    transitionSpec = {
-                                        (fadeIn(tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut)) +
-                                            slideInVertically { it / 6 }) togetherWith
-                                            (fadeOut(tween(LiltMotion.FastMs)) + slideOutVertically { -it / 7 })
-                                    },
-                                    label = "track-title",
-                                ) { (title, artist) ->
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.Start,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Text(
-                                            title.ifBlank { t("Nothing playing", "暂无播放") },
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontSize = 25.sp,
-                                                lineHeight = 30.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Start,
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            listOf(artist, state.album)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · "),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                            if (current != null) {
-                                FavoriteButton(
-                                    favorite = current.mediaId in favoriteIds,
-                                    enabled = true,
-                                    onClick = { vm.toggleFavorite(current.mediaId) },
-                                    iconSize = 24.dp,
-                                )
-                            }
-                        }
-                        if (current != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PlayerBadge(t("LOCAL", "本地"))
-                                if (current.year > 0) PlayerBadge(current.year.toString())
-                                PlayerBadge(formatDuration(state.durationMs))
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        CompactLyrics(
-                            text = lyrics?.text,
-                            fetchState = lyricsFetch,
-                            playhead = playhead,
-                            offsetMs = lyrics?.offsetMs ?: 0,
-                            fontSize = lyricsFontSize,
-                            opacity = lyricsOpacity,
-                            reservedHeight = lyricsBlockHeight,
-                            onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
-                        )
-                    }
+    val previewBlock: @Composable (Modifier) -> Unit = { mod ->
+        val doc = remember(lyrics?.text) { parseLrc(lyrics?.text.orEmpty()) }
+        val offsetMs = lyrics?.offsetMs ?: 0
+        val fl by remember(doc, offsetMs, playhead) {
+            derivedStateOf { floatingLyricLines(doc, playhead.position, offsetMs) }
+        }
+        val searchingLabel = t("Looking up lyrics…", "正在获取歌词…")
+        val tapLabel = t("Tap for lyrics", "点击查看歌词")
+        val prevTxt = if (doc.lines.isEmpty()) "" else fl.before
+        val curTxt = when {
+            doc.lines.isEmpty() ->
+                if (lyricsFetch?.status == dev.lilt.player.data.LyricsFetchStatus.FETCHING) {
+                    searchingLabel
+                } else {
+                    tapLabel
                 }
-                // Pinned controls: always visible, whatever the lyric length.
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AnimatedVisibility(
-                        visible = showSpectrum,
-                        enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
-                        exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
-                        label = "spectrum",
-                    ) {
-                        SpectrumVisualizer(
-                            bars = spectrumState.bars,
-                            peaks = spectrumState.peaks,
-                            colors = colors,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 10.dp, end = 10.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    SeekBar(
-                        mediaId = state.mediaId,
-                        durationMs = state.durationMs,
-                        playhead = playhead,
-                        onSeek = vm::seekTo,
+            else -> fl.active.ifBlank { "·" }
+        }
+        val nextTxt = if (doc.lines.isEmpty()) "" else fl.after
+        Column(
+            modifier = mod
+                .fillMaxWidth()
+                .heightIn(min = 78.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = state.mediaId > 0) {
+                    if (state.mediaId > 0) onOpenLyricsView(state.mediaId)
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = previewCellText(prevTxt),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = ink.copy(alpha = 0.52f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().height(28.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = curTxt,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().height(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = previewCellText(nextTxt),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = ink.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    val qualityTags: @Composable (Modifier) -> Unit = { mod ->
+        val tagShape = RoundedCornerShape(6.dp)
+        Row(
+            modifier = mod,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = shortAudioFormatLabel(current?.mime, current?.displayName ?: ""),
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(tagShape)
+                    .background(if (lightPack) Color(0x0D000000) else Color(0x14FFFFFF))
+                    .border(
+                        1.dp,
+                        if (lightPack) Color(0x1A000000) else Color(0x1FFFFFFF),
+                        tagShape,
                     )
-                    Spacer(Modifier.height(2.dp))
-                    CenteredTransport(
-                        isPlaying = state.isPlaying,
-                        onPrevious = vm::previous,
-                        onPlayPause = vm::togglePlayPause,
-                        onNext = vm::next,
-                        enabled = current != null,
-                        playSize = 70.dp,
-                        sideSize = 48.dp,
-                        iconSize = 30.dp,
-                        trailing = {
-                            PlaybackModeButton(
-                                shuffle = state.shuffle,
-                                repeatMode = state.repeatMode,
-                                enabled = current != null,
-                                onClick = vm::cyclePlaybackMode,
-                                showLabel = true,
-                                iconSize = 22.dp,
-                                modifier = Modifier.widthIn(min = 52.dp),
-                            )
-                        },
-                    )
-                    if (speed != 1f) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t("Speed %.2f×".format(speed), "速度 %.2f×".format(speed)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (abLoop.active) {
-                        Text(
-                            "A-B ${formatDuration(abLoop.startMs ?: 0L)} – ${formatDuration(abLoop.endMs ?: 0L)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    if (stopAfterNotice) {
-                        Text(
-                            t("Stopped after this song", "本曲结束后已停止"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (sleep.active) {
-                        SleepStatus(sleep)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+            Text(
+                text = t("LOCAL", "本地"),
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(tagShape)
+                    .background(r1.accentSoft)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+    }
+
+    val titleAndTags: @Composable () -> Unit = {
+        val displayTitle = state.title.ifBlank { current?.title.orEmpty() }
+            .ifBlank { t("Nothing playing", "暂无播放") }
+        val artistLine = listOf(
+            state.artist.ifBlank { current?.artist.orEmpty() },
+            state.album.ifBlank { current?.album.orEmpty() },
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = displayTitle,
+                    fontSize = 23.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (artistLine.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = artistLine,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        QuickAction(
-                            t("Sleep", "定时"),
-                            Icons.Rounded.Timer,
-                            modifier = Modifier.weight(1f),
-                        ) { showSleep = true }
-                        QuickAction(
-                            t("Speed", "速度"),
-                            Icons.Rounded.Speed,
-                            modifier = Modifier.weight(1f),
-                        ) { showSpeed = true }
-                        QuickAction(
-                            t("Add to", "添加到"),
-                            Icons.Rounded.PlaylistAdd,
-                            enabled = current != null,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            if (current != null) showPlaylistPicker = true
-                        }
-                        QuickAction(
-                            t("Queue", "队列"),
-                            Icons.Rounded.QueueMusic,
-                            enabled = state.itemCount > 0,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            showQueue = true
-                        }
-                        QuickAction(
-                            label = t("Overlay", "词"),
-                            icon = Icons.Rounded.Lyrics,
-                            active = floatingLyrics,
-                            toggle = true,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            val enabling = !floatingLyrics
-                            if (enabling && !Settings.canDrawOverlays(context)) {
-                                overlayPermissionNeeded.value = true
-                            } else {
-                                overlayPermissionNeeded.value = false
-                                vm.setFloatingLyrics(enabling)
-                            }
-                        }
-                    }
-                    if (overlayPermissionNeeded.value && !floatingLyrics) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Lyrics,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                overlayPermissionHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:${context.packageName}"),
-                                            ),
-                                        )
-                                    }
-                                },
-                            ) {
-                                Text(t("Allow", "去开启"), style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-                    if (currentBookmarks.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            currentBookmarks.forEach { bookmark ->
-                                val label = bookmark.note.ifBlank {
-                                    formatDuration(bookmark.positionMs)
-                                }
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable { vm.seekTo(bookmark.positionMs) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    bookmarkPosition = positionState.value
+                    showBookmark = true
+                },
+                enabled = current != null,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.BookmarkAdd,
+                    contentDescription = t("Add bookmark", "添加书签"),
+                    tint = if (current != null) muted else muted.copy(alpha = 0.4f),
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        qualityTags(Modifier.fillMaxWidth())
+    }
+
+    val spectrumAndSeek: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = showSpectrum,
+            enter = fadeIn(tween(LiltMotion.StandardMs)) + expandVertically(),
+            exit = fadeOut(tween(LiltMotion.FastMs)) + shrinkVertically(),
+            label = "spectrum",
+        ) {
+            SpectrumVisualizer(
+                bars = spectrumState.bars,
+                peaks = spectrumState.peaks,
+                colors = colors,
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp),
+            )
+        }
+        SeekBar(
+            mediaId = state.mediaId,
+            durationMs = state.durationMs,
+            playhead = playhead,
+            onSeek = vm::seekTo,
+        )
+    }
+
+    val statusBadges: @Composable () -> Unit = {
+        val aMs = abLoop.startMs
+        val bMs = abLoop.endMs
+        val hasAny = speed != 1f || aMs != null || stopAfter || sleep.active || eqEnabled || stopAfterNotice
+        if (hasAny) {
+            val tracksSuffix = t(" songs", " 首")
+            val sleepBadge = when {
+                sleep.mode == "tracks" -> "${sleep.tracksLeft}$tracksSuffix"
+                sleep.pendingStop -> t("After track", "曲后停")
+                else -> formatDuration(sleep.remainingMs.coerceAtLeast(0L))
+            }
+            val abBadge = when {
+                aMs != null && bMs != null -> "A-B ${formatDuration(aMs)}–${formatDuration(bMs)}"
+                aMs != null -> "A ${formatDuration(aMs)}"
+                else -> ""
+            }
+            val badges = mutableListOf<Pair<String, () -> Unit>>()
+            if (speed != 1f) badges.add(("%.2f×".format(speed)) to { showSpeed = true })
+            if (aMs != null) badges.add(abBadge to { showTools = true })
+            if (stopAfter) badges.add(t("Stop after", "本曲停") to { showTools = true })
+            if (stopAfterNotice) badges.add(t("Stopped", "已停止") to { showTools = true })
+            if (sleep.active) badges.add(sleepBadge to { showSleep = true })
+            if (eqEnabled) badges.add("EQ" to { onOpenEqualizer() })
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val badgeShape = RoundedCornerShape(8.dp)
+                badges.forEach { (label, action) ->
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(badgeShape)
+                            .background(r1.accentSoft)
+                            .clickable(onClick = action)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                 }
             }
         }
+    }
+
+    val transportBlock: @Composable (Boolean) -> Unit = { compact ->
+        CenteredTransport(
+            isPlaying = state.isPlaying,
+            onPrevious = vm::previous,
+            onPlayPause = vm::togglePlayPause,
+            onNext = vm::next,
+            enabled = current != null,
+            playSize = if (compact) 52.dp else 66.dp,
+            sideSize = if (compact) 38.dp else 46.dp,
+            iconSize = if (compact) 25.dp else 30.dp,
+            leading = {
+                PlaybackModeButton(
+                    shuffle = state.shuffle,
+                    repeatMode = state.repeatMode,
+                    enabled = current != null,
+                    onClick = vm::cyclePlaybackMode,
+                    showLabel = !compact,
+                    iconSize = if (compact) 20.dp else 22.dp,
+                    activeTint = MaterialTheme.colorScheme.primary,
+                    inactiveTint = muted,
+                    modifier = Modifier.widthIn(min = if (compact) 40.dp else 52.dp),
+                )
+            },
+            trailing = {
+                FavoriteButton(
+                    favorite = current != null && current.mediaId in favoriteIds,
+                    enabled = current != null,
+                    onClick = { current?.let { s -> vm.toggleFavorite(s.mediaId) } },
+                    activeTint = FavoriteRed,
+                    inactiveTint = muted,
+                    iconSize = if (compact) 20.dp else 22.dp,
+                    modifier = if (compact) Modifier.size(40.dp) else Modifier.size(44.dp),
+                )
+            },
+        )
+    }
+
+    val bottomFiveBlock: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            QuickAction(
+                label = t("Tools", "工具"),
+                icon = Icons.Rounded.Tune,
+                active = showTools || speed != 1f || sleep.active || stopAfter || eqEnabled,
+                modifier = Modifier.weight(1f),
+                inactiveTint = muted,
+            ) { showTools = true }
+            QuickAction(
+                label = t("Lyrics", "歌词"),
+                icon = Icons.Rounded.Lyrics,
+                enabled = current != null,
+                modifier = Modifier.weight(1f),
+                inactiveTint = muted,
+            ) {
+                current?.let { onOpenLyricsView(it.mediaId) }
+            }
+            QuickAction(
+                label = t("Queue", "队列"),
+                icon = Icons.Rounded.QueueMusic,
+                enabled = state.itemCount > 0,
+                active = showQueue,
+                modifier = Modifier.weight(1f),
+                inactiveTint = muted,
+            ) { showQueue = true }
+            QuickAction(
+                label = t("Add to", "添加到"),
+                icon = Icons.Rounded.PlaylistAdd,
+                enabled = current != null,
+                modifier = Modifier.weight(1f),
+                inactiveTint = muted,
+            ) {
+                if (current != null) showPlaylistPicker = true
+            }
+            QuickAction(
+                label = t("Overlay", "词"),
+                icon = Icons.Rounded.Lyrics,
+                active = floatingLyrics,
+                toggle = true,
+                modifier = Modifier.weight(1f),
+                inactiveTint = muted,
+            ) {
+                val enabling = !floatingLyrics
+                if (enabling && !Settings.canDrawOverlays(context)) {
+                    overlayPermissionNeeded.value = true
+                } else {
+                    overlayPermissionNeeded.value = false
+                    vm.setFloatingLyrics(enabling)
+                }
+            }
+        }
+    }
+
+    val overlayHintBlock: @Composable () -> Unit = {
+        if (overlayPermissionNeeded.value && !floatingLyrics) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Lyrics,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    overlayPermissionHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}"),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    Text(t("Allow", "去开启"), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+
+    val bookmarkChips: @Composable () -> Unit = {
+        if (currentBookmarks.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .heightIn(max = 32.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                currentBookmarks.forEach { bookmark ->
+                    val label = bookmark.note.ifBlank { formatDuration(bookmark.positionMs) }
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(r1.accentSoft)
+                            .clickable { vm.seekTo(bookmark.positionMs) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    val pinnedBottom: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            spectrumAndSeek()
+            statusBadges()
+            transportBlock(false)
+            bottomFiveBlock()
+            overlayHintBlock()
+            bookmarkChips()
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        ImmersiveBackdrop(colors, playing = state.isPlaying, dim = 1f, energy = lowEnergy)
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = t("Collapse", "收起"),
+                            tint = ink,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = t("Now playing", "正在播放"),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ink,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = if (current != null) {
+                                t("LOCAL", "本地") + " · " +
+                                    shortAudioFormatLabel(current?.mime, current?.displayName ?: "")
+                            } else {
+                                t("LOCAL", "本地")
+                            },
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            color = muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    R1DropdownMenu(
+                        expanded = menu,
+                        onExpandedChange = { menu = it },
+                        trigger = { toggle ->
+                            IconButton(onClick = toggle, modifier = Modifier.size(42.dp)) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = t("More", "更多"),
+                                    tint = ink,
+                                )
+                            }
+                        },
+                    ) {
+                        R1MenuItem(
+                            text = t("Add bookmark", "添加书签"),
+                            icon = Icons.Rounded.BookmarkAdd,
+                            enabled = current != null,
+                            onClick = {
+                                menu = false
+                                bookmarkPosition = positionState.value
+                                showBookmark = true
+                            },
+                        )
+                        R1MenuItem(
+                            text = t("Lyrics", "歌词"),
+                            icon = Icons.Rounded.Lyrics,
+                            enabled = current != null,
+                            onClick = {
+                                menu = false
+                                current?.let { onOpenLyricsView(it.mediaId) }
+                            },
+                        )
+                        R1MenuItem(
+                            text = t("Edit lyrics", "编辑歌词"),
+                            icon = Icons.Rounded.Edit,
+                            enabled = current != null,
+                            onClick = {
+                                menu = false
+                                current?.let { onOpenLyrics(it.mediaId) }
+                            },
+                        )
+                        R1MenuItem(
+                            text = t("Delete", "删除"),
+                            icon = Icons.Rounded.Delete,
+                            enabled = current != null,
+                            danger = true,
+                            onClick = {
+                                menu = false
+                                current?.let { vm.requestDeleteSong(it) }
+                            },
+                        )
+                        R1MenuDivider()
+                        R1MenuItem(
+                            text = if (abLoop.startMs != null) {
+                                t("Move A to here", "将 A 移到当前位置")
+                            } else {
+                                t("Set A for A-B loop", "设置 A-B 循环的 A 点")
+                            },
+                            enabled = current != null,
+                            onClick = { menu = false; vm.markAbStart() },
+                        )
+                        R1MenuItem(
+                            text = t("Set B for A-B loop", "设置 A-B 循环的 B 点"),
+                            enabled = abLoop.startMs != null,
+                            onClick = { menu = false; vm.markAbEnd() },
+                        )
+                        if (abLoop.active) {
+                            R1MenuItem(
+                                text = t("Clear A-B loop", "清除 A-B 循环"),
+                                onClick = { menu = false; vm.clearAbLoop() },
+                            )
+                        }
+                        R1MenuDivider()
+                        R1MenuItem(
+                            text = if (stopAfter) {
+                                t("Stop after this song: on", "本曲结束后停止：开")
+                            } else {
+                                t("Stop after this song", "本曲结束后停止")
+                            },
+                            icon = Icons.Rounded.StopCircle,
+                            selected = stopAfter,
+                            trailing = if (stopAfter) {
+                                ({ Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) })
+                            } else {
+                                null
+                            },
+                            onClick = { menu = false; vm.toggleStopAfter() },
+                        )
+                        R1MenuDivider()
+                        R1MenuItem(
+                            text = t("Sleep timer", "睡眠定时"),
+                            icon = Icons.Rounded.Timer,
+                            onClick = { menu = false; showSleep = true },
+                        )
+                        R1MenuItem(
+                            text = t("Playback speed", "播放速度"),
+                            icon = Icons.Rounded.Speed,
+                            trailing = {
+                                Text(
+                                    text = "%.2f×".format(speed),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = { menu = false; showSpeed = true },
+                        )
+                        R1MenuItem(
+                            text = t("Equalizer", "均衡器"),
+                            icon = Icons.Rounded.Equalizer,
+                            onClick = { menu = false; onOpenEqualizer() },
+                        )
+                        R1MenuItem(
+                            text = t("Save as named queue", "存为命名队列"),
+                            icon = Icons.Rounded.QueueMusic,
+                            enabled = state.itemCount > 0,
+                            onClick = { menu = false; showSaveQueue = true },
+                        )
+                        R1MenuItem(
+                            text = t("Add to playlist", "加入歌单"),
+                            icon = Icons.Rounded.PlaylistAdd,
+                            enabled = current != null,
+                            onClick = { menu = false; showPlaylistPicker = true },
+                        )
+                        R1MenuItem(
+                            text = t("Edit tags", "编辑标签"),
+                            icon = Icons.Rounded.Edit,
+                            enabled = current != null,
+                            onClick = {
+                                menu = false
+                                current?.let { onEditTags(it.mediaId) }
+                            },
+                        )
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val outerMaxWidth = maxWidth
+                    val outerMaxHeight = maxHeight
+                    val isLandscape = outerMaxWidth > outerMaxHeight * 1.3f && outerMaxHeight < 560.dp
+                    val targetCover = minOf(outerMaxWidth - 64.dp, 320.dp)
+                    val portraitCoverSize = maxOf(
+                        if (outerMaxHeight < 680.dp) 106.dp else 132.dp,
+                        minOf(targetCover, outerMaxHeight - 502.dp),
+                    )
+                    if (isLandscape) {
+                        val lsCov = maxOf(88.dp, minOf(outerMaxHeight - 120.dp, 178.dp))
+                        val leftW = (outerMaxWidth * 0.32f).coerceIn(150.dp, 210.dp)
+                        val landTitle = state.title.ifBlank { current?.title.orEmpty() }
+                            .ifBlank { t("Nothing playing", "暂无播放") }
+                        val landArtist = state.artist.ifBlank { current?.artist.orEmpty() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                                .padding(horizontal = 28.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(leftW)
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AlbumArt(
+                                    albumId = state.albumId,
+                                    modifier = Modifier.size(lsCov),
+                                    corner = 18.dp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = landTitle,
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = landArtist,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                    color = muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(start = 20.dp, top = 4.dp, bottom = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                qualityTags(Modifier)
+                                Spacer(Modifier.height(2.dp))
+                                previewBlock(Modifier)
+                                spectrumAndSeek()
+                                statusBadges()
+                                transportBlock(true)
+                                bottomFiveBlock()
+                                overlayHintBlock()
+                                bookmarkChips()
+                            }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Spacer(Modifier.height(4.dp))
+                                AnimatedContent(
+                                    targetState = state.albumId,
+                                    transitionSpec = {
+                                        (fadeIn(tween(380, easing = LiltMotion.EaseOut)) +
+                                            scaleIn(initialScale = 0.94f)) togetherWith
+                                            (fadeOut(tween(210)) + scaleOut(targetScale = 1.035f))
+                                    },
+                                    label = "cover-change",
+                                ) { album ->
+                                    ArtworkStage(
+                                        albumId = album,
+                                        colors = if (album == state.albumId) {
+                                            colors
+                                        } else {
+                                            rememberCoverColors(album)
+                                        },
+                                        playing = state.isPlaying,
+                                        size = portraitCoverSize,
+                                        energy = lowEnergy,
+                                    )
+                                }
+                                Spacer(Modifier.height(if (outerMaxHeight < 680.dp) 10.dp else 14.dp))
+                                titleAndTags()
+                                Spacer(Modifier.height(8.dp))
+                                previewBlock(Modifier)
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            pinnedBottom()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -773,6 +1057,41 @@ fun PlayerScreen(
             onSelect = vm::selectLyricsHit,
             onUse = vm::saveSelectedLyricsHit,
             onDismiss = vm::dismissLyricsSearch,
+        )
+    }
+    if (showTools) {
+        ToolsSheet(
+            vm = vm,
+            state = state,
+            currentSong = current,
+            onDismiss = { showTools = false },
+            onOpenLyricsView = {
+                current?.let { onOpenLyricsView(it.mediaId) }
+            },
+            onOpenLyricsEdit = {
+                current?.let { onOpenLyrics(it.mediaId) }
+            },
+            onOpenLyricsSearch = {
+                val song = current
+                if (song != null && vm.onlineLyrics.value) {
+                    vm.openLyricsSearch(song.mediaId)
+                } else {
+                    Toast.makeText(context, toastOnlineOff, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenTags = {
+                current?.let { onEditTags(it.mediaId) }
+            },
+            onOpenEqualizer = { onOpenEqualizer() },
+            onOpenQuarkFinder = { onOpenQuarkFinder() },
+            onRequestAddBookmark = {
+                bookmarkPosition = positionState.value
+                showBookmark = true
+            },
+            onRequestSaveQueue = { showSaveQueue = true },
+            onRequestAddToPlaylist = { showPlaylistPicker = true },
+            onRequestSpeed = { showSpeed = true },
+            onRequestSleep = { showSleep = true },
         )
     }
 }
@@ -1205,15 +1524,17 @@ private fun QuickAction(
     toggle: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    inactiveTint: Color? = null,
     onClick: () -> Unit,
 ) {
     // The on state is a filled pill plus an animated tint, not a hue swap on a
     // 21 dp glyph: a toggle has to be readable at arm's length without hovering.
+    val baseTint = inactiveTint ?: MaterialTheme.colorScheme.onSurfaceVariant
     val tint by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            !enabled -> baseTint.copy(alpha = 0.38f)
             active -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> baseTint
         },
         animationSpec = tween(LiltMotion.FastMs, easing = LiltMotion.EaseOut),
         label = "quick-action-tint",

@@ -630,9 +630,14 @@ class LibraryTest {
 
     @Test
     fun accentIdsMapToNativeOverlayColors() {
-        assertEquals(0xFFF2B46B.toInt(), accentArgb("ember"))
-        assertEquals(0xFF9BC49A.toInt(), accentArgb("sage"))
-        assertEquals(0xFFF2B46B.toInt(), accentArgb("missing"))
+        assertEquals(0xFFEAA574.toInt(), accentArgb("ember"))
+        assertEquals(0xFF8ECDB4.toInt(), accentArgb("sage"))
+        assertEquals(0xFFEAA574.toInt(), accentArgb("missing"))
+        assertEquals(0xFF86ABEE.toInt(), accentArgb("sky"))
+        assertEquals(0xFF86ABEE.toInt(), accentArgb("cobalt"))
+        assertEquals(0xFFDEBB6E.toInt(), accentArgb("gold"))
+        assertEquals(0xFFB4A4F4.toInt(), accentArgb("violet"))
+        assertEquals(0xFFB7532E.toInt(), accentArgb("ember", dark = false))
     }
 
     @Test

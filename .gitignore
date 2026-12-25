@@ -34,6 +34,10 @@
 /base/inbox/
 /base/pinned/
 
+# ---- Python tool caches ----
+__pycache__/
+*.pyc
+
 # ---- IDE / OS files ----
 .idea/
 *.iml

@@ -1,13 +1,15 @@
 # Lilt UI motion system
 
-This document adapts the web-oriented brief in `docs/UI-美化.md` to the two
-native stacks that are actually in the repository.
+This document describes Lilt's motion and audio-visualizer behaviour on the
+two native stacks in this repository (Rust `egui` desktop and Kotlin Compose
+Android). For the proposal R1 "Lilt Soundfield" motion levels (L0–L3) and
+redesign tokens, see `prototypes/ui-lab/DESIGN-SYSTEM.md`.
 
 ## Stack and scope
 
 | Surface | Stack | Animation tool | Audio path |
 | --- | --- | --- | --- |
-| Windows desktop | Rust, `eframe`/`egui` 0.37 | `Context::animate_*`, `ui.data` frame state, painter transforms, native window geometry tween | Rodio + Symphonia, EQ source tap |
+| Windows desktop | Rust, `eframe`/`egui` 0.37 | `Context::animate_*`, `ui.data` frame state, painter transforms, `ViewportCommand` window show/focus | Rodio + Symphonia, EQ source tap (`spectrum.rs` FFT) |
 | Android | Kotlin, Jetpack Compose (Material 3) | Compose `animate*AsState`, `Animatable`, `AnimatedContent`, `AnimatedVisibility`, `graphicsLayer` | Media3 ExoPlayer with a pass-through audio processor |
 
 There is no web frontend, PWA or `AudioContext`. The native equivalents are used
@@ -22,7 +24,7 @@ The current implementation targets:
 - the Android mini player and queue bar;
 - library album grid/list switching, stagger entrances and tab transitions;
 - desktop page fade-through and now-playing entrance;
-- the native mini-player → full-window expansion on Windows;
+- returning from the companion mini player to the main window on Windows (direct restore, no per-frame window-geometry tween);
 - a real decoded-audio spectrum and low-band glow on both platforms.
 
 ## Motion tokens
@@ -37,7 +39,7 @@ The numeric ranges follow the brief, tightened for controls that are used often.
 | Emphasized | 320 ms | 320 ms | player page entry, drawers |
 | Page fade | 340 ms NavHost | 200 ms fade-through | page/detail changes |
 | Player entrance | 320 ms | 320 ms fade + 12 px rise | now-playing surface |
-| Mini expand | 230 ms slide | 260 ms native geometry | mini → full player |
+| Mini return to main | 230 ms slide/fade (overlay hide) | immediate (restores saved bounds + focus) | mini → main window |
 | Backdrop | 700 ms | 700 ms | cover-derived colour change |
 | Breath | 15.6 s round trip | 12 s round trip | very slow cover scale while playing |
 | Toast | 160 ms in / 160 ms out | 160 ms in / 160 ms out | one-line feedback above the transport |
@@ -48,7 +50,7 @@ Curves:
 - Moving between states: strong ease-in-out (`0.77, 0, 0.175, 1`).
 - Continuous drift: linear sine phase.
 - Press/gesture: short spring, damping near 0.88; no exaggerated bounce.
-- Desktop page fade and window expand use cubic ease-out.
+- Desktop page fade-through uses cubic ease-out.
 
 ## Motion decisions
 
@@ -93,12 +95,15 @@ deep cover colour while the content rises 12 px and the cover starts at 96 % of
 its normal size. The area's built-in `fade_in` is disabled so the page below can
 never show through the player during the entrance.
 
-The Windows mini player expands into the full window with a native geometry
-tween. The main window starts at the mini player's position at the smallest
-legal desktop size and grows to its saved bounds over 260 ms using
-`SetWindowPos`. Intermediate geometry is not written to settings. If Win32
-refuses the move, or reduced motion is on, the full window simply appears at its
-saved bounds.
+Closing or expanding from the companion mini player back to the main window
+does **not** run a `SetWindowPos` window-geometry tween. The companion sends
+`CompanionAction::ShowMain` (or `OpenNowPlaying`), which sets
+`settings.mini_player = false` (and, for `OpenNowPlaying`, opens the now-playing
+page), marks settings dirty and calls `show_main_window(ctx)`. That restores the
+main viewport immediately at its remembered `main_window_size` / position via
+`ViewportCommand::Visible(true)`, `Minimized(false)`, `Focus` and `request_repaint`.
+Window geometry persistence (`remember_window_geometry` / `apply_window_geometry`
+with an 800 ms startup guard) continues to run independently of frame tweening.
 
 ## Cover colour extraction
 
@@ -116,18 +121,23 @@ metadata service or random hue generator is involved.
 
 The visualizer is not a decorative `Math.random()` animation.
 
-- **Desktop:** `EqSource` feeds the processed left channel into a 16-band
-  Goertzel filter bank. The audio thread publishes a smoothed snapshot at about
-  40 Hz; the UI reads atomics.
+- **Desktop:** `EqSource` feeds the processed left channel into `spectrum.rs`.
+  A Hann-windowed radix-2 FFT (`FFT_SIZE = 1024`) runs on the audio thread in
+  fixed preallocated buffers and publishes **64 logarithmic frequency bands**
+  (`BANDS = 64`, 60 Hz–12 kHz) through atomics. The UI only reads those atomics,
+  keeping FFT work off the paint path.
 - **Android:** a `BaseAudioProcessor` sits inside the normal `DefaultAudioSink`.
-  It copies every PCM frame through unchanged and analyses the left channel.
-  No microphone or output-mix capture is used and no `RECORD_AUDIO` permission
-  is required. The spectrum snapshot is published at about 40 Hz.
+  It copies every PCM frame through unchanged and analyses the left channel with
+  `playback/SpectrumAnalyzer.kt` (1024-point Hann radix-2 FFT reduced to
+  `SPECTRUM_BANDS = 64` logarithmic bands). No microphone or output-mix capture
+  is used and no `RECORD_AUDIO` permission is required. The spectrum snapshot
+  is published from preallocated buffers (`AudioSpectrum` reference hand-off).
 - Pausing stops pulling samples, so the last frame freezes. Changing songs
   clears the bands. The analysis is skipped entirely when the setting is off.
-- The first three bands (60, 90 and 130 Hz) also drive the cover halo and the
-  background light pulse. The signal is smoothed with a fast attack and a slow
-  release, so bass hits bloom and then settle instead of flickering.
+- Low-bass energy (the average of the first `LOW_BAND_COUNT = 7` bands, roughly
+  60–100 Hz via `low_band_energy` / `SPECTRUM_LOW_BAND_COUNT = 7`) also drives
+  the cover halo and the background light pulse. The signal is smoothed with a
+  fast attack and a slow release, so bass hits bloom and then settle.
 - The glow is disabled with the visualizer switch and does not run under
   reduced motion.
 - The setting lives in **Playback → Audio visualizer** on Android and
@@ -139,8 +149,8 @@ The visualizer is not a decorative `Math.random()` animation.
   `LocalReduceMotion`. Continuous breath/background drift is disabled and the
   entrance/slide distances are skipped while short fades remain.
 - Windows reads `SPI_GETCLIENTAREAANIMATION`. The breathing cover and drifting
-  background stop; the page fade and the mini-player geometry tween are skipped
-  entirely, so navigation is immediate.
+  background stop; page and entrance transitions are skipped or shortened
+  to immediate state changes, so navigation stays immediate.
 - No UI information depends on motion. Every control is still visible and
   readable when animation is off.
 
@@ -151,11 +161,11 @@ The visualizer is not a decorative `Math.random()` animation.
 - The Android player reserves the tallest normal lyric/title height, so a
   wrapping lyric changes text only and never moves the transport.
 - Desktop paints gradients and cover shadows directly; it schedules 16 ms
-  repaints only while the now-playing page, a page fade or the window expand is
-  active.
-- The spectrum sink does a tiny per-sample filter; it never allocates in the
-  audio callback.
+  repaints only while playback with visualizer enabled, an active page fade or
+  another short transition is running; paused pages stay idle.
+- The spectrum FFT uses preallocated fixed-size buffers and bit-reversal/
+  trigonometric tables; it never allocates in the audio callback.
 - The background is a full-screen Canvas/egui painter but uses only a handful of
   radial gradients; no per-pixel shader is required.
-- The low-band glow reads the same 16-value snapshot as the bars; it adds no
-  extra audio analysis.
+- The low-band glow reads the same 64-band snapshot as the light strands/bars
+  (averaging its low-bass bands); it adds no extra audio analysis.

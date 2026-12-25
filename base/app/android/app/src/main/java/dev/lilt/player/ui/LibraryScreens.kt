@@ -1,7 +1,12 @@
 package dev.lilt.player.ui
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,21 +50,23 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,9 +93,13 @@ import dev.lilt.player.data.SongEntity
 import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.library.AlbumGroup
 import dev.lilt.player.library.ArtistGroup
+import dev.lilt.player.library.FolderTree
 import dev.lilt.player.library.LibraryGroups
 import dev.lilt.player.library.PinyinSort
+import dev.lilt.player.library.R1_LIBRARY_TAB_IDS
 import dev.lilt.player.library.SongSort
+import dev.lilt.player.library.normalizeR1LibraryTab
+import dev.lilt.player.library.r1LibraryTabLabel
 import dev.lilt.player.library.letterForSong
 import dev.lilt.player.library.resolveSongSort
 import dev.lilt.player.library.sortSongs
@@ -419,6 +431,185 @@ fun LibraryBrowser(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun R1LibraryScreen(
+    vm: LiltViewModel,
+    initialTab: String = "songs",
+    onOpenPlayer: () -> Unit,
+    onOpenQueues: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenAlbum: (String, Long) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onEditTags: (Long) -> Unit,
+) {
+    var tabId by rememberSaveable { mutableStateOf(normalizeR1LibraryTab(initialTab)) }
+    LaunchedEffect(initialTab) {
+        tabId = normalizeR1LibraryTab(initialTab)
+    }
+
+    val songs by vm.songs.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
+    val player by vm.player.collectAsStateWithLifecycle()
+    val r1 = LocalR1Colors.current
+    val scheme = MaterialTheme.colorScheme
+    val zh = LocalLanguage.current == "zh"
+    val context = LocalContext.current
+
+    var songForPlaylist by remember { mutableStateOf<SongEntity?>(null) }
+    var showNewPlaylist by remember { mutableStateOf(false) }
+    val importPlaylist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importPlaylist(it, importedFileName(context, it)) }
+    }
+
+    val songAction: (SongEntity, SongAction) -> Unit = { song, action ->
+        when (action) {
+            SongAction.PlayNext -> vm.enqueueNext(song)
+            SongAction.AddToQueue -> vm.addToQueue(song)
+            SongAction.AddToPlaylist -> songForPlaylist = song
+            SongAction.EditTags -> onEditTags(song.mediaId)
+            SongAction.Delete -> vm.requestDeleteSong(song)
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = if (r1.pack == "custom") Color.Transparent else scheme.background,
+        bottomBar = {},
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    t("Library", "曲库"),
+                    fontSize = 28.sp,
+                    lineHeight = 33.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onOpenSearch) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = t("Search", "搜索"),
+                    )
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = t("Settings", "设置"))
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                R1_LIBRARY_TAB_IDS.forEach { id ->
+                    ChoicePill(
+                        label = r1LibraryTabLabel(id, zh),
+                        selected = tabId == id,
+                    ) {
+                        tabId = id
+                    }
+                }
+            }
+
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                key(tabId) {
+                    when (tabId) {
+                        "playlists" -> PlaylistBrowser(
+                            vm = vm,
+                            playlists = playlists,
+                            onCreate = { showNewPlaylist = true },
+                            onOpen = onOpenPlaylist,
+                            onImport = {
+                                importPlaylist.launch(
+                                    arrayOf("audio/x-mpegurl", "audio/mpegurl", "text/plain", "*/*"),
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        "folders" -> {
+                            val tree = remember(songs) { FolderTree.build(songs) }
+                            var folderPath by rememberSaveable { mutableStateOf("") }
+                            val node = remember(tree, folderPath) { FolderTree.find(tree, folderPath) }
+                            FolderBrowser(
+                                vm = vm,
+                                tree = tree,
+                                node = node,
+                                songs = songs,
+                                player = player,
+                                favoriteIds = favoriteIds,
+                                folderPath = folderPath,
+                                onFolder = { folderPath = it },
+                                onRescan = vm::scan,
+                                onToggleFavorite = vm::toggleFavorite,
+                                onSongAction = songAction,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        else -> {
+                            val section = when (tabId) {
+                                "albums" -> LibrarySection.Albums
+                                "artists" -> LibrarySection.Artists
+                                "favorites" -> LibrarySection.Favorites
+                                "recent" -> LibrarySection.Recent
+                                "leaderboard" -> LibrarySection.MostPlayed
+                                "history" -> LibrarySection.History
+                                "bookmarks" -> LibrarySection.Bookmarks
+                                else -> LibrarySection.Songs
+                            }
+                            LibraryBrowser(
+                                vm = vm,
+                                songs = songs,
+                                player = player,
+                                favoriteIds = favoriteIds,
+                                sectionName = section.name,
+                                onSectionChange = {},
+                                onOpenAlbum = onOpenAlbum,
+                                onOpenArtist = onOpenArtist,
+                                onSongAction = songAction,
+                                modifier = Modifier.fillMaxSize(),
+                                fixedSection = section,
+                                showSectionChips = false,
+                                onBrowseSongs = { tabId = "songs" },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewPlaylist) {
+        TextPromptDialog(
+            title = t("New playlist", "新建歌单"),
+            onDismiss = { showNewPlaylist = false },
+            onConfirm = {
+                vm.createPlaylist(it)
+                showNewPlaylist = false
+            },
+        )
+    }
+    songForPlaylist?.let { song ->
+        AddToPlaylistSheet(
+            vm = vm,
+            songs = listOf(song),
+            onDismiss = { songForPlaylist = null },
+        )
+    }
+}
+
 private data class SelectionCallbacks(
     val mode: Boolean,
     val ids: Set<Long>,
@@ -451,16 +642,6 @@ private fun SongListSection(
     emptyAction: (@Composable () -> Unit)? = null,
     isFavorites: Boolean = false,
 ) {
-    if (songs.isEmpty()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            EmptyState(title = emptyTitle, body = emptyBody, action = emptyAction)
-        }
-        return
-    }
     val ordered = remember(songs, states, sort, descending, isFavorites) {
         if (sort == null) {
             songs
@@ -482,10 +663,16 @@ private fun SongListSection(
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var sortMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val addedToQueueMsg = t("Added to queue", "已加入队列")
     var handledLocate by remember { mutableIntStateOf(0) }
     val currentIndex = remember(ordered, player.mediaId) {
         ordered.indexOfFirst { it.mediaId == player.mediaId }
+    }
+
+    BackHandler(enabled = selection.mode) {
+        selection.onModeChange(false)
+        selection.onChange(emptySet())
     }
 
     LaunchedEffect(locateRequest, currentIndex) {
@@ -494,7 +681,7 @@ private fun SongListSection(
         } else if (locateRequest > handledLocate) {
             handledLocate = locateRequest
             if (currentIndex >= 0) {
-                listState.animateScrollToItem(currentIndex + 1)
+                listState.animateScrollToItem(currentIndex)
             }
             onLocateConsumed()
         }
@@ -506,17 +693,164 @@ private fun SongListSection(
             map.apply { putIfAbsent(letterForSong(song), index) }
         }
     }
+    val railVisible = letterStarts.isNotEmpty() && ordered.size >= 24
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            item {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 20.dp, end = 10.dp, top = 2.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
                 if (selection.mode) {
+                    t("${selection.ids.size} selected", "已选 ${selection.ids.size} 首")
+                } else {
+                    countLabel
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (sort != null) {
+                R1SortMenuButton(
+                    sort = sort,
+                    descending = descending,
+                    isFavorites = isFavorites,
+                    onPick = onPickSort,
+                )
+            }
+            if (ordered.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        if (selection.mode) {
+                            selection.onModeChange(false)
+                            selection.onChange(emptySet())
+                        } else {
+                            selection.onModeChange(true)
+                        }
+                    },
+                ) {
+                    Icon(
+                        Icons.Rounded.Checklist,
+                        contentDescription = t("Multi-select", "多选歌曲"),
+                        tint = if (selection.mode) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            LocalContentColor.current
+                        },
+                    )
+                }
+            }
+        }
+
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (ordered.isEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    EmptyState(title = emptyTitle, body = emptyBody, action = emptyAction)
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(ordered, key = { it.mediaId }) { song ->
+                        SongRow(
+                            song = song,
+                            isCurrent = song.mediaId == player.mediaId,
+                            isFavorite = song.mediaId in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                            onClick = {
+                                if (selection.mode) {
+                                    selection.onChange(
+                                        if (song.mediaId in selection.ids) selection.ids - song.mediaId
+                                        else selection.ids + song.mediaId,
+                                    )
+                                } else {
+                                    onPlay(ordered, ordered.indexOf(song))
+                                }
+                            },
+                            onAction = { onSongAction(song, it) },
+                            subtitle = subtitle(song),
+                            selectionMode = selection.mode,
+                            selected = song.mediaId in selection.ids,
+                        )
+                    }
+                }
+            }
+
+            if (railVisible) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    letterStarts.forEach { (letter, index) ->
+                        Text(
+                            letter.toString(),
+                            fontSize = 9.sp,
+                            lineHeight = 9.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .sizeIn(minWidth = 22.dp, minHeight = 18.dp)
+                                .clip(CircleShape)
+                                .liltClickable(pressedScale = 0.86f) {
+                                    scope.launch {
+                                        listState.animateScrollToItem(index)
+                                    }
+                                }
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+
+            if (!selection.mode) {
+                SongListFloatingActions(
+                    listState = listState,
+                    currentItemIndex = currentIndex,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (railVisible) 36.dp else 12.dp, bottom = 14.dp),
+                )
+            }
+
+            if (selection.mode) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    shadowElevation = 10.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 8.dp),
+                ) {
                     SelectionBar(
                         selected = selected,
                         all = ordered,
                         favoriteIds = favoriteIds,
                         onSetFavorite = selection.onSetFavorite,
-                        onQueue = selection.onQueue,
+                        onQueue = { list ->
+                            if (list.isNotEmpty()) {
+                                selection.onQueue(list)
+                                Toast.makeText(context, addedToQueueMsg, Toast.LENGTH_SHORT).show()
+                                selection.onModeChange(false)
+                                selection.onChange(emptySet())
+                            }
+                        },
                         onPlaylist = selection.onPlaylist,
                         onChange = selection.onChange,
                         onClose = {
@@ -524,117 +858,9 @@ private fun SongListSection(
                             selection.onChange(emptySet())
                         },
                     )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            countLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (sort != null) {
-                            Box {
-                                IconButton(onClick = { sortMenu = true }) {
-                                    Icon(
-                                        Icons.Rounded.Sort,
-                                        contentDescription = t("Sort", "排序"),
-                                    )
-                                }
-                                SortMenu(
-                                    expanded = sortMenu,
-                                    sort = sort,
-                                    descending = descending,
-                                    isFavorites = isFavorites,
-                                    onDismiss = { sortMenu = false },
-                                    onPickSort = { picked ->
-                                        onPickSort(picked)
-                                        // Keeping the menu open while the active field
-                                        // flips lets the arrow be tapped again for the
-                                        // opposite direction. Picking a different field
-                                        // is a finished choice, so close the menu.
-                                        if (picked != sort) sortMenu = false
-                                    },
-                                )
-                            }
-                        }
-                        IconButton(onClick = { selection.onModeChange(true) }) {
-                            Icon(
-                                Icons.Rounded.Checklist,
-                                contentDescription = t("Select songs", "多选歌曲"),
-                            )
-                        }
-                    }
-                }
-            }
-            items(ordered, key = { it.mediaId }) { song ->
-                SongRow(
-                    song = song,
-                    isCurrent = song.mediaId == player.mediaId,
-                    isFavorite = song.mediaId in favoriteIds,
-                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
-                    onClick = {
-                        if (selection.mode) {
-                            selection.onChange(
-                                if (song.mediaId in selection.ids) selection.ids - song.mediaId
-                                else selection.ids + song.mediaId
-                            )
-                        } else {
-                            onPlay(ordered, ordered.indexOf(song))
-                        }
-                    },
-                    onAction = { onSongAction(song, it) },
-                    subtitle = subtitle(song),
-                    selectionMode = selection.mode,
-                    selected = song.mediaId in selection.ids,
-                )
-            }
-            item { Spacer(Modifier.height(24.dp)) }
-        }
-
-        if (letterStarts.isNotEmpty() && ordered.size >= 24) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                letterStarts.forEach { (letter, index) ->
-                    Text(
-                        letter.toString(),
-                        fontSize = 9.sp,
-                        lineHeight = 9.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .sizeIn(minWidth = 22.dp, minHeight = 18.dp)
-                            .clip(CircleShape)
-                            .liltClickable(pressedScale = 0.86f) {
-                                scope.launch {
-                                    listState.animateScrollToItem(index + 1)
-                                }
-                            }
-                            .padding(horizontal = 3.dp, vertical = 1.dp),
-                    )
                 }
             }
         }
-
-        // Floating 置顶 / 定位 pair, revealed by scrolling (Kugou-style).
-        // Nudge the pair left when the A–Z rail is on screen so it never covers
-        // the letter targets at the right edge.
-        val railVisible = letterStarts.isNotEmpty() && ordered.size >= 24
-        SongListFloatingActions(
-            listState = listState,
-            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = if (railVisible) 36.dp else 12.dp, bottom = 14.dp),
-        )
     }
 }
 
@@ -651,20 +877,24 @@ private fun SelectionBar(
 ) {
     val allFavorite = selected.isNotEmpty() && selected.all { it.mediaId in favoriteIds }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClose) {
+        IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = t("Cancel selection", "取消多选"))
         }
         Text(
-            t("${selected.size} selected", "已选择 ${selected.size} 首"),
-            style = MaterialTheme.typography.titleSmall,
+            t("${selected.size} selected", "已选 ${selected.size} 首"),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         IconButton(
             onClick = { if (selected.isNotEmpty()) onSetFavorite(selected, !allFavorite) },
             enabled = selected.isNotEmpty(),
+            modifier = Modifier.size(38.dp),
         ) {
             Icon(
                 if (allFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -679,28 +909,74 @@ private fun SelectionBar(
         IconButton(
             onClick = { if (selected.isNotEmpty()) onQueue(selected) },
             enabled = selected.isNotEmpty(),
+            modifier = Modifier.size(38.dp),
         ) {
             Icon(Icons.Rounded.QueueMusic, contentDescription = t("Add to queue", "加入队列"))
         }
         IconButton(
             onClick = { if (selected.isNotEmpty()) onPlaylist(selected) },
             enabled = selected.isNotEmpty(),
+            modifier = Modifier.size(38.dp),
         ) {
             Icon(Icons.Rounded.PlaylistAdd, contentDescription = t("Add to playlist", "加入歌单"))
         }
         TextButton(
             onClick = {
                 onChange(
-                    if (selected.size == all.size) emptySet()
-                    else all.map { it.mediaId }.toSet()
+                    if (selected.size == all.size && all.isNotEmpty()) emptySet()
+                    else all.map { it.mediaId }.toSet(),
                 )
             },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
         ) {
             Text(
-                if (selected.size == all.size) t("None", "全不选") else t("All", "全选"),
-                style = MaterialTheme.typography.labelLarge,
+                if (selected.size == all.size && all.isNotEmpty()) t("None", "全不选") else t("All", "全选"),
+                fontSize = 12.5.sp,
             )
         }
+    }
+}
+
+@Composable
+fun R1SortMenuButton(
+    sort: SongSort,
+    descending: Boolean,
+    isFavorites: Boolean = false,
+    onPick: (SongSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    R1DropdownMenu(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        trigger = { toggle ->
+            IconButton(onClick = toggle, modifier = modifier) {
+                Icon(Icons.Rounded.Sort, contentDescription = t("Sort", "排序"))
+            }
+        },
+    ) {
+        SongSort.entries.forEach { option ->
+            val selected = option == sort
+            R1MenuItem(
+                text = sortLabel(option, isFavorites),
+                selected = selected,
+                trailing = if (selected) {
+                    ({ Text(if (descending) "↓" else "↑", color = MaterialTheme.colorScheme.primary) })
+                } else {
+                    null
+                },
+                onClick = {
+                    onPick(option)
+                    if (option != sort) expanded = false
+                },
+            )
+        }
+        R1MenuDivider()
+        R1MenuItem(
+            text = if (descending) t("Descending", "降序") else t("Ascending", "升序"),
+            icon = if (descending) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+            onClick = { onPick(sort) },
+        )
     }
 }
 
@@ -713,37 +989,33 @@ fun SortMenu(
     onPickSort: (SongSort) -> Unit,
     isFavorites: Boolean = false,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    R1DropdownMenu(
+        expanded = expanded,
+        onExpandedChange = { if (!it) onDismiss() },
+        trigger = { _ -> Spacer(Modifier.size(0.dp)) },
+    ) {
         SongSort.entries.forEach { option ->
             val selected = option == sort
-            DropdownMenuItem(
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            sortLabel(option, isFavorites),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (selected) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                if (descending) Icons.Rounded.KeyboardArrowDown
-                                else Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = if (descending) {
-                                    t("Descending", "降序")
-                                } else {
-                                    t("Ascending", "升序")
-                                },
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+            R1MenuItem(
+                text = sortLabel(option, isFavorites),
+                selected = selected,
+                trailing = if (selected) {
+                    ({ Text(if (descending) "↓" else "↑", color = MaterialTheme.colorScheme.primary) })
+                } else {
+                    null
                 },
-                onClick = { onPickSort(option) },
+                onClick = {
+                    onPickSort(option)
+                    if (option != sort) onDismiss()
+                },
             )
         }
+        R1MenuDivider()
+        R1MenuItem(
+            text = if (descending) t("Descending", "降序") else t("Ascending", "升序"),
+            icon = if (descending) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+            onClick = { onPickSort(sort) },
+        )
     }
 }
 
@@ -795,43 +1067,59 @@ private fun HistorySection(
     val currentIndex = remember(rows, player.mediaId) {
         rows.indexOfFirst { it.first.mediaId == player.mediaId }
     }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        playCountLabel(rows.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+    var confirmClear by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                playCountLabel(rows.size),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { confirmClear = true }) {
+                Text(t("Clear", "清空"))
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(rows, key = { "h${it.second}-${it.first.mediaId}" }) { (song, playedAt) ->
+                    SongRow(
+                        song = song,
+                        isCurrent = song.mediaId == player.mediaId,
+                        isFavorite = song.mediaId in favoriteIds,
+                        onToggleFavorite = { onToggleFavorite(song.mediaId) },
+                        onClick = { onPlay(songs, songs.indexOf(song)) },
+                        onAction = { onSongAction(song, it) },
+                        subtitle = "${song.artist} · ${playedAtLabel(playedAt)}",
                     )
-                    TextButton(onClick = onClear) {
-                        Text(t("Clear", "清空"))
-                    }
                 }
             }
-            items(rows, key = { "h${it.second}-${it.first.mediaId}" }) { (song, playedAt) ->
-                SongRow(
-                    song = song,
-                    isCurrent = song.mediaId == player.mediaId,
-                    isFavorite = song.mediaId in favoriteIds,
-                    onToggleFavorite = { onToggleFavorite(song.mediaId) },
-                    onClick = { onPlay(songs, songs.indexOf(song)) },
-                    onAction = { onSongAction(song, it) },
-                    subtitle = "${song.artist} · ${playedAtLabel(playedAt)}",
-                )
-            }
-            item { Spacer(Modifier.height(24.dp)) }
+            SongListFloatingActions(
+                listState = listState,
+                currentItemIndex = currentIndex,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 14.dp),
+            )
         }
-        SongListFloatingActions(
-            listState = listState,
-            currentItemIndex = if (currentIndex >= 0) currentIndex + 1 else -1,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 14.dp),
+    }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = t("Clear playback history?", "清空播放历史？"),
+            body = t(
+                "Only the listening history list is cleared. Songs and play counts are kept.",
+                "只会清空播放历史列表，不会删除歌曲或播放次数。",
+            ),
+            confirm = t("Clear", "清空"),
+            onDismiss = { confirmClear = false },
+            onConfirm = onClear,
         )
     }
 }

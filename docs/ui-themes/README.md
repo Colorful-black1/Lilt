@@ -1,8 +1,15 @@
 # Lilt UI themes
 
-Shared theme tokens for the Lilt theme packs. This folder is the project-side
-copy of the design source used by the theme lab in
-`wish/本地音乐播放器/docs/tokens.json`.
+Shared theme tokens for Lilt's six theme packs. `tokens.json` is synced with the
+native Baseline palette values in `base/app/src/theme.rs` (`Palette::for_pack` and
+`Density::for_pack`). For the **proposal** R1 "Lilt Soundfield" semantic tokens,
+palette mappings and component/migration specs, see
+`prototypes/ui-lab/design-tokens.json` and `prototypes/ui-lab/DESIGN-SYSTEM.md`.
+
+Token sync note (2026-12-25): `muted`/`faint` text colors and `sidebarW` (208) /
+Classic `content_pad` (26) were realigned to the native WCAG-AA contrast values in
+`theme.rs` (`classic.faint`, `genshin.muted/faint`, `zzz.faint`, `neon.muted/faint`,
+`soft.muted/faint`).
 
 ## Packs
 
@@ -110,7 +117,10 @@ The dark base is painted even when no wallpaper is set, so the dark Custom schem
 never sit on the light Soft paper gradient. Choosing the pack without an image opens
 the picker immediately, and `Clear` also returns the app to Lilt Classic.
 
-QA screenshots for the packs live in `base/app/checks/theme-pack/`.
+Current native release QA captures for the theme packs are stored locally (gitignored)
+in `base/app/checks/ui-html-lab/reference/pc/` (`50-theme-classic-light.png` through
+`60-theme-custom-wallpaper.png`); selected compressed copies are bundled for offline review
+in `prototypes/ui-lab/reference/pc/`, and interactive scenes `theme-*` live in `prototypes/ui-lab/`.
 
 ## Notes
 

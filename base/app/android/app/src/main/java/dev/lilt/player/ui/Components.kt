@@ -28,10 +28,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +63,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -70,6 +75,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
@@ -118,6 +124,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -148,6 +155,7 @@ import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.clampLyricsOffset
 import dev.lilt.player.library.miniSwipeDirection
 import dev.lilt.player.library.restartOnPrevious
+import dev.lilt.player.library.rowSwipeSettleOffset
 import dev.lilt.player.playback.PlaybackMode
 import dev.lilt.player.playback.playbackMode
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +164,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
+import kotlin.math.abs
 import kotlin.math.absoluteValue
 
 private val artCache: LruCache<Long, Bitmap> =
@@ -460,6 +469,16 @@ private fun SongTitle(title: String, highlight: String?, isCurrent: Boolean) {
     )
 }
 
+/**
+ * R1 song row: 46dp cover (11dp corner), 64dp min height, rounded 14dp face.
+ *
+ * - Non-selection/non-reorder tail: duration (>=400dp wide), compact favorite, overflow [R1DropdownMenu].
+ * - [showQuickQueue] is kept for source compatibility only; R1 moves enqueue into the overflow menu
+ *   and the left-swipe drawer.
+ * - Left-swipe drawer (enabled when not selecting/reordering): reveal up to 160dp with `下一首` / `入队`
+ *   buttons (52dp release threshold). Vertical intent aborts unconsumed so parent scroll wins; the
+ *   rightmost 132dp (tail buttons) never starts a swipe. [LocalR1SwipeHost] keeps at most one row open.
+ */
 @Composable
 fun SongRow(
     song: SongEntity,
@@ -487,124 +506,316 @@ fun SongRow(
         onAction(SongAction.AddToQueue)
         Toast.makeText(context, addedToQueueMessage, Toast.LENGTH_SHORT).show()
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // The fill goes before the tap surface so the ripple is not painted
-            // under the current-row tint; the press scale gives a row the same
-            // acknowledgement as every other control.
-            .background(
-                when {
-                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                    else -> Color.Transparent
+    val reordering = onMoveUp != null || onMoveDown != null
+    val swipeEnabled = !selectionMode && !reordering
+    val scheme = MaterialTheme.colorScheme
+    val pageBg = scheme.background
+    // Opaque row face so the underlying swipe drawer never bleeds through at rest.
+    val faceColor = when {
+        selected -> lerp(pageBg, scheme.primary, 0.17f)
+        isCurrent -> lerp(pageBg, scheme.primary, 0.11f)
+        else -> pageBg
+    }
+    val rowShape = RoundedCornerShape(14.dp)
+    val reduceMotion = LocalReduceMotion.current
+    val swipeOffset = remember(song.mediaId) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    var settleJob by remember(song.mediaId) { mutableStateOf<Job?>(null) }
+    val swipeHost = LocalR1SwipeHost.current
+    val density = LocalDensity.current
+    val maxPx = with(density) { 160.dp.toPx() }
+    val triggerPx = with(density) { 52.dp.toPx() }
+    val slopPx = with(density) { 8.dp.toPx() }
+    val excludeRightPx = with(density) { 132.dp.toPx() }
+
+    val animateSwipeTo: (Float, Int) -> Unit = { target, durationMs ->
+        settleJob?.cancel()
+        settleJob = null
+        val start = swipeOffset.floatValue
+        if (reduceMotion || start == target) {
+            swipeOffset.floatValue = target
+        } else {
+            settleJob = scope.launch {
+                Animatable(start).animateTo(
+                    targetValue = target,
+                    animationSpec = tween(durationMs, easing = LiltMotion.EaseOut),
+                ) {
+                    swipeOffset.floatValue = value
                 }
-            )
-            .liltClickable(pressedScale = 0.99f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AlbumArt(
-            albumId = song.albumId,
-            modifier = Modifier.size(46.dp),
-            corner = 8.dp,
-            crossfade = false,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            SongTitle(
-                title = song.title,
-                highlight = highlight,
-                isCurrent = isCurrent,
-            )
-            Text(
-                subtitle ?: listOf(song.artist, song.album)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (selectionMode) {
-            Checkbox(checked = selected, onCheckedChange = null)
-            return@Row
-        }
-        // Kugou-style compact rows drop the duration on narrow phones so the
-        // one-tap queue control never squeezes the title.
-        if (!compact) {
-            Text(
-                formatDuration(song.durationMs),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        val reordering = onMoveUp != null || onMoveDown != null
-        if (!reordering && onToggleFavorite != null) {
-            // Same control as the player page so a row tap pops and turns red
-            // instead of only swapping a tint.
-            FavoriteButton(
-                favorite = isFavorite,
-                enabled = true,
-                onClick = onToggleFavorite,
-                compact = true,
-            )
-        }
-        if (reordering) {
-            IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null) {
-                Icon(Icons.Rounded.KeyboardArrowUp, t("Move up", "上移"))
             }
-            IconButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null) {
-                Icon(Icons.Rounded.KeyboardArrowDown, t("Move down", "下移"))
-            }
-            return@Row
         }
-        if (showQuickQueue) {
-            IconButton(
-                onClick = addToQueue,
-                modifier = Modifier.size(40.dp),
+    }
+    val closeSwipe: () -> Unit = {
+        if (swipeHost.openId == song.mediaId) swipeHost.openId = null
+        animateSwipeTo(0f, LiltMotion.FastMs)
+    }
+
+    LaunchedEffect(swipeHost.openId, song.mediaId, reduceMotion) {
+        if (swipeHost.openId != song.mediaId && swipeOffset.floatValue != 0f) {
+            animateSwipeTo(0f, LiltMotion.StandardMs)
+        }
+    }
+    LaunchedEffect(swipeEnabled) {
+        if (!swipeEnabled) {
+            settleJob?.cancel()
+            settleJob = null
+            if (swipeHost.openId == song.mediaId) swipeHost.openId = null
+            swipeOffset.floatValue = 0f
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (swipeEnabled) {
+            Box(
+                modifier = Modifier.matchParentSize(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                Icon(
-                    Icons.Rounded.QueueMusic,
-                    contentDescription = t("Add to queue", "加入队列"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(160.dp)
+                        .clip(rowShape)
+                        .background(scheme.primary.copy(alpha = 0.14f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable {
+                                closeSwipe()
+                                onAction(SongAction.PlayNext)
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlaylistPlay,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            t("Next", "下一首"),
+                            fontSize = 11.sp,
+                            color = scheme.primary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(scheme.primary.copy(alpha = 0.06f))
+                            .clickable {
+                                closeSwipe()
+                                addToQueue()
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.QueueMusic,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            t("Queue", "入队"),
+                            fontSize = 11.sp,
+                            color = scheme.primary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = t("More", "更多"))
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(t("Play next", "下一首播放")) },
-                    onClick = { menu = false; onAction(SongAction.PlayNext) },
+
+        Surface(
+            color = faceColor,
+            shape = rowShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .graphicsLayer { translationX = swipeOffset.floatValue }
+                .pointerInput(song.mediaId, swipeEnabled, maxPx, triggerPx, slopPx, excludeRightPx, reduceMotion) {
+                    if (!swipeEnabled) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // Never steal gestures starting on the duration/heart/more tail zone.
+                        if (down.position.x > size.width - excludeRightPx) {
+                            return@awaitEachGesture
+                        }
+                        var locked = false
+                        var rawOffset = swipeOffset.floatValue
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            val totalDx = change.position.x - down.position.x
+                            val totalDy = change.position.y - down.position.y
+                            if (!locked) {
+                                if (abs(totalDy) > slopPx && abs(totalDy) > abs(totalDx)) {
+                                    // Vertical intent: leave events unconsumed for LazyColumn.
+                                    break
+                                }
+                                if (abs(totalDx) > slopPx && abs(totalDx) > abs(totalDy)) {
+                                    locked = true
+                                    settleJob?.cancel()
+                                    settleJob = null
+                                    rawOffset = swipeOffset.floatValue
+                                }
+                            }
+                            if (locked) {
+                                val deltaX = change.positionChange().x
+                                rawOffset = (rawOffset + deltaX).coerceIn(-maxPx, 0f)
+                                swipeOffset.floatValue = rawOffset
+                                change.consume()
+                            }
+                        }
+                        if (locked) {
+                            val settle = rowSwipeSettleOffset(swipeOffset.floatValue, maxPx, triggerPx)
+                            if (settle < 0f) {
+                                swipeHost.openId = song.mediaId
+                            } else if (swipeHost.openId == song.mediaId) {
+                                swipeHost.openId = null
+                            }
+                            animateSwipeTo(settle, 240)
+                        }
+                    }
+                },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .liltClickable(
+                        pressedScale = 0.99f,
+                        onClick = {
+                            if (swipeOffset.floatValue < -2f) {
+                                closeSwipe()
+                            } else {
+                                if (swipeHost.openId != null) swipeHost.openId = null
+                                onClick()
+                            }
+                        },
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AlbumArt(
+                    albumId = song.albumId,
+                    modifier = Modifier.size(46.dp),
+                    corner = 11.dp,
+                    crossfade = false,
                 )
-                DropdownMenuItem(
-                    text = { Text(t("Add to queue", "加入队列")) },
-                    onClick = { menu = false; addToQueue() },
-                )
-                DropdownMenuItem(
-                    text = { Text(t("Add to playlist", "加入歌单")) },
-                    onClick = { menu = false; onAction(SongAction.AddToPlaylist) },
-                )
-                DropdownMenuItem(
-                    text = { Text(t("Edit tags", "编辑标签")) },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                    onClick = { menu = false; onAction(SongAction.EditTags) },
-                )
-                DropdownMenuItem(
-                    text = { Text(t("Delete", "删除")) },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                    onClick = { menu = false; onAction(SongAction.Delete) },
-                )
-                if (onRemove != null) {
-                    DropdownMenuItem(
-                        text = { Text(t("Remove", "移除")) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                        onClick = { menu = false; onRemove() },
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    SongTitle(
+                        title = song.title,
+                        highlight = highlight,
+                        isCurrent = isCurrent,
+                    )
+                    Text(
+                        subtitle ?: listOf(song.artist, song.album)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                if (selectionMode) {
+                    Checkbox(checked = selected, onCheckedChange = null)
+                    return@Row
+                }
+                if (!compact) {
+                    Text(
+                        formatDuration(song.durationMs),
+                        fontSize = 11.5.sp,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                }
+                if (reordering) {
+                    IconButton(
+                        onClick = { onMoveUp?.invoke() },
+                        enabled = onMoveUp != null,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, t("Move up", "上移"))
+                    }
+                    IconButton(
+                        onClick = { onMoveDown?.invoke() },
+                        enabled = onMoveDown != null,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, t("Move down", "下移"))
+                    }
+                    return@Row
+                }
+                if (onToggleFavorite != null) {
+                    FavoriteButton(
+                        favorite = isFavorite,
+                        enabled = true,
+                        onClick = onToggleFavorite,
+                        compact = true,
+                        iconSize = 20.dp,
+                        modifier = Modifier.size(38.dp),
+                    )
+                }
+                R1DropdownMenu(
+                    expanded = menu,
+                    onExpandedChange = { menu = it },
+                    trigger = { open ->
+                        IconButton(onClick = open, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = t("More", "更多"),
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                ) {
+                    R1MenuItem(
+                        text = t("Play next", "下一首播放"),
+                        icon = Icons.Rounded.PlaylistPlay,
+                        onClick = { menu = false; onAction(SongAction.PlayNext) },
+                    )
+                    R1MenuItem(
+                        text = t("Add to queue", "加入队列"),
+                        icon = Icons.Rounded.QueueMusic,
+                        onClick = { menu = false; addToQueue() },
+                    )
+                    R1MenuItem(
+                        text = t("Add to playlist", "加入歌单"),
+                        icon = Icons.Rounded.PlaylistAdd,
+                        onClick = { menu = false; onAction(SongAction.AddToPlaylist) },
+                    )
+                    R1MenuItem(
+                        text = t("Edit tags", "编辑标签"),
+                        icon = Icons.Rounded.Edit,
+                        onClick = { menu = false; onAction(SongAction.EditTags) },
+                    )
+                    if (onRemove != null) {
+                        R1MenuItem(
+                            text = t("Remove", "从当前列表移除"),
+                            icon = Icons.Rounded.Close,
+                            onClick = { menu = false; onRemove() },
+                        )
+                    }
+                    R1MenuDivider()
+                    R1MenuItem(
+                        text = t("Delete", "删除"),
+                        icon = Icons.Rounded.Delete,
+                        danger = true,
+                        onClick = { menu = false; onAction(SongAction.Delete) },
                     )
                 }
             }
@@ -1039,7 +1250,7 @@ fun MiniPlayer(
         var settleJob by remember { mutableStateOf<Job?>(null) }
         val nextLabel = t("Next", "下一首")
         val previousLabel = t("Previous", "上一首")
-        val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        val shape = RoundedCornerShape(22.dp)
 
         LaunchedEffect(state.mediaId) {
             settleJob?.cancel()
@@ -1047,13 +1258,15 @@ fun MiniPlayer(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-            tonalElevation = 6.dp,
-            shadowElevation = 14.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 2.dp,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shape = shape,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(shape)
                 .liltClickable(pressedScale = 0.99f, onClick = onOpen)
                 // The bar keeps only favorite, playback mode and play/pause.
                 // Track changes live on an interactive horizontal swipe:
@@ -1236,10 +1449,18 @@ fun MiniPlayer(
                         enabled = state.mediaId > 0,
                         onClick = onCyclePlaybackMode,
                         showLabel = false,
-                        modifier = Modifier.size(40.dp),
-                        iconSize = 22.dp,
+                        modifier = Modifier.size(38.dp),
+                        iconSize = 20.dp,
                     )
-                    IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(onClick = onToggle),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         AnimatedContent(
                             targetState = state.isPlaying,
                             transitionSpec = {
@@ -1252,8 +1473,8 @@ fun MiniPlayer(
                             Icon(
                                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = t("Play or pause", "播放或暂停"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(25.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -1261,8 +1482,8 @@ fun MiniPlayer(
                         favorite = isFavorite,
                         enabled = state.mediaId > 0,
                         onClick = onToggleFavorite,
-                        modifier = Modifier.size(40.dp),
-                        iconSize = 22.dp,
+                        modifier = Modifier.size(38.dp),
+                        iconSize = 20.dp,
                     )
                 }
             }
@@ -1387,7 +1608,10 @@ fun CenteredTransport(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box(
+            Modifier.weight(1f).padding(end = 8.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
             leading?.invoke()
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1468,7 +1692,10 @@ fun CenteredTransport(
                 }
             }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Box(
+            Modifier.weight(1f).padding(start = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             trailing?.invoke()
         }
     }

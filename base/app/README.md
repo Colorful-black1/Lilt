@@ -10,10 +10,12 @@ screenshots or text.
 
 ## Theme packs
 
-Settings -> General -> Appearance offers six skins:
+The native UI now ships the **R1 "Lilt Soundfield"** design directly (no Baseline/R1 IA
+toggle). `Settings -> Appearance (外观)` (top row of 7 category capsules) offers six skins:
 
-- **Lilt Classic** keeps the existing Light / Dark / Black / Day-Night / System modes and
-  the five accent colours.
+- **Lilt Classic** keeps Light / Dark / Black / Day-Night / System modes and the six
+  unified accent colours (`ember`, `sage`, `cobalt`, `rose`, `gold`, `violet`; legacy `sky`
+  deserializes as `cobalt`).
 - **Teyvat / 提瓦特** (Genshin-inspired parchment), **New Eridu / 新艾利都** (ZZZ-inspired black/yellow hazard),
   **Neon** (glass and magenta), and **Soft** (paper, sage, generous whitespace) carry their
   own fixed palettes and density.
@@ -64,7 +66,7 @@ when developer mode is re-enabled. Command-line flags such as
 Screenshot mode (starts without stealing focus, draws 120 frames, writes a PNG and exits):
 
 ```
-cargo run -- --screenshot shots/now.png
+cargo run -- --screenshot now.png
 ```
 
 List the sound outputs and see which one is the system default:
@@ -76,27 +78,40 @@ cargo run -- --list-audio
 Optional size for layout checks:
 
 ```
-cargo run -- --screenshot shots/720.png --size 720x1280
+cargo run -- --screenshot 720.png --size 720x1280
 ```
 
-For a settings-page check, `LILT_PAGE=settings` opens Settings first;
-`LILT_SETTINGS_TAB=about` (or `library`, `lyrics`, `desktop`, `data`) selects a
-category, and `LILT_SETTINGS_SCROLL=1050` still starts the scroll area at an
-offset (used by the screenshots in `checks/`). For lyric checks,
-`LILT_START_PAGE=now`, `LILT_LYRICS=1`,
-`LILT_LYRICS_OFFSET=500` and `LILT_PAUSE_AFTER_SEEK=1` open the now-playing page with the
-lyrics tab selected at a fixed position with an offset applied. For tray and hotkey checks,
+For a settings-page check, `LILT_PAGE=settings` (or `LILT_START_PAGE=settings`) opens Settings first;
+`LILT_SETTINGS_TAB` accepts the seven R1 ids (`appearance`, `playback-audio`, `library-scan`,
+`lyrics`, `system`, `data`, `about`) and legacy aliases (`general` -> `appearance`, `library` ->
+`library-scan`, `desktop` -> `system`); `LILT_SETTINGS_SCROLL=1050` starts the scroll area at an
+offset and `LILT_SETTINGS_SEARCH=<query>` pre-fills cross-category settings search (debug builds).
+For Listening Room checks, `LILT_START_PAGE=now` opens the R1 Listening Room (default centered
+lyrics, `LILT_ROOM_VIEW=lyrics|queue|details`, `LILT_TOOLS_POP=1`, `LILT_LYRICS_OFFSET_POP=1` in
+debug builds), and `LILT_PAUSE_AFTER_SEEK=1` pauses after `LILT_SEEK`. Shell checks use
+`LILT_START_PAGE=home|library|queues|equalizer|settings`, `LILT_LIBRARY_TAB=songs|albums|artists|favorites|playlists|folders|recent|leaderboard|history|bookmarks`,
+`LILT_CONTEXT_DOCK=now|queue|details|off` and `LILT_RAIL_COMPACT=1` (debug). For tray and hotkey checks,
 `LILT_DESKTOP_LOG=<file>` appends native action lines (tray click, tray menu, hotkey,
 show/hide) to that file without enabling the developer console. The desktop companion
 windows can be opened without touching saved settings with `LILT_DESKTOP_LYRICS=1`,
 `LILT_DESKTOP_LYRICS_LOCKED=1` and `LILT_MINI_PLAYER=1`. Transition screenshots
 can switch page or open the player at a chosen frame with
-`LILT_NAVIGATE_PAGE=albums|songs|artists|settings|folders|now` and
+`LILT_NAVIGATE_PAGE=home|library|songs|albums|artists|settings|folders|now` and
 `LILT_NAVIGATE_FRAME=119` (debug builds only), which captures the page-content fade or
-player entrance mid-flight. `LILT_ADD_TO_PLAYLIST=1` opens the multi-select
-add-to-playlist dialog at the same frame for screenshot checks, and
-`LILT_LYRICS_VERSIONS=1` opens the lyrics version picker (use
-`LILT_SCREENSHOT_WAIT` to let the online search finish).
+player entrance mid-flight. Modal/drawer screenshot hooks (`LILT_ADD_TO_PLAYLIST=1`,
+`LILT_ADD_SONGS_TO_PLAYLIST=<id>`, `LILT_OPEN_PLAYLIST=<id>`, `LILT_LYRICS_VERSIONS=1`,
+`LILT_QUEUE_DRAWER=1`) fire at frame 10 so egui's entrance animation has settled before
+frame-120 capture; `LILT_MODAL` also supports `delete_song`, `new_queue` and
+`lyrics_search_cached` (offline two-column preview of real local LRC).
+
+## UI prototype & reference captures
+
+R1 "Lilt Soundfield" is implemented natively in this crate (`ui/shell.rs`, `ui/r1_*.rs`, `ui/dialogs.rs`,
+`ui/common.rs`, `ui/companion.rs`). The offline HTML lab at `../../prototypes/ui-lab/index.html`
+(open directly in a browser, no server or network needed) keeps the Baseline replica alongside R1 for
+side-by-side comparison and its full self-test suite. Native reference captures from the pre-R1 pass
+live locally (gitignored) in `checks/ui-html-lab/reference/`; R1 native verification screenshots and
+interactive check reports live locally (gitignored) in `checks/native-r1-verify/pc/`.
 
 ## Performance diagnostics
 

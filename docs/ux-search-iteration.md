@@ -1,6 +1,6 @@
 # 曲库搜索迭代记录
 
-对应《用户体验优化建议》4.2 和第一阶段第 4 项。
+对应主题：曲库搜索体验优化与第一阶段第 4 项（原始建议文档已归档清理；现行搜索界面见 `prototypes/ui-lab/` 搜索场景）。
 
 ## 本轮实现
 
@@ -22,7 +22,7 @@
 - Rust 测试匹配一万条标题约 11.5 ms；Android JVM 测试完整搜索一万首合成歌曲约 277–308 ms。测试不设易波动的耗时断言；两者测试范围不同，不能作为跨平台速度对比。
 - 桌面调试构建及 Android `assembleDebug` 成功。桌面原 `lilt.exe` 正被运行中的窗口占用，使用 `cargo rustc -- -o .../lilt-search.exe` 生成独立验证程序。
 - 桌面 1000×760 实际渲染检查通过；Android 58 首样例曲库检查分类计数、“查看全部”切换与无结果提示。
-- 本地截图位于 `base/app/checks/ux-search/`：`desktop-overview.png`、`android-overview.png`、`android-all-songs.png`、`android-no-matches.png`。截图目录为忽略的验证产物，不随代码提交。
+- 早期 `checks/ux-search/` 临时截图已随旧验证产物清理；现行可复现搜索场景与原生参考图见 `prototypes/ui-lab/screen-matrix.md`（`search-results`、`search-empty`、`search-albums-group`、`search-history`）。
 
 ## 已知边界与后续验收
 
@@ -31,4 +31,4 @@
 - 合成数据测试验证匹配完整性与计算耗时；尚未完成低性能真机、大量真实元数据、浅色主题及大字号下的完整性能和视觉矩阵。
 - 桌面首次新查询仍同步计算，后续帧复用缓存；更大曲库若出现输入停顿，可继续拆为索引和后台搜索。Android 后台任务取消后不发布旧结果，但没有为匹配循环增加逐条取消检查。
 
-下一阶段按建议文档先复核桌面与 Android 功能矩阵，再选择高频差异补齐。
+下一阶段先复核桌面与 Android 功能矩阵，再选择高频差异补齐。

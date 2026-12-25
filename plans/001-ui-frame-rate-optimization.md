@@ -43,9 +43,9 @@
 
 ### 1.2 约束
 
-- **不改视觉设计**：六套主题、封面取色、动效节奏、毛玻璃/纸张/警示条/霓虹装饰保持；每项改动前后需用 `base/app/checks/` 同规格截图对比（桌面 `--screenshot` 与 Android 模拟器截帧）。
+- **不改视觉设计**：六套主题、封面取色、动效节奏、毛玻璃/纸张/警示条/霓虹装饰保持；每项改动前后需用同规格截图对比（桌面 `--screenshot` 与 Android 模拟器截帧；本轮原生 release 基线参考图见本地 `base/app/checks/ui-html-lab/reference/`）。
 - **不改产品边界**：仍是本地优先；不新增账号/统计/崩溃上报 SDK；测量代码只放本地开发/独立 benchmark 模块，不上传数据。
-- **尊重已定设计**（见 `docs/ui-motion-system.md`、`docs/feature-gap-and-roadmap.md`）：
+- **尊重已定设计**（见 `docs/ui-motion-system.md` 与 `prototypes/ui-lab/DESIGN-SYSTEM.md`）：
   - `Playhead` 帧时钟外推、`ProgressLyricText` 在绘制阶段读进度、`ImmersiveBackdrop` 10Hz 漂移且暂停停止、reduced motion 开关，都保留为范例，不要改回逐帧重组/状态驱动布局；
   - 桌面端 "only while now-playing / page fade / window expand active" 的 16ms 重绘约定继续遵守（本次在此基础上增加"暂停/无动画不入 16ms 循环"）。
 - **隐私与权限**：Android Macrobenchmark 只在 `benchmark` 构建类型与独立模块运行；应用本体不增加权限或联网上报。
@@ -795,8 +795,8 @@
 5. **频谱跨线程（A4）**：`AudioSpectrum` 的不可变数组引用只读约定必须写清楚并在代码注释说明；不要为了省拷贝在 UI 原地修改数组；暂停衰减终止阈值避免浮点渐近永不停止。
 6. **构建与签名（A10）**：开启 R8 后需跑全量功能验收（尤其 Room/反射、Media3、org.json、Download/Update 的 APK 安装）；发布签名与 debug 覆盖安装冲突属预期，由项目所有者决定发布密钥，方案不替其设置商店签名。
 7. **隐私边界**：不把 JankStats/统计接入线上数据上报；Macrobenchmark/JankStats 仅测试/本地日志；保持现有无广告/无统计/无崩溃 SDK 的约定。
-8. **视觉一致性**：所有主题（含 Genshin/Zzz 的装饰密度）改动都要与 `base/app/checks/` 现有截图比对；若形状精简改变观感，优先选"缓存烘焙"而不是删装饰。
-9. **不重复已完成的优化**：`docs/feature-gap-and-roadmap.md` 记录过 Android 背景漂移 10Hz/暂停停止、逐帧歌词填充与 `Playhead` 的已完成改版，这些是本方案的基础，不要退回整屏 Compose 动画或组合期读进度的写法。
+8. **视觉一致性**：所有主题（含 Genshin/Zzz 的装饰密度）改动都要与当前原生基线截图（`base/app/checks/ui-html-lab/reference/`，或 `--screenshot` 同规格新抓帧）比对；若形状精简改变观感，优先选"缓存烘焙"而不是删装饰。
+9. **不重复已完成的优化**：Android 背景漂移 10Hz/暂停停止、逐帧歌词填充与 `Playhead` 已完成改版（现状说明见 `docs/ui-motion-system.md`），这些是本方案的基础，不要退回整屏 Compose 动画或组合期读进度的写法。
 
 ---
 
@@ -820,7 +820,7 @@
 - 锁屏：`LockScreenActivity.kt`、`LockScreenViewModel.kt`、`ui/LockScreenScreen.kt`
 - 主题/动效：`ui/Theme.kt`、`ui/ThemePacks.kt`、`ui/ThemeBackground.kt`、`ui/Motion.kt`
 - 构建/打包：`base/app/android/app/build.gradle.kts`、`base/app/android/build.gradle.kts`、`package.ps1`、`package.sh`、`.github/workflows/ci.yml`
-- 既有性能/动效记录：`docs/ui-motion-system.md`、`docs/feature-gap-and-roadmap.md`、`docs/ux-search-iteration.md`、`docs/ux-platform-alignment.md`
+- 既有性能/动效记录：`docs/ui-motion-system.md`、`prototypes/ui-lab/DESIGN-SYSTEM.md`、`docs/ux-search-iteration.md`、`docs/ux-platform-alignment.md`
 
 ---
 

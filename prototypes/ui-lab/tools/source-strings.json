@@ -1,0 +1,4746 @@
+{
+  "base/app/src/ui/pages.rs": [
+    [
+      "Folders",
+      "文件夹"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Music, exactly where you put it.",
+      "按文件夹浏览，音乐在哪里，这里就在哪里。"
+    ],
+    [
+      "Play all",
+      "全部播放"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "Add folder",
+      "添加文件夹"
+    ],
+    [
+      "No folders yet",
+      "还没有文件夹"
+    ],
+    [
+      "Add a folder to start building your library.",
+      "添加文件夹开始建立曲库。"
+    ],
+    [
+      "No audio files here",
+      "这里没有音频文件"
+    ],
+    [
+      "Try another folder or rescan.",
+      "试试其他文件夹或重新扫描。"
+    ],
+    [
+      "All tracks here",
+      "此文件夹中的全部歌曲"
+    ],
+    [
+      "Tracks in this folder",
+      "此文件夹中的歌曲"
+    ],
+    [
+      "Hand-built sets that stay on this device.",
+      "保存在本机的自定义歌单。"
+    ],
+    [
+      "New playlist",
+      "新建歌单"
+    ],
+    [
+      "Import M3U",
+      "导入 M3U"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Songs",
+      "歌曲"
+    ],
+    [
+      "All songs",
+      "所有歌曲"
+    ],
+    [
+      "Select all",
+      "全选"
+    ],
+    [
+      "Selection mode",
+      "多选"
+    ],
+    [
+      "No favorites yet",
+      "还没有喜欢的歌曲"
+    ],
+    [
+      "Tap the heart beside a song to save it here.",
+      "点击歌曲旁的心形即可收藏到这里。"
+    ],
+    [
+      "Nothing here yet",
+      "这里还没有歌曲"
+    ],
+    [
+      "Add a music folder in Settings, then rescan.",
+      "在设置中添加音乐文件夹，然后重新扫描。"
+    ],
+    [
+      "LISTENING TIME",
+      "听歌时长"
+    ],
+    [
+      "All time",
+      "累计"
+    ],
+    [
+      "Today",
+      "今日"
+    ],
+    [
+      "This week",
+      "本周"
+    ],
+    [
+      "Leaderboard",
+      "排行榜"
+    ],
+    [
+      "Hours",
+      "小时"
+    ],
+    [
+      "Minutes",
+      "分钟"
+    ],
+    [
+      "Auto",
+      "自动"
+    ],
+    [
+      "Title",
+      "标题"
+    ],
+    [
+      "Artist",
+      "艺术家"
+    ],
+    [
+      "Album",
+      "专辑"
+    ],
+    [
+      "Duration",
+      "时长"
+    ],
+    [
+      "Date favorited",
+      "收藏时间"
+    ],
+    [
+      "Date added",
+      "添加时间"
+    ],
+    [
+      "Last played",
+      "最近播放"
+    ],
+    [
+      "Play count",
+      "播放次数"
+    ],
+    [
+      "Track number",
+      "音轨号"
+    ],
+    [
+      "Filename",
+      "文件名"
+    ],
+    [
+      "Albums",
+      "专辑"
+    ],
+    [
+      "Covers are drawn locally",
+      "封面由本机生成"
+    ],
+    [
+      "No albums yet",
+      "还没有专辑"
+    ],
+    [
+      "Scan a folder with tagged music.",
+      "扫描带标签的音乐文件夹。"
+    ],
+    [
+      "Artists",
+      "艺术家"
+    ],
+    [
+      "Everything grouped by performer",
+      "按表演者归类"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Each queue remembers its own place",
+      "每个队列记住自己的播放位置"
+    ],
+    [
+      "New queue",
+      "新建队列"
+    ],
+    [
+      "No queues yet",
+      "还没有队列"
+    ],
+    [
+      "Play an album, folder or playlist to start one.",
+      "播放专辑、文件夹或歌单即可创建。"
+    ],
+    [
+      "Empty queue",
+      "空队列"
+    ],
+    [
+      "Active",
+      "当前"
+    ],
+    [
+      "Saved",
+      "已保存"
+    ],
+    [
+      "Rename queue",
+      "重命名队列"
+    ],
+    [
+      "Export M3U",
+      "导出 M3U"
+    ],
+    [
+      "Load a playlist",
+      "装载歌单"
+    ],
+    [
+      "Delete queue",
+      "删除队列"
+    ],
+    [
+      "Current",
+      "当前"
+    ],
+    [
+      "Resume",
+      "继续"
+    ],
+    [
+      "Delete queue?",
+      "删除队列？"
+    ],
+    [
+      "This only removes the queue, not your music.",
+      "只会删除队列，不会删除音乐。"
+    ],
+    [
+      "Back",
+      "返回"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Currently selected",
+      "当前选中"
+    ],
+    [
+      "Saved for later",
+      "稍后播放"
+    ],
+    [
+      "Resume",
+      "继续播放"
+    ],
+    [
+      "Rename",
+      "重命名"
+    ],
+    [
+      "This queue is empty",
+      "这个队列是空的"
+    ],
+    [
+      "Tap the queue icon on any song row to add a track.",
+      "在任意歌曲行点队列图标即可加入。"
+    ],
+    [
+      "PLAYLIST",
+      "歌单"
+    ],
+    [
+      "missing",
+      "首失效"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Add songs",
+      "添加歌曲"
+    ],
+    [
+      "Locate missing",
+      "定位失效文件"
+    ],
+    [
+      "Export",
+      "导出"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Delete playlist?",
+      "删除歌单？"
+    ],
+    [
+      "Songs stay in your library.",
+      "歌曲仍会保留在曲库中。"
+    ],
+    [
+      "This playlist is empty",
+      "这个歌单是空的"
+    ],
+    [
+      "Use Add songs above to build this playlist.",
+      "点击上方「添加歌曲」把歌曲加入这个歌单。"
+    ],
+    [
+      "Ranked by how many times you played each song.",
+      "按歌曲播放次数排名。"
+    ],
+    [
+      "Recently added",
+      "最近添加"
+    ],
+    [
+      "Newest files in the library.",
+      "曲库中最新加入的文件。"
+    ],
+    [
+      "History",
+      "播放历史"
+    ],
+    [
+      "A local record of what you played.",
+      "仅保存在本机的播放记录。"
+    ],
+    [
+      "Export CSV",
+      "导出 CSV"
+    ],
+    [
+      "Clear history",
+      "清除历史"
+    ],
+    [
+      "Clear playback history?",
+      "清除播放历史？"
+    ],
+    [
+      "Play counts and last positions will be reset.",
+      "播放次数和上次位置将被清空。"
+    ],
+    [
+      "Not enough listening yet",
+      "还没有足够的播放记录"
+    ],
+    [
+      "Play a few songs and come back.",
+      "播放几首歌后再来看看。"
+    ],
+    [
+      "Bookmarks & notes",
+      "书签与笔记"
+    ],
+    [
+      "No bookmarks yet",
+      "还没有书签"
+    ],
+    [
+      "Use the ··· menu on a song to leave a note at a moment.",
+      "在歌曲的 ··· 菜单里记录一段笔记。"
+    ],
+    [
+      "No note",
+      "无笔记"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Ten bands, shaped in real time. Profiles follow the output device.",
+      "十段实时调整，按输出设备保存。"
+    ],
+    [
+      "On",
+      "开"
+    ],
+    [
+      "Off",
+      "关"
+    ],
+    [
+      "Reset",
+      "重置"
+    ],
+    [
+      "Response",
+      "响应曲线"
+    ],
+    [
+      "Preamp",
+      "前级"
+    ],
+    [
+      "PRESETS",
+      "预设"
+    ],
+    [
+      "Preamp",
+      "前级增益"
+    ],
+    [
+      "Off",
+      "关闭"
+    ],
+    [
+      "Headroom",
+      "余量"
+    ],
+    [
+      "Boost",
+      "提升"
+    ],
+    [
+      "Bass boost",
+      "低音增强"
+    ],
+    [
+      "Virtualizer",
+      "虚拟环绕"
+    ],
+    [
+      "Balance",
+      "左右平衡"
+    ],
+    [
+      "Suggested headroom",
+      "建议余量"
+    ],
+    [
+      "to keep peaks at +6 dB",
+      "峰值保持在 +6 dB 以内"
+    ],
+    [
+      "Use",
+      "使用"
+    ],
+    [
+      "Applied to the current output",
+      "已应用到当前输出"
+    ],
+    [
+      "Changes are remembered for this device",
+      "改动会按设备保存"
+    ],
+    [
+      "Online lyrics",
+      "????"
+    ],
+    [
+      "Fetch lyrics while playing",
+      "???????"
+    ],
+    [
+      "Netease Cloud Music",
+      "?????"
+    ],
+    [
+      "QQ Music",
+      "QQ??"
+    ],
+    [
+      "Automatic (Netease ? QQ ? LRCLIB)",
+      "?????? ? QQ ? LRCLIB?"
+    ],
+    [
+      "Preferred source",
+      "?????"
+    ],
+    [
+      "Convert to Simplified Chinese",
+      "???????"
+    ],
+    [
+      "Show translation",
+      "????"
+    ],
+    [
+      "cached lookup(s)",
+      "?????"
+    ],
+    [
+      "Clear cache",
+      "????"
+    ],
+    [
+      "General",
+      "通用"
+    ],
+    [
+      "Library",
+      "曲库"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "Desktop",
+      "桌面"
+    ],
+    [
+      "Data",
+      "数据"
+    ],
+    [
+      "About",
+      "关于"
+    ],
+    [
+      "Settings",
+      "设置"
+    ],
+    [
+      "Appearance",
+      "外观"
+    ],
+    [
+      "Light",
+      "浅色"
+    ],
+    [
+      "Dark",
+      "深色"
+    ],
+    [
+      "Black",
+      "纯黑"
+    ],
+    [
+      "Day/Night",
+      "昼夜"
+    ],
+    [
+      "System",
+      "跟随系统"
+    ],
+    [
+      "Accent",
+      "强调色"
+    ],
+    [
+      "Choose wallpaper",
+      "选择壁纸"
+    ],
+    [
+      "Clear",
+      "清除"
+    ],
+    [
+      "Language",
+      "语言"
+    ],
+    [
+      "Remove folder",
+      "移除文件夹"
+    ],
+    [
+      "Remove this folder?",
+      "移除此文件夹？"
+    ],
+    [
+      "The files stay on disk. They leave the library view.",
+      "文件仍在磁盘上，只会从曲库视图中移除。"
+    ],
+    [
+      "Rescan now",
+      "立即重扫"
+    ],
+    [
+      "Folder structure",
+      "文件夹结构"
+    ],
+    [
+      "Hierarchical",
+      "层级"
+    ],
+    [
+      "Linear",
+      "平铺"
+    ],
+    [
+      "Scan hidden folders",
+      "扫描隐藏文件夹"
+    ],
+    [
+      "Scan on start",
+      "启动时扫描"
+    ],
+    [
+      "Scan only chosen folders",
+      "仅扫描指定文件夹"
+    ],
+    [
+      "Excluded folders",
+      "排除文件夹"
+    ],
+    [
+      "Remove",
+      "移除"
+    ],
+    [
+      "Exclude a folder",
+      "排除文件夹"
+    ],
+    [
+      "Included folders",
+      "包含文件夹"
+    ],
+    [
+      "Include a folder",
+      "包含文件夹"
+    ],
+    [
+      "missing file(s)",
+      "个失效文件"
+    ],
+    [
+      "Review missing files",
+      "查看失效文件"
+    ],
+    [
+      "Find duplicate songs",
+      "查找重复歌曲"
+    ],
+    [
+      "Skip files shorter than",
+      "忽略短于"
+    ],
+    [
+      "Playback",
+      "播放"
+    ],
+    [
+      "Gapless playback",
+      "无缝播放"
+    ],
+    [
+      "Previous button",
+      "上一首按钮"
+    ],
+    [
+      "Restart after 10s",
+      "10 秒后重播"
+    ],
+    [
+      "Always previous",
+      "总是上一首"
+    ],
+    [
+      "Fade in on play",
+      "播放时淡入"
+    ],
+    [
+      "Fade out on pause",
+      "暂停时淡出"
+    ],
+    [
+      "Queue name conflict",
+      "队列同名时"
+    ],
+    [
+      "Replace",
+      "替换"
+    ],
+    [
+      "Merge",
+      "合并"
+    ],
+    [
+      "Play counts after",
+      "计入播放的阈值"
+    ],
+    [
+      "Remember queue positions",
+      "记住队列位置"
+    ],
+    [
+      "Jump to the next queue",
+      "跳转到下一个队列"
+    ],
+    [
+      "Restore defaults",
+      "恢复默认"
+    ],
+    [
+      "Font size",
+      "字号"
+    ],
+    [
+      "Opacity",
+      "透明度"
+    ],
+    [
+      "Glass horizon, open wide",
+      "玻璃地平线，向远处展开"
+    ],
+    [
+      "A steady pulse beneath the floor",
+      "地板下稳定的脉搏"
+    ],
+    [
+      "Audio",
+      "音频"
+    ],
+    [
+      "ReplayGain volume",
+      "ReplayGain 音量"
+    ],
+    [
+      "Equalizer per device",
+      "按设备保存均衡器"
+    ],
+    [
+      "Audio visualizer",
+      "音频可视化"
+    ],
+    [
+      "Desktop integration",
+      "桌面集成"
+    ],
+    [
+      "Close to tray",
+      "关闭到托盘"
+    ],
+    [
+      "Minimize to tray",
+      "最小化到托盘"
+    ],
+    [
+      "Global hotkeys",
+      "全局热键"
+    ],
+    [
+      "Desktop lyrics",
+      "桌面歌词"
+    ],
+    [
+      "Lock desktop lyrics",
+      "锁定桌面歌词"
+    ],
+    [
+      "Desktop lyric size",
+      "桌面歌词字号"
+    ],
+    [
+      "Smaller",
+      "缩小"
+    ],
+    [
+      "Larger",
+      "放大"
+    ],
+    [
+      "Played lyric color",
+      "已播放歌词颜色"
+    ],
+    [
+      "Restore default",
+      "恢复默认颜色"
+    ],
+    [
+      "Remaining lyric color",
+      "未播放歌词颜色"
+    ],
+    [
+      "Played part / remaining part",
+      "已播放部分 / 未播放部分"
+    ],
+    [
+      "Mini player",
+      "迷你播放器"
+    ],
+    [
+      "Play / pause",
+      "播放 / 暂停"
+    ],
+    [
+      "Previous track",
+      "上一首"
+    ],
+    [
+      "Next track",
+      "下一首"
+    ],
+    [
+      "Volume ±5%",
+      "音量 ±5%"
+    ],
+    [
+      "Desktop integration unavailable:",
+      "桌面集成不可用："
+    ],
+    [
+      "Some shortcuts could not be registered:",
+      "部分快捷键注册失败："
+    ],
+    [
+      "Windows media controls unavailable:",
+      "Windows 媒体控制不可用："
+    ],
+    [
+      "Removed songs",
+      "已移除的歌曲"
+    ],
+    [
+      "removed",
+      "首已移除"
+    ],
+    [
+      "Restore",
+      "恢复"
+    ],
+    [
+      "Backup & restore",
+      "备份与恢复"
+    ],
+    [
+      "Export backup",
+      "导出备份"
+    ],
+    [
+      "Restore backup",
+      "恢复备份"
+    ],
+    [
+      "Developer",
+      "开发者"
+    ],
+    [
+      "Developer mode",
+      "开发者模式"
+    ],
+    [
+      "Check for updates",
+      "检查更新"
+    ],
+    [
+      "Keyboard shortcuts",
+      "键盘快捷键"
+    ],
+    [
+      "About this build",
+      "关于此版本"
+    ],
+    [
+      "Sound output",
+      "声音输出"
+    ],
+    [
+      "System default",
+      "系统默认"
+    ],
+    [
+      "Device",
+      "输出设备"
+    ],
+    [
+      "Test",
+      "试听"
+    ],
+    [
+      "from the local library",
+      "来自本地曲库"
+    ],
+    [
+      "No matches",
+      "没有匹配项"
+    ],
+    [
+      "Check spelling, try an artist, file name or pinyin, or browse your folders.",
+      "检查拼写，试试歌手名、文件名或拼音，也可以清空搜索浏览文件夹。"
+    ],
+    [
+      "Clear search",
+      "清空搜索"
+    ],
+    [
+      "Browse folders",
+      "浏览文件夹"
+    ],
+    [
+      "All",
+      "全部"
+    ],
+    [
+      "Search results",
+      "搜索结果"
+    ],
+    [
+      "View all",
+      "查看全部"
+    ]
+  ],
+  "base/app/src/ui/shell.rs": [
+    [
+      "Type to search songs, albums, artists, folders and playlists.",
+      "输入关键词搜索歌曲、专辑、艺术家、文件夹和歌单。"
+    ],
+    [
+      "Recent searches",
+      "最近搜索"
+    ],
+    [
+      "Clear",
+      "清空"
+    ],
+    [
+      "Search your library",
+      "搜索曲库"
+    ],
+    [
+      "Get Quark netdisk link",
+      "获取夸克网盘链接"
+    ],
+    [
+      "Settings",
+      "设置"
+    ],
+    [
+      "LOCAL",
+      "本地"
+    ],
+    [
+      "Light",
+      "浅色"
+    ],
+    [
+      "Dark",
+      "深色"
+    ],
+    [
+      "Black",
+      "纯黑"
+    ],
+    [
+      "Day/Night",
+      "昼夜"
+    ],
+    [
+      "System",
+      "跟随系统"
+    ],
+    [
+      "Classic light / dark",
+      "原味明暗模式"
+    ],
+    [
+      "Library",
+      "曲库"
+    ],
+    [
+      "Folders",
+      "文件夹"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Songs",
+      "歌曲"
+    ],
+    [
+      "Albums",
+      "专辑"
+    ],
+    [
+      "Artists",
+      "艺术家"
+    ],
+    [
+      "Collections",
+      "收藏"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Leaderboard",
+      "排行榜"
+    ],
+    [
+      "Recently added",
+      "最近添加"
+    ],
+    [
+      "History",
+      "播放历史"
+    ],
+    [
+      "Bookmarks",
+      "书签"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Rescan library",
+      "重新扫描"
+    ],
+    [
+      "LIBRARY",
+      "曲库"
+    ],
+    [
+      "Scanning",
+      "正在扫描"
+    ],
+    [
+      "Volume",
+      "音量"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Open player",
+      "打开播放页"
+    ],
+    [
+      "Choose a song",
+      "选择一首歌"
+    ],
+    [
+      "Your local library",
+      "你的本地曲库"
+    ],
+    [
+      "Playback mode",
+      "播放模式"
+    ],
+    [
+      "Previous",
+      "上一首"
+    ],
+    [
+      "Play / pause",
+      "播放 / 暂停"
+    ],
+    [
+      "Next",
+      "下一首"
+    ],
+    [
+      "Mini player",
+      "迷你播放器"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Sleep timer",
+      "睡眠定时"
+    ],
+    [
+      "Play queue",
+      "播放队列"
+    ],
+    [
+      "Close",
+      "关闭"
+    ],
+    [
+      "No queue",
+      "没有队列"
+    ],
+    [
+      "Play something to start one.",
+      "播放歌曲即可创建队列。"
+    ],
+    [
+      "New queue",
+      "新建队列"
+    ],
+    [
+      "All queues",
+      "全部队列"
+    ]
+  ],
+  "base/app/src/ui/now_playing.rs": [
+    [
+      "Collapse player",
+      "收起播放页"
+    ],
+    [
+      "NOW PLAYING",
+      "正在播放"
+    ],
+    [
+      "LOCAL",
+      "本地"
+    ],
+    [
+      "LOCAL MUSIC",
+      "本地音乐"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Nothing playing",
+      "暂无播放"
+    ],
+    [
+      "LIVE SPECTRUM",
+      "实时频谱"
+    ],
+    [
+      "LIVE",
+      "实时"
+    ],
+    [
+      "PAUSED",
+      "暂停"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Add to playlist",
+      "加入歌单"
+    ],
+    [
+      "Close queue",
+      "关闭队列"
+    ],
+    [
+      "Locate",
+      "定位"
+    ],
+    [
+      "Desktop lyrics",
+      "桌面歌词"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "Details",
+      "详情"
+    ],
+    [
+      "versions",
+      "个版本"
+    ],
+    [
+      "Edit lyrics",
+      "编辑歌词"
+    ],
+    [
+      "Lyrics search",
+      "歌词搜索"
+    ],
+    [
+      "Offset",
+      "偏移"
+    ],
+    [
+      "Reset",
+      "重置"
+    ],
+    [
+      "Lyrics search…",
+      "歌词搜索…"
+    ],
+    [
+      "Looking up lyrics…",
+      "正在获取歌词…"
+    ],
+    [
+      "No verified lyrics match was found for this track.",
+      "没有找到可靠的歌词匹配。"
+    ],
+    [
+      "This track is listed as instrumental.",
+      "这首歌被标记为纯音乐。"
+    ],
+    [
+      "Found several lyrics versions:",
+      "找到多个歌词版本："
+    ],
+    [
+      "Could not fetch lyrics:",
+      "获取歌词失败："
+    ],
+    [
+      "Retry",
+      "重试"
+    ],
+    [
+      "No lyrics found for this track. Add a .lrc file to the Lyrics subfolder or write them here.",
+      "这首歌没有歌词。可以把 .lrc 文件放进 Lyrics 子目录，或直接编辑。"
+    ],
+    [
+      "Online lyrics are off. Enable them in Settings.",
+      "在线歌词已关闭，可在设置中开启。"
+    ],
+    [
+      "Choose version",
+      "选择版本"
+    ],
+    [
+      "Search again",
+      "重新搜索"
+    ],
+    [
+      "Up next",
+      "接下来"
+    ],
+    [
+      "The queue is empty. Play a list to fill it.",
+      "队列是空的。播放一个列表来填充。"
+    ],
+    [
+      "FILE",
+      "文件"
+    ],
+    [
+      "Show in folder",
+      "打开所在文件夹"
+    ],
+    [
+      "A",
+      "A"
+    ],
+    [
+      "set B",
+      "设置 B"
+    ],
+    [
+      "A-B loop",
+      "A-B 循环"
+    ],
+    [
+      "Stop after this song",
+      "本曲结束后停止"
+    ],
+    [
+      "Speed",
+      "速度"
+    ],
+    [
+      "Stop after",
+      "本曲后停止"
+    ],
+    [
+      "Desktop",
+      "桌面"
+    ],
+    [
+      "Tap once for A, again for B, once more to clear.",
+      "按一次设 A，再按设 B，再按关闭。"
+    ],
+    [
+      "Pause when the current track ends instead of playing the next one.",
+      "当前歌曲播完后暂停，不播放下一首。"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "EQ",
+      "均衡"
+    ],
+    [
+      "Playback mode",
+      "播放模式"
+    ],
+    [
+      "Previous",
+      "上一首"
+    ],
+    [
+      "Play / pause",
+      "播放 / 暂停"
+    ],
+    [
+      "Next",
+      "下一首"
+    ],
+    [
+      "Tags",
+      "标签"
+    ],
+    [
+      "Show or hide desktop lyrics. Size, opacity and lock are in Settings.",
+      "显示或隐藏桌面歌词；字号、透明度和锁定在设置中调整。"
+    ],
+    [
+      "Sleep timer",
+      "睡眠定时"
+    ],
+    [
+      "Sleep",
+      "定时"
+    ]
+  ],
+  "base/app/src/ui/common.rs": [
+    [
+      "selected",
+      "项已选择"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Selection",
+      "所选歌曲"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Playlist",
+      "歌单"
+    ],
+    [
+      "Tags",
+      "标签"
+    ],
+    [
+      "Clear",
+      "清除"
+    ],
+    [
+      "TITLE",
+      "标题"
+    ],
+    [
+      "ALBUM",
+      "专辑"
+    ],
+    [
+      "PLAYS",
+      "播放"
+    ],
+    [
+      "TIME",
+      "时长"
+    ],
+    [
+      "Add to queue",
+      "加入队列"
+    ],
+    [
+      "Play now",
+      "立即播放"
+    ],
+    [
+      "Play next",
+      "下一首播放"
+    ],
+    [
+      "Add to playlist",
+      "加入歌单"
+    ],
+    [
+      "Edit tags",
+      "编辑标签"
+    ],
+    [
+      "Add bookmark",
+      "添加书签"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Go to album",
+      "查看专辑"
+    ],
+    [
+      "Go to folder",
+      "查看文件夹"
+    ],
+    [
+      "Remove from playlist",
+      "从歌单移除"
+    ],
+    [
+      "Remove from queue",
+      "从队列移除"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Move up",
+      "上移"
+    ],
+    [
+      "Move down",
+      "下移"
+    ],
+    [
+      "Back to top",
+      "置顶"
+    ],
+    [
+      "Locate current song",
+      "定位当前歌曲"
+    ],
+    [
+      "Back",
+      "返回"
+    ],
+    [
+      "Albums",
+      "专辑"
+    ],
+    [
+      "Play album",
+      "播放专辑"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "No tracks here",
+      "这里没有歌曲"
+    ],
+    [
+      "Add a folder in Settings.",
+      "请在设置中添加文件夹。"
+    ],
+    [
+      "No artists yet",
+      "还没有艺术家"
+    ],
+    [
+      "Your artists appear after a scan.",
+      "扫描后会显示艺术家。"
+    ],
+    [
+      "Artists",
+      "艺术家"
+    ],
+    [
+      "ARTIST",
+      "艺术家"
+    ],
+    [
+      "Play artist",
+      "播放艺术家"
+    ],
+    [
+      "No playlists yet",
+      "还没有歌单"
+    ],
+    [
+      "Make one for a mood, a trip, or a favourite set.",
+      "按心情或场景创建一个歌单。"
+    ],
+    [
+      "Folders",
+      "文件夹"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Songs",
+      "歌曲"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Leaderboard",
+      "排行榜"
+    ],
+    [
+      "Recently added",
+      "最近添加"
+    ],
+    [
+      "History",
+      "播放历史"
+    ],
+    [
+      "Bookmarks & notes",
+      "书签与笔记"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Settings",
+      "设置"
+    ]
+  ],
+  "base/app/src/ui/dialogs.rs": [
+    [
+      "New playlist",
+      "新建歌单"
+    ],
+    [
+      "Give the set a name. It stays on this device.",
+      "给歌单起个名字，只保存在本机。"
+    ],
+    [
+      "Name",
+      "名称"
+    ],
+    [
+      "songs selected",
+      "首歌曲已选择"
+    ],
+    [
+      "Create",
+      "创建"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Rename playlist",
+      "重命名歌单"
+    ],
+    [
+      "Save",
+      "保存"
+    ],
+    [
+      "New queue",
+      "新建队列"
+    ],
+    [
+      "Queues are temporary. Up to twenty live side by side.",
+      "队列是临时的，最多可同时保存二十个。"
+    ],
+    [
+      "songs ready",
+      "首歌曲待加入"
+    ],
+    [
+      "Rename queue",
+      "重命名队列"
+    ],
+    [
+      "Add to playlist",
+      "添加到歌单"
+    ],
+    [
+      "songs",
+      "首歌曲"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "No playlists yet. Name one below.",
+      "还没有歌单，在下面创建一个。"
+    ],
+    [
+      "Or make a new playlist",
+      "或者新建歌单"
+    ],
+    [
+      "Add to selected",
+      "加入所选"
+    ],
+    [
+      "Select a playlist or Favorites first",
+      "请先选择歌单或“我喜欢”"
+    ],
+    [
+      "Create and add",
+      "新建并添加"
+    ],
+    [
+      "Give the playlist a name",
+      "请给歌单起个名字"
+    ],
+    [
+      "Add songs",
+      "添加歌曲"
+    ],
+    [
+      "Search title, artist or album",
+      "搜索歌名、歌手或专辑"
+    ],
+    [
+      "No matching songs.",
+      "没有匹配的歌曲。"
+    ],
+    [
+      "The library is empty.",
+      "曲库中没有歌曲。"
+    ],
+    [
+      "Every song is already in this playlist.",
+      "所有歌曲都已在歌单中。"
+    ],
+    [
+      "Add selected",
+      "添加所选"
+    ],
+    [
+      "Select at least one song",
+      "请至少选择一首歌曲"
+    ],
+    [
+      "Load a playlist",
+      "装载歌单"
+    ],
+    [
+      "The queue's current name-conflict setting decides merge or replace.",
+      "按设置中的同名策略合并或替换。"
+    ],
+    [
+      "No playlists to load.",
+      "没有可装载的歌单。"
+    ],
+    [
+      "Bookmark or note",
+      "书签或笔记"
+    ],
+    [
+      "Saved at the current moment, if this is the playing song.",
+      "如果这是正在播放的歌曲，将记录当前时间点。"
+    ],
+    [
+      "Note",
+      "笔记"
+    ],
+    [
+      "Edit tags",
+      "编辑标签"
+    ],
+    [
+      "song(s). Empty fields are left unchanged.",
+      "首歌曲。留空的字段不会改动。"
+    ],
+    [
+      "Title",
+      "标题"
+    ],
+    [
+      "Artist",
+      "艺术家"
+    ],
+    [
+      "Album",
+      "专辑"
+    ],
+    [
+      "Genre",
+      "流派"
+    ],
+    [
+      "Year",
+      "年份"
+    ],
+    [
+      "Track",
+      "音轨号"
+    ],
+    [
+      "Cover",
+      "封面"
+    ],
+    [
+      "Choose image",
+      "选择图片"
+    ],
+    [
+      "Clear",
+      "清除"
+    ],
+    [
+      "Save tags",
+      "保存标签"
+    ],
+    [
+      "Edit lyrics",
+      "编辑歌词"
+    ],
+    [
+      "Plain text or LRC with [mm:ss.xx] timestamps. Saved in the Lyrics subfolder beside the audio.",
+      "支持纯文本或带 [mm:ss.xx] 时间轴的 LRC，保存到音频所在文件夹的 Lyrics 子目录。"
+    ],
+    [
+      "Save lyrics",
+      "保存歌词"
+    ],
+    [
+      "Lyrics search",
+      "歌词搜索"
+    ],
+    [
+      "Song",
+      "歌曲"
+    ],
+    [
+      "Title or artist",
+      "歌名或歌手"
+    ],
+    [
+      "Search",
+      "搜索"
+    ],
+    [
+      "Searching NetEase, QQ and LRCLIB…",
+      "正在搜索网易云、QQ 和 LRCLIB…"
+    ],
+    [
+      "No results. Try a different keyword.",
+      "没有搜索结果，可以换一个关键词。"
+    ],
+    [
+      " · text",
+      " · 文本"
+    ],
+    [
+      "Loading this version…",
+      "正在获取这一版歌词…"
+    ],
+    [
+      "Select a result to preview it.",
+      "选择一个结果查看歌词预览。"
+    ],
+    [
+      "In use",
+      "使用中"
+    ],
+    [
+      "Use this version",
+      "使用这个版本"
+    ],
+    [
+      "Sleep timer",
+      "睡眠定时"
+    ],
+    [
+      "Time remaining:",
+      "剩余时间："
+    ],
+    [
+      "Stops after",
+      "剩余"
+    ],
+    [
+      "songs",
+      "首后停止"
+    ],
+    [
+      "The target remembers the last five times and song counts.",
+      "目标版本会记住最近五次时长与歌曲数。"
+    ],
+    [
+      "After time",
+      "按时长"
+    ],
+    [
+      "After N songs",
+      "按歌曲数"
+    ],
+    [
+      "Hours",
+      "小时"
+    ],
+    [
+      "Minutes",
+      "分钟"
+    ],
+    [
+      "The target adds 1 second to the request.",
+      "目标版本会额外加 1 秒。"
+    ],
+    [
+      "Songs",
+      "歌曲数"
+    ],
+    [
+      "Wait until the current song ends",
+      "等待当前歌曲播完"
+    ],
+    [
+      "Gradually fade out the last song",
+      "最后一首歌曲逐渐淡出"
+    ],
+    [
+      "Start timer",
+      "开始计时"
+    ],
+    [
+      "Stop timer",
+      "停止计时"
+    ],
+    [
+      "Play speed",
+      "播放速度"
+    ],
+    [
+      "Pitch follows the speed in this desktop build.",
+      "此桌面版本中音调会随速度变化。"
+    ],
+    [
+      "Reset to 1.00×",
+      "恢复 1.00×"
+    ],
+    [
+      "Apply",
+      "应用"
+    ],
+    [
+      "Confirm",
+      "确认"
+    ],
+    [
+      "Delete song",
+      "删除歌曲"
+    ],
+    [
+      "Also delete local file",
+      "同时删除本地文件"
+    ],
+    [
+      "The local file will be permanently deleted and cannot be recovered.",
+      "将永久删除本地文件，无法恢复。"
+    ],
+    [
+      "The file stays on disk and automatic scans skip it; restore it in Settings → Data.",
+      "不删除本地文件；自动扫描不会再次加入，可在 设置 → 数据 中恢复。"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Remove",
+      "移除"
+    ],
+    [
+      "This song is no longer in the library.",
+      "这首歌已不在曲库中。"
+    ],
+    [
+      "Close",
+      "关闭"
+    ],
+    [
+      "Quark netdisk links",
+      "夸克网盘链接"
+    ],
+    [
+      "1. Search in your browser and open the song's page.\\n2. Right-click “下载歌曲” and copy its link, then paste it below (or paste a pan.quark.cn link directly).",
+      "1. 在浏览器中搜索并进入歌曲详情页。\\n2. 右键「下载歌曲」复制链接，粘贴到下方（也可直接粘贴 pan.quark.cn 分享链接）。"
+    ],
+    [
+      "Song name / artist",
+      "歌名 / 歌手"
+    ],
+    [
+      "Search in browser",
+      "在浏览器中搜索"
+    ],
+    [
+      "This is a song page URL. On that page right-click “下载歌曲” and copy its link (containing /dp/), then paste it here.",
+      "这是歌曲详情页地址。请在该页右键「下载歌曲」按钮复制链接（含 /dp/ 的地址）后粘贴到这里。"
+    ],
+    [
+      "No Quark share link found in the pasted text.",
+      "未能从粘贴内容中识别出夸克网盘链接。"
+    ],
+    [
+      "Paste download or Quark link",
+      "粘贴下载链接或夸克链接"
+    ],
+    [
+      "https://www.gequbao.com/dp/… or https://pan.quark.cn/s/…",
+      "https://www.gequbao.com/dp/… 或 https://pan.quark.cn/s/…"
+    ],
+    [
+      "Code: ",
+      "提取码："
+    ],
+    [
+      "Copied",
+      "已复制"
+    ],
+    [
+      "Copy link",
+      "复制链接"
+    ],
+    [
+      "Copy code",
+      "复制提取码"
+    ],
+    [
+      "Open",
+      "打开"
+    ],
+    [
+      "Links come from a third-party site. Download only music you have the right to access.",
+      "链接来自第三方网站，请仅下载和使用自己有版权或已获授权的音乐。"
+    ],
+    [
+      "Duplicate songs",
+      "重复歌曲"
+    ],
+    [
+      "Groups share a normalised title and artist with a similar length. The best copy is marked Keep. Lilt only reports duplicates; it never deletes files.",
+      "分组依据是规范化后的标题、艺术家与相近时长。最佳副本标记为“保留”。Lilt 只报告重复，不会删除文件。"
+    ],
+    [
+      "No duplicate songs found.",
+      "没有找到重复歌曲。"
+    ],
+    [
+      "duplicate group",
+      "组重复"
+    ],
+    [
+      "duplicate groups",
+      "组重复"
+    ],
+    [
+      "file",
+      "个文件"
+    ],
+    [
+      "files",
+      "个文件"
+    ],
+    [
+      "KEEP",
+      "保留"
+    ],
+    [
+      "Audio",
+      "音频"
+    ],
+    [
+      "Show",
+      "打开"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Missing files",
+      "失效文件"
+    ],
+    [
+      "Playlists and saved song data keep their place when a file moves. Choose the new file to reconnect it; audio files are never changed.",
+      "文件移动后，歌单和歌曲数据仍会保留。选择新文件即可重新关联；不会修改音频文件本身。"
+    ],
+    [
+      "No missing files. Everything in the library resolves.",
+      "没有失效文件，曲库中的引用都能找到。"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Favourite",
+      "收藏"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "bookmarks",
+      "个书签"
+    ],
+    [
+      "plays",
+      "次播放"
+    ],
+    [
+      "Locate…",
+      "定位…"
+    ],
+    [
+      "About Lilt",
+      "关于 Lilt"
+    ],
+    [
+      "Updates",
+      "检查更新"
+    ],
+    [
+      "Current version",
+      "当前版本"
+    ],
+    [
+      "Checking GitHub Releases…",
+      "正在检查 GitHub Releases…"
+    ],
+    [
+      "You are up to date. Latest release:",
+      "已是最新版本。最新发布："
+    ],
+    [
+      "A newer release is available, but it has no Windows package:",
+      "发现新版本，但该版本没有 Windows 安装包："
+    ],
+    [
+      "Downloading update",
+      "正在下载更新"
+    ],
+    [
+      "Update downloaded",
+      "更新已下载"
+    ],
+    [
+      "Open folder",
+      "打开文件夹"
+    ],
+    [
+      "No release has been published yet.",
+      "还没有已发布的版本。"
+    ],
+    [
+      "Update check failed:",
+      "检查更新失败："
+    ],
+    [
+      "Check for updates",
+      "检查更新"
+    ],
+    [
+      "Keyboard shortcuts",
+      "键盘快捷键"
+    ],
+    [
+      "Play / pause",
+      "播放 / 暂停"
+    ],
+    [
+      "Next track",
+      "下一首"
+    ],
+    [
+      "Previous track",
+      "上一首"
+    ],
+    [
+      "Close a panel",
+      "关闭面板"
+    ],
+    [
+      "Global shortcuts, also while Lilt is in the tray",
+      "全局快捷键，Lilt 在托盘后台时同样有效"
+    ],
+    [
+      "Volume ±5%",
+      "音量 ±5%"
+    ],
+    [
+      "Desktop lyrics",
+      "桌面歌词"
+    ],
+    [
+      "New queue",
+      "新队列"
+    ],
+    [
+      "Queue ready",
+      "队列已就绪"
+    ],
+    [
+      "songs added",
+      "首歌曲已加入"
+    ],
+    [
+      "Added to favorites",
+      "已加入收藏"
+    ],
+    [
+      "Already in the selected playlists",
+      "已在所选歌单中"
+    ],
+    [
+      "Already in the playlist",
+      "已在歌单中"
+    ],
+    [
+      "Lyrics saved",
+      "歌词已保存"
+    ],
+    [
+      "Playback history cleared",
+      "播放历史已清除"
+    ],
+    [
+      "Starter library already present",
+      "初始曲库已存在"
+    ]
+  ],
+  "base/app/src/ui/companion.rs": [
+    [
+      "Close desktop lyrics",
+      "关闭桌面歌词"
+    ],
+    [
+      "Lock and click through",
+      "锁定并鼠标穿透"
+    ],
+    [
+      "Open player",
+      "打开播放页"
+    ],
+    [
+      "Next",
+      "下一首"
+    ],
+    [
+      "Pause",
+      "暂停"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Previous",
+      "上一首"
+    ],
+    [
+      "Remove from favorites",
+      "取消收藏"
+    ],
+    [
+      "Add to favorites",
+      "添加到我喜欢"
+    ],
+    [
+      "No lyrics for this track",
+      "这首歌没有歌词"
+    ],
+    [
+      "Unlock",
+      "解锁"
+    ],
+    [
+      "Close mini player",
+      "关闭迷你播放器"
+    ],
+    [
+      "Open full player",
+      "打开完整播放器"
+    ],
+    [
+      "Play in order",
+      "顺序播放"
+    ],
+    [
+      "Repeat all",
+      "列表循环"
+    ],
+    [
+      "Repeat one",
+      "单曲循环"
+    ],
+    [
+      "Shuffle",
+      "随机播放"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "添加到我喜欢"
+    ],
+    [
+      "Muted",
+      "静音"
+    ]
+  ],
+  "base/app/src/ui/title_bar.rs": [
+    [
+      "LOCAL MUSIC",
+      "本地音乐"
+    ]
+  ],
+  "base/app/src/ui/library_onboarding.rs": [
+    [
+      "Checking audio files:",
+      "正在检查音频文件："
+    ],
+    [
+      "Scan failed. Your previous library is still available.",
+      "扫描未完成，仍可使用上次的曲库。"
+    ],
+    [
+      "Retry",
+      "重试"
+    ],
+    [
+      "Hide progress",
+      "隐藏进度"
+    ],
+    [
+      "Dismiss",
+      "收起"
+    ],
+    [
+      "Finding your music",
+      "正在查找你的音乐"
+    ],
+    [
+      "Scanning your library folders. You can keep browsing while the scan runs.",
+      "正在扫描曲库文件夹。扫描在后台进行，你可以继续浏览其他页面。"
+    ],
+    [
+      "The scan could not finish",
+      "扫描未能完成"
+    ],
+    [
+      "Check that your music drive is connected and its folders are readable, then retry. Your personal data has been kept.",
+      "请确认音乐所在磁盘已连接、文件夹可读取，再重新扫描。你的个人数据已保留。"
+    ],
+    [
+      "No playable music found",
+      "未找到可播放的音乐"
+    ],
+    [
+      "The selected folders may be empty or excluded by your scan rules. Add a music folder, or check the folder and minimum-duration rules.",
+      "所选文件夹可能没有音频，或被扫描规则过滤。请添加音乐文件夹，或检查文件夹与最短时长规则。"
+    ],
+    [
+      "Start with your music",
+      "从你的音乐开始"
+    ],
+    [
+      "Choose a folder with local audio files. Lilt reads it on this device; your music files stay where they are.",
+      "选择存放本地音频的文件夹。Lilt 只在本机读取，音乐文件保留在原来的位置。"
+    ],
+    [
+      "Audio files checked:",
+      "已检查音频文件："
+    ],
+    [
+      "Show details",
+      "查看详情"
+    ],
+    [
+      "Add music folder",
+      "添加音乐文件夹"
+    ],
+    [
+      "Rescan",
+      "重新扫描"
+    ],
+    [
+      "Check scan rules",
+      "检查扫描规则"
+    ],
+    [
+      "Library folders",
+      "曲库文件夹"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/SettingsScreen.kt": [
+    [
+      "Settings",
+      "设置"
+    ],
+    [
+      "General",
+      "通用"
+    ],
+    [
+      "Library",
+      "曲库"
+    ],
+    [
+      "Playback",
+      "播放"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "Data",
+      "数据"
+    ],
+    [
+      "Backup exported.",
+      "备份已导出。"
+    ],
+    [
+      "Export failed.",
+      "导出失败。"
+    ],
+    [
+      "This is not a Lilt backup.",
+      "这不是 Lilt 备份文件。"
+    ],
+    [
+      "Restore failed.",
+      "恢复失败。"
+    ],
+    [
+      "references were not found.",
+      "个引用未找到。"
+    ],
+    [
+      "Backup restored: ",
+      "备份已恢复："
+    ],
+    [
+      "Appearance",
+      "外观"
+    ],
+    [
+      "Theme pack",
+      "主题皮肤"
+    ],
+    [
+      "Theme",
+      "主题"
+    ],
+    [
+      "Black",
+      "纯黑"
+    ],
+    [
+      "Dark",
+      "深色"
+    ],
+    [
+      "Light",
+      "浅色"
+    ],
+    [
+      "System",
+      "跟随系统"
+    ],
+    [
+      "Accent",
+      "强调色"
+    ],
+    [
+      "Choose wallpaper",
+      "选择壁纸"
+    ],
+    [
+      "Clear",
+      "清除"
+    ],
+    [
+      "Language",
+      "语言"
+    ],
+    [
+      "Include-only folders",
+      "仅包含指定文件夹"
+    ],
+    [
+      "Folder rules",
+      "文件夹规则"
+    ],
+    [
+      "Missing files",
+      "失效文件"
+    ],
+    [
+      "Duplicate songs",
+      "重复歌曲"
+    ],
+    [
+      "Device scan",
+      "设备扫描"
+    ],
+    [
+      "Scanning… ${state.seen} found",
+      "正在扫描… 已找到 ${state.seen} 首"
+    ],
+    [
+      "${allSongs.size} songs in the library · ${songs.size} visible",
+      "曲库中有 ${allSongs.size} 首歌 · 当前显示 ${songs.size} 首"
+    ],
+    [
+      "Rescan",
+      "重新扫描"
+    ],
+    [
+      "Audio",
+      "音频"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Previous button",
+      "上一首按钮"
+    ],
+    [
+      "Restart after 10s",
+      "10 秒后重播"
+    ],
+    [
+      "Always previous",
+      "总是上一首"
+    ],
+    [
+      "Play counts after",
+      "计入播放的阈值"
+    ],
+    [
+      "Fade in on play",
+      "播放淡入"
+    ],
+    [
+      "Fade out on pause",
+      "暂停淡出"
+    ],
+    [
+      "Audio visualizer",
+      "音频可视化"
+    ],
+    [
+      "Font size",
+      "字号"
+    ],
+    [
+      "Opacity",
+      "透明度"
+    ],
+    [
+      "Lyric appearance restored",
+      "歌词外观已恢复默认"
+    ],
+    [
+      "Restore defaults",
+      "恢复默认"
+    ],
+    [
+      "Online lyrics",
+      "在线歌词"
+    ],
+    [
+      "Fetch lyrics while playing",
+      "播放时获取歌词"
+    ],
+    [
+      "Preferred source",
+      "首选歌词源"
+    ],
+    [
+      "Automatic",
+      "自动"
+    ],
+    [
+      "NetEase",
+      "网易云"
+    ],
+    [
+      "QQ Music",
+      "QQ音乐"
+    ],
+    [
+      "Convert to Simplified Chinese",
+      "转换为简体中文"
+    ],
+    [
+      "Show translation",
+      "显示翻译"
+    ],
+    [
+      "Clear cache",
+      "清理缓存"
+    ],
+    [
+      "Floating lyrics",
+      "悬浮歌词"
+    ],
+    [
+      "Show over other apps",
+      "在其他应用上层显示"
+    ],
+    [
+      "Overlay permission is not granted yet.",
+      "尚未授予悬浮窗权限。"
+    ],
+    [
+      "Grant",
+      "去授权"
+    ],
+    [
+      "Lock position and controls",
+      "锁定位置与控件"
+    ],
+    [
+      "Floating size",
+      "悬浮歌词字号"
+    ],
+    [
+      "Floating width",
+      "悬浮歌词宽度"
+    ],
+    [
+      "Played color",
+      "已播放颜色"
+    ],
+    [
+      "Default",
+      "默认"
+    ],
+    [
+      "Unplayed color",
+      "未播放颜色"
+    ],
+    [
+      "Add Lilt from your launcher's widget picker.",
+      "请在桌面启动器的小部件列表中添加 Lilt。"
+    ],
+    [
+      "Add home screen widget",
+      "添加主屏小部件"
+    ],
+    [
+      "Lock screen",
+      "锁屏"
+    ],
+    [
+      "Show the player on the lock screen",
+      "锁屏显示播放界面"
+    ],
+    [
+      "Overlay permission is not granted yet, so automatic display may be blocked.",
+      "尚未授予悬浮窗权限，自动弹出可能被系统拦截。"
+    ],
+    [
+      "Removed songs",
+      "已移除的歌曲"
+    ],
+    [
+      "removed",
+      "首已移除"
+    ],
+    [
+      "Restore",
+      "恢复"
+    ],
+    [
+      "Backup & restore",
+      "备份与恢复"
+    ],
+    [
+      "Export backup",
+      "导出备份"
+    ],
+    [
+      "Restore backup",
+      "恢复备份"
+    ],
+    [
+      "Working…",
+      "处理中…"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Remember queue positions",
+      "记住队列位置"
+    ],
+    [
+      "Same-name queue",
+      "同名队列"
+    ],
+    [
+      "Replace",
+      "替换"
+    ],
+    [
+      "Merge",
+      "合并"
+    ],
+    [
+      "Restore this backup?",
+      "恢复此备份？"
+    ],
+    [
+      "This replaces playlists, queues, favourites, listening time, history, lyrics, bookmarks, tags and settings on this phone. Audio files are not changed.",
+      "这会替换本机的歌单、队列、收藏、听歌时长、历史、歌词、书签、标签和设置；音频文件不会被修改。"
+    ],
+    [
+      "Backup contains: ",
+      "备份包含："
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Preview lock screen",
+      "预览锁屏界面"
+    ],
+    [
+      "Play a song first to preview the lock screen.",
+      "先播放一首歌再预览锁屏界面。"
+    ],
+    [
+      "Smaller",
+      "缩小"
+    ],
+    [
+      "Larger",
+      "放大"
+    ],
+    [
+      "Off",
+      "关闭"
+    ],
+    [
+      "About",
+      "关于"
+    ],
+    [
+      "Software update",
+      "软件更新"
+    ],
+    [
+      "Current version",
+      "当前版本"
+    ],
+    [
+      "Checking GitHub Releases…",
+      "正在检查 GitHub Releases…"
+    ],
+    [
+      "Downloading v${update.latestVersion.orEmpty()}…",
+      "正在下载 v${update.latestVersion.orEmpty()}…"
+    ],
+    [
+      "Update check failed",
+      "检查更新失败"
+    ],
+    [
+      "v${update.latestVersion.orEmpty()} downloaded. The system installer will ask for confirmation.",
+      "v${update.latestVersion.orEmpty()} 已下载。系统安装器会再次确认。"
+    ],
+    [
+      "You are up to date (latest v${update.latestVersion.orEmpty()}).",
+      "已是最新版本（最新 v${update.latestVersion.orEmpty()}）。"
+    ],
+    [
+      "No release has been published yet.",
+      "还没有已发布的版本。"
+    ],
+    [
+      "Check for updates",
+      "检查更新"
+    ],
+    [
+      "Install update",
+      "安装更新"
+    ],
+    [
+      "Played part / remaining part",
+      "已播放部分 / 未播放部分"
+    ],
+    [
+      "Lyric color",
+      "歌词颜色"
+    ],
+    [
+      "Hue",
+      "色相"
+    ],
+    [
+      "Saturation",
+      "饱和度"
+    ],
+    [
+      "Brightness",
+      "亮度"
+    ],
+    [
+      "Use color",
+      "使用此颜色"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/HomeScreen.kt": [
+    [
+      "Lilt",
+      "Lilt 音乐"
+    ],
+    [
+      "Library",
+      "曲库"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Folders",
+      "文件夹"
+    ],
+    [
+      "Search",
+      "搜索"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Settings",
+      "设置"
+    ],
+    [
+      "New playlist",
+      "新建歌单"
+    ],
+    [
+      "Recently played",
+      "最近播放"
+    ],
+    [
+      "Leaderboard",
+      "排行榜"
+    ],
+    [
+      "1 play",
+      "播放 1 次"
+    ],
+    [
+      "$plays plays",
+      "播放 $plays 次"
+    ],
+    [
+      "Recently added",
+      "最近添加"
+    ],
+    [
+      "All",
+      "全部"
+    ],
+    [
+      "Rescan",
+      "重新扫描"
+    ],
+    [
+      "Play all",
+      "全部播放"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "Tracks here",
+      "此处的歌曲"
+    ],
+    [
+      "Sort",
+      "排序"
+    ],
+    [
+      "No music visible",
+      "没有可见的音乐"
+    ],
+    [
+      "Check the folder rules, grant audio access, or scan this phone again. Everything stays on the device.",
+      "请检查文件夹规则、授予音频访问权限，或重新扫描。所有内容只留在这台手机上。"
+    ],
+    [
+      "Scan device",
+      "扫描设备"
+    ],
+    [
+      "This folder is empty",
+      "此文件夹为空"
+    ],
+    [
+      "Try the parent folder or rescan.",
+      "返回上级文件夹或重新扫描。"
+    ],
+    [
+      "Import M3U",
+      "导入 M3U"
+    ],
+    [
+      "No playlists yet",
+      "还没有歌单"
+    ],
+    [
+      "Make a list for a mood, a trip or a set of favourites.",
+      "按心情、旅程或收藏创建自己的歌单。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LibraryScreens.kt": [
+    [
+      "1 song",
+      "1 首歌曲"
+    ],
+    [
+      "$count songs",
+      "$count 首歌曲"
+    ],
+    [
+      "1 track",
+      "1 首"
+    ],
+    [
+      "$count tracks",
+      "$count 首"
+    ],
+    [
+      "1 album",
+      "1 张专辑"
+    ],
+    [
+      "$count albums",
+      "$count 张专辑"
+    ],
+    [
+      "1 artist",
+      "1 位艺术家"
+    ],
+    [
+      "$count artists",
+      "$count 位艺术家"
+    ],
+    [
+      "1 play",
+      "1 条记录"
+    ],
+    [
+      "$count plays",
+      "$count 条记录"
+    ],
+    [
+      "1 bookmark",
+      "1 个书签"
+    ],
+    [
+      "$count bookmarks",
+      "$count 个书签"
+    ],
+    [
+      "1 recent song",
+      "1 首最近添加"
+    ],
+    [
+      "$count recent songs",
+      "$count 首最近添加"
+    ],
+    [
+      "1 played song",
+      "1 首播放过的歌曲"
+    ],
+    [
+      "$count played songs",
+      "$count 首播放过的歌曲"
+    ],
+    [
+      "Songs",
+      "歌曲"
+    ],
+    [
+      "Albums",
+      "专辑"
+    ],
+    [
+      "Artists",
+      "艺术家"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Recent",
+      "最近添加"
+    ],
+    [
+      "Leaderboard",
+      "排行榜"
+    ],
+    [
+      "History",
+      "历史"
+    ],
+    [
+      "Bookmarks",
+      "书签"
+    ],
+    [
+      "No songs yet",
+      "还没有歌曲"
+    ],
+    [
+      "Scan your device, then songs appear here.",
+      "扫描设备后，歌曲会显示在这里。"
+    ],
+    [
+      "Browse songs",
+      "去曲库找歌"
+    ],
+    [
+      "No favorites yet",
+      "还没有喜欢的歌曲"
+    ],
+    [
+      "Tap the heart beside a song to save it here.",
+      "点击歌曲旁的心形即可收藏到这里。"
+    ],
+    [
+      "No recent additions",
+      "还没有最近添加"
+    ],
+    [
+      "Newly scanned songs are listed here first.",
+      "新扫描到的歌曲会排在这里。"
+    ],
+    [
+      "No play counts yet",
+      "还没有播放次数"
+    ],
+    [
+      "A play is counted after 30% of a track.",
+      "播放到 30% 后会计入一次播放。"
+    ],
+    [
+      "Sort",
+      "排序"
+    ],
+    [
+      "Select songs",
+      "多选歌曲"
+    ],
+    [
+      "Cancel selection",
+      "取消多选"
+    ],
+    [
+      "${selected.size} selected",
+      "已选择 ${selected.size} 首"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Add to queue",
+      "加入队列"
+    ],
+    [
+      "Add to playlist",
+      "加入歌单"
+    ],
+    [
+      "None",
+      "全不选"
+    ],
+    [
+      "All",
+      "全选"
+    ],
+    [
+      "Descending",
+      "降序"
+    ],
+    [
+      "Ascending",
+      "升序"
+    ],
+    [
+      "Title",
+      "标题"
+    ],
+    [
+      "Artist",
+      "艺术家"
+    ],
+    [
+      "Album",
+      "专辑"
+    ],
+    [
+      "Duration",
+      "时长"
+    ],
+    [
+      "Date favorited",
+      "收藏时间"
+    ],
+    [
+      "Date added",
+      "添加时间"
+    ],
+    [
+      "Play count",
+      "播放次数"
+    ],
+    [
+      "Last played",
+      "最后播放"
+    ],
+    [
+      "Track number",
+      "音轨号"
+    ],
+    [
+      "File name",
+      "文件名"
+    ],
+    [
+      "No playback history",
+      "还没有播放历史"
+    ],
+    [
+      "Songs you play are listed here, newest first.",
+      "播放过的歌曲会按时间倒序显示。"
+    ],
+    [
+      "Clear",
+      "清空"
+    ],
+    [
+      "No bookmarks yet",
+      "还没有书签"
+    ],
+    [
+      "Open the player and add a bookmark to remember a moment in a song.",
+      "打开播放页，添加书签即可记住歌曲中的位置。"
+    ],
+    [
+      "Bookmark at ${formatDuration(bookmark.positionMs)}",
+      "书签 ${formatDuration(bookmark.positionMs)}"
+    ],
+    [
+      "Delete bookmark",
+      "删除书签"
+    ],
+    [
+      "No albums yet",
+      "还没有专辑"
+    ],
+    [
+      "Albums are grouped from the tags in your files.",
+      "专辑会根据文件标签自动分组。"
+    ],
+    [
+      "List layout",
+      "列表布局"
+    ],
+    [
+      "Grid layout",
+      "网格布局"
+    ],
+    [
+      "Play album",
+      "播放专辑"
+    ],
+    [
+      "No artists yet",
+      "还没有艺术家"
+    ],
+    [
+      "Artist names come from the tags in your files.",
+      "艺术家名称来自文件标签。"
+    ],
+    [
+      "Play artist",
+      "播放艺术家"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/PlayerScreen.kt": [
+    [
+      "Allow display over other apps to show floating lyrics.",
+      "请允许显示在其他应用上层以显示悬浮歌词。"
+    ],
+    [
+      "Now playing",
+      "正在播放"
+    ],
+    [
+      "LOCAL",
+      "本地"
+    ],
+    [
+      "Save queue",
+      "存为队列"
+    ],
+    [
+      "More",
+      "更多"
+    ],
+    [
+      "Add bookmark",
+      "添加书签"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "Edit lyrics",
+      "编辑歌词"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Move A to here",
+      "将 A 移到当前位置"
+    ],
+    [
+      "Set A for A-B loop",
+      "设置 A-B 循环的 A 点"
+    ],
+    [
+      "Set B for A-B loop",
+      "设置 A-B 循环的 B 点"
+    ],
+    [
+      "Clear A-B loop",
+      "清除 A-B 循环"
+    ],
+    [
+      "Stop after this song: on",
+      "本曲结束后停止：开"
+    ],
+    [
+      "Stop after this song",
+      "本曲结束后停止"
+    ],
+    [
+      "Sleep timer",
+      "睡眠定时"
+    ],
+    [
+      "Playback speed",
+      "播放速度"
+    ],
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Save as named queue",
+      "存为命名队列"
+    ],
+    [
+      "Add to playlist",
+      "加入歌单"
+    ],
+    [
+      "Edit tags",
+      "编辑标签"
+    ],
+    [
+      "Nothing playing",
+      "暂无播放"
+    ],
+    [
+      "Stopped after this song",
+      "本曲结束后已停止"
+    ],
+    [
+      "Sleep",
+      "定时"
+    ],
+    [
+      "Speed",
+      "速度"
+    ],
+    [
+      "Add to",
+      "添加到"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Overlay",
+      "词"
+    ],
+    [
+      "Allow",
+      "去开启"
+    ],
+    [
+      "Add bookmark at ${formatDuration(bookmarkPosition)}",
+      "在 ${formatDuration(bookmarkPosition)} 添加书签"
+    ],
+    [
+      "Note (optional)",
+      "备注（可选）"
+    ],
+    [
+      "Save the current queue",
+      "保存当前队列"
+    ],
+    [
+      "Playback position",
+      "播放进度"
+    ],
+    [
+      "Sleep timer · ${sleep.tracksLeft} songs left",
+      "睡眠定时 · 还剩 ${sleep.tracksLeft} 首"
+    ],
+    [
+      "Sleep timer · after this track",
+      "睡眠定时 · 当前曲目结束后停止"
+    ],
+    [
+      "Sleep timer · ${formatDuration(sleep.remainingMs)} left",
+      "睡眠定时 · 还剩 ${formatDuration(sleep.remainingMs)}"
+    ],
+    [
+      "Looking up lyrics…",
+      "正在获取歌词…"
+    ],
+    [
+      "Tap for lyrics",
+      "点击查看歌词"
+    ],
+    [
+      "Edited",
+      "已编辑"
+    ],
+    [
+      "Local",
+      "本地"
+    ],
+    [
+      "Running · ${sleep.tracksLeft} songs left",
+      "运行中 · 还剩 ${sleep.tracksLeft} 首"
+    ],
+    [
+      "Running · after this track",
+      "运行中 · 当前曲目结束后停止"
+    ],
+    [
+      "Running · ${formatDuration(sleep.remainingMs)} left",
+      "运行中 · 还剩 ${formatDuration(sleep.remainingMs)}"
+    ],
+    [
+      "Cancel timer",
+      "取消定时"
+    ],
+    [
+      "After time",
+      "按时长"
+    ],
+    [
+      "After songs",
+      "按曲目数"
+    ],
+    [
+      "Hours",
+      "小时"
+    ],
+    [
+      "Minutes",
+      "分钟"
+    ],
+    [
+      "Stop after the current track",
+      "等当前曲目结束后停止"
+    ],
+    [
+      "Songs",
+      "曲目数"
+    ],
+    [
+      "Fade out before stopping",
+      "停止前淡出"
+    ],
+    [
+      "The timer runs in the playback service, so it keeps working with the screen off.",
+      "定时器在播放服务中运行，息屏后仍会继续计时。"
+    ],
+    [
+      "Start",
+      "开始"
+    ],
+    [
+      "Close",
+      "关闭"
+    ],
+    [
+      "Reset to 1.00×",
+      "恢复 1.00×"
+    ],
+    [
+      "Done",
+      "完成"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsPlayerScreen.kt": [
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "versions",
+      "个版本"
+    ],
+    [
+      "Back",
+      "返回"
+    ],
+    [
+      "Lyrics versions",
+      "歌词版本"
+    ],
+    [
+      "Edit lyrics",
+      "编辑歌词"
+    ],
+    [
+      "No lyrics yet",
+      "还没有歌词"
+    ],
+    [
+      "Looking up lyrics…",
+      "正在获取歌词…"
+    ],
+    [
+      "No verified lyrics match was found for this track.",
+      "没有找到可靠的歌词匹配。"
+    ],
+    [
+      "This track is listed as instrumental.",
+      "这首歌被标记为纯音乐。"
+    ],
+    [
+      "Found ${fetchState?.candidateCount ?: 0} lyrics versions.",
+      "找到 ${fetchState?.candidateCount ?: 0} 个歌词版本。"
+    ],
+    [
+      "Could not fetch lyrics: ${fetchState?.error.orEmpty()}",
+      "获取歌词失败：${fetchState?.error.orEmpty()}"
+    ],
+    [
+      "Search online, or add lyrics from this phone.",
+      "可以联网搜索，也可以手动添加本地歌词。"
+    ],
+    [
+      "Online lyrics are off in Settings. You can still add lyrics from this phone.",
+      "在线歌词已关闭，可在设置中开启；也可以手动添加本地歌词。"
+    ],
+    [
+      "Choose version",
+      "选择版本"
+    ],
+    [
+      "Search again",
+      "重新搜索"
+    ],
+    [
+      "Edit or import lyrics",
+      "编辑或导入歌词"
+    ],
+    [
+      "Search online",
+      "搜索在线歌词"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsScreen.kt": [
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "Save lyrics",
+      "保存歌词"
+    ],
+    [
+      "Clear lyrics",
+      "清空歌词"
+    ],
+    [
+      "Unknown song",
+      "未知歌曲"
+    ],
+    [
+      "Import .lrc or .txt",
+      "导入 .lrc 或 .txt"
+    ],
+    [
+      "${parsed.lines.size} timed lines",
+      "${parsed.lines.size} 行带时间"
+    ],
+    [
+      "Plain text",
+      "纯文本"
+    ],
+    [
+      "Paste lyrics here.\\n\\n[00:12.50]First line\\n[00:18.20]Second line",
+      "在此粘贴歌词。\\n\\n[00:12.50]第一行\\n[00:18.20]第二行"
+    ],
+    [
+      "Timing and preview",
+      "时间校准与预览"
+    ],
+    [
+      "Positive offsets delay the lyrics; negative values make them earlier. Each song keeps its own value.",
+      "正值让歌词延后，负值让歌词提前。每首歌单独保存。"
+    ],
+    [
+      "Adjusted timestamps",
+      "调整后时间"
+    ],
+    [
+      "Display preview",
+      "显示预览"
+    ],
+    [
+      "Glass horizon, open wide",
+      "玻璃地平线，向远处展开"
+    ],
+    [
+      "A steady pulse beneath the floor",
+      "地板下稳定的脉搏"
+    ],
+    [
+      "How lyrics work",
+      "歌词说明"
+    ],
+    [
+      "Lyrics are stored on this phone and survive a rescan. LRC timestamps highlight the current line; plain text is shown as written. Timed lines use [mm:ss.xx].",
+      "歌词保存在本机，重新扫描不会丢失。LRC 时间标签会高亮当前行；纯文本按原样显示。时间格式为 [分:秒.厘秒]。"
+    ],
+    [
+      "Clear these lyrics?",
+      "清空这首歌的歌词？"
+    ],
+    [
+      "This only removes the stored lyrics.",
+      "只会删除已保存的歌词。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LyricsSearchDialog.kt": [
+    [
+      "Lyrics search",
+      "歌词搜索"
+    ],
+    [
+      "Close",
+      "关闭"
+    ],
+    [
+      "Title or artist",
+      "歌曲名 / 歌手"
+    ],
+    [
+      "Search",
+      "搜索"
+    ],
+    [
+      "failed",
+      "请求失败"
+    ],
+    [
+      "Searching NetEase, QQ and LRCLIB…",
+      "正在搜索网易云、QQ 和 LRCLIB…"
+    ],
+    [
+      "No results. Try a different keyword.",
+      "没有搜索结果，可以换一个关键词。"
+    ],
+    [
+      " · text",
+      " · 文本"
+    ],
+    [
+      "Loading this version…",
+      "正在获取这一版歌词…"
+    ],
+    [
+      "Select a result to preview it.",
+      "选择一个结果查看歌词预览。"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Use this version",
+      "使用这个版本"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/Components.kt": [
+    [
+      "Added to queue",
+      "已加入队列"
+    ],
+    [
+      "Move up",
+      "上移"
+    ],
+    [
+      "Move down",
+      "下移"
+    ],
+    [
+      "Add to queue",
+      "加入队列"
+    ],
+    [
+      "More",
+      "更多"
+    ],
+    [
+      "Play next",
+      "下一首播放"
+    ],
+    [
+      "Add to playlist",
+      "加入歌单"
+    ],
+    [
+      "Edit tags",
+      "编辑标签"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Remove",
+      "移除"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Playback queue",
+      "播放队列"
+    ],
+    [
+      "1 track",
+      "1 首"
+    ],
+    [
+      "$count tracks",
+      "$count 首"
+    ],
+    [
+      "${state.itemCount} tracks",
+      "${state.itemCount} 首"
+    ],
+    [
+      "Done",
+      "完成"
+    ],
+    [
+      "Edit",
+      "编辑"
+    ],
+    [
+      "The queue is empty",
+      "队列为空"
+    ],
+    [
+      "Play a song to build a queue.",
+      "播放一首歌来建立队列。"
+    ],
+    [
+      "Unknown track",
+      "未知歌曲"
+    ],
+    [
+      "Remove from queue",
+      "从队列移除"
+    ],
+    [
+      "Save as queue",
+      "保存为队列"
+    ],
+    [
+      "Manage queues",
+      "管理队列"
+    ],
+    [
+      "Close",
+      "关闭"
+    ],
+    [
+      "Next",
+      "下一首"
+    ],
+    [
+      "Previous",
+      "上一首"
+    ],
+    [
+      "Restart",
+      "从头播放"
+    ],
+    [
+      "Save the current queue",
+      "保存当前队列"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Play or pause",
+      "播放或暂停"
+    ],
+    [
+      "Order",
+      "顺序"
+    ],
+    [
+      "Loop",
+      "列表"
+    ],
+    [
+      "One",
+      "单曲"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "Play in order",
+      "顺序播放"
+    ],
+    [
+      "Repeat all",
+      "列表循环"
+    ],
+    [
+      "Repeat one",
+      "单曲循环"
+    ],
+    [
+      "Shuffle",
+      "随机播放"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Back",
+      "返回"
+    ],
+    [
+      "Name",
+      "名称"
+    ],
+    [
+      "Save",
+      "保存"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Offset",
+      "偏移"
+    ],
+    [
+      "Reset",
+      "重置"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LibraryDetailScreens.kt": [
+    [
+      "Album",
+      "专辑"
+    ],
+    [
+      "Album not found",
+      "找不到专辑"
+    ],
+    [
+      "The library changed or the file is hidden by a folder rule.",
+      "曲库已变化，或文件被文件夹规则隐藏了。"
+    ],
+    [
+      "Artist",
+      "艺术家"
+    ],
+    [
+      "Artist not found",
+      "找不到艺术家"
+    ],
+    [
+      "Play all",
+      "全部播放"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/PlaylistScreen.kt": [
+    [
+      "Removed 1 song",
+      "已移除 1 首歌曲"
+    ],
+    [
+      "Removed ${selectedSongs.size} songs",
+      "已移除 ${selectedSongs.size} 首歌曲"
+    ],
+    [
+      "Undo",
+      "撤销"
+    ],
+    [
+      "${selectedSongs.size} selected",
+      "已选择 ${selectedSongs.size} 首"
+    ],
+    [
+      "Reorder playlist",
+      "调整歌单顺序"
+    ],
+    [
+      "Playlist",
+      "歌单"
+    ],
+    [
+      "Remove favorite",
+      "取消收藏"
+    ],
+    [
+      "Favorite",
+      "收藏"
+    ],
+    [
+      "Add to queue",
+      "加入队列"
+    ],
+    [
+      "Remove selected",
+      "移除所选"
+    ],
+    [
+      "None",
+      "全不选"
+    ],
+    [
+      "All",
+      "全选"
+    ],
+    [
+      "Done",
+      "完成"
+    ],
+    [
+      "Add songs",
+      "添加歌曲"
+    ],
+    [
+      "Reorder",
+      "调整顺序"
+    ],
+    [
+      "Select songs",
+      "多选歌曲"
+    ],
+    [
+      "More",
+      "更多"
+    ],
+    [
+      "Rename",
+      "重命名"
+    ],
+    [
+      "Export M3U",
+      "导出 M3U"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "Nothing here yet",
+      "列表还是空的"
+    ],
+    [
+      "Use Add songs to pick tracks from your library.",
+      "点上方「添加歌曲」，从曲库中挑选歌曲吧。"
+    ],
+    [
+      "Use the arrows to change the order. Changes save immediately.",
+      "使用箭头调整顺序，修改会立即保存。"
+    ],
+    [
+      "Added 1 song",
+      "已添加 1 首歌曲"
+    ],
+    [
+      "Added $addedCount songs",
+      "已添加 $addedCount 首歌曲"
+    ],
+    [
+      "Rename playlist",
+      "重命名歌单"
+    ],
+    [
+      "Delete this playlist?",
+      "删除这个歌单？"
+    ],
+    [
+      "The audio files stay on your phone.",
+      "音频文件仍会保留在手机上。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/QueueDetailScreen.kt": [
+    [
+      "Reorder queue",
+      "调整队列顺序"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Done",
+      "完成"
+    ],
+    [
+      "Reorder",
+      "调整顺序"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "Shuffle",
+      "随机"
+    ],
+    [
+      "This queue is empty",
+      "这个队列是空的"
+    ],
+    [
+      "Tap the queue icon on any song row to add it.",
+      "在任意歌曲行点队列图标即可加入。"
+    ],
+    [
+      "Use the arrows to change the order. Changes save immediately.",
+      "使用箭头调整顺序，修改会立即保存。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/QueuesScreen.kt": [
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Import M3U",
+      "导入 M3U"
+    ],
+    [
+      "New queue",
+      "新建队列"
+    ],
+    [
+      "Up to 20 named queues. Same name: $conflict.",
+      "最多 20 个命名队列。同名时：${if (conflict == "
+    ],
+    [
+      "Queue positions are remembered. The play button resumes where you stopped; tap a queue to see its songs.",
+      "队列位置已记忆。播放按钮会从上次停止处继续；点击队列可查看歌曲。"
+    ],
+    [
+      "Queue positions are not remembered. Every queue starts from its first song.",
+      "未记忆队列位置。每个队列都会从第一首开始。"
+    ],
+    [
+      "No queues yet",
+      "还没有队列"
+    ],
+    [
+      "A queue is a snapshot of what you are playing. Save one before changing direction.",
+      "队列是当前播放内容的快照。换方向之前，先存一个。"
+    ],
+    [
+      "Save current playback as a queue",
+      "把当前播放存为队列"
+    ],
+    [
+      "Queue",
+      "队列"
+    ],
+    [
+      "Rename queue",
+      "重命名队列"
+    ],
+    [
+      "Delete this queue?",
+      "删除这个队列？"
+    ],
+    [
+      "Songs are not deleted from your library.",
+      "不会从曲库中删除歌曲。"
+    ],
+    [
+      "  PLAYING",
+      "  正在播放"
+    ],
+    [
+      "resume ${formatDuration(queue.lastPositionMs)}",
+      "续播 ${formatDuration(queue.lastPositionMs)}"
+    ],
+    [
+      "Play",
+      "播放"
+    ],
+    [
+      "More",
+      "更多"
+    ],
+    [
+      "Rename",
+      "重命名"
+    ],
+    [
+      "Export M3U",
+      "导出 M3U"
+    ],
+    [
+      "Delete",
+      "删除"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/SearchScreen.kt": [
+    [
+      "Search",
+      "搜索"
+    ],
+    [
+      "Online songs (Quark links)",
+      "在线找歌（夸克链接）"
+    ],
+    [
+      "Songs, albums, artists, folders",
+      "歌曲、专辑、艺术家、文件夹"
+    ],
+    [
+      "Clear",
+      "清空"
+    ],
+    [
+      "Type to search",
+      "输入以搜索"
+    ],
+    [
+      "Results cover songs, albums, artists, folders and playlists on this phone.",
+      "搜索范围包括本机的歌曲、专辑、艺术家、文件夹和歌单。"
+    ],
+    [
+      "Searching…",
+      "正在搜索…"
+    ],
+    [
+      "Clear search",
+      "清空搜索"
+    ],
+    [
+      "Return to library",
+      "返回曲库"
+    ],
+    [
+      "No matches",
+      "没有匹配项"
+    ],
+    [
+      "Check spelling, try an artist, file name or pinyin, or return to the library to browse folders.",
+      "检查拼写，试试歌手名、文件名或拼音，也可以返回曲库浏览文件夹。"
+    ],
+    [
+      "Recent searches",
+      "最近搜索"
+    ],
+    [
+      "All",
+      "全部"
+    ],
+    [
+      "Songs",
+      "歌曲"
+    ],
+    [
+      "Albums",
+      "专辑"
+    ],
+    [
+      "Artists",
+      "艺术家"
+    ],
+    [
+      "Folders",
+      "文件夹"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "View all",
+      "查看全部"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/QuarkFinderScreen.kt": [
+    [
+      "Copied to clipboard",
+      "已复制到剪贴板"
+    ],
+    [
+      "Could not open a browser or app for this link",
+      "未找到可打开该链接的应用"
+    ],
+    [
+      "Search failed, please try again",
+      "搜索失败，请稍后重试"
+    ],
+    [
+      "Could not load Quark link for this song",
+      "未能获取这首歌的夸克链接"
+    ],
+    [
+      "Timed out, please retry",
+      "请求超时，请重试"
+    ],
+    [
+      "This is a song page URL. Copy the “下载歌曲” link (containing /dp/) from that page, or paste a Quark link.",
+      "这是歌曲详情页地址。请在该页右键「下载歌曲」复制链接（含 /dp/），或直接粘贴夸克分享链接。"
+    ],
+    [
+      "No Quark share link found in the pasted text",
+      "未能从粘贴内容中识别出夸克网盘链接"
+    ],
+    [
+      "Online songs",
+      "在线找歌"
+    ],
+    [
+      "Open gequbao in browser",
+      "在浏览器打开歌曲宝"
+    ],
+    [
+      "Song name or artist",
+      "歌名或歌手"
+    ],
+    [
+      "Clear",
+      "清空"
+    ],
+    [
+      "Search",
+      "搜索"
+    ],
+    [
+      "Complete security verification below, then links appear automatically",
+      "请在下方完成网页安全验证，通过后会自动继续"
+    ],
+    [
+      "Connected to gequbao",
+      "歌曲宝连接已就绪"
+    ],
+    [
+      "Connecting to gequbao…",
+      "正在连接歌曲宝…"
+    ],
+    [
+      "Reload",
+      "刷新"
+    ],
+    [
+      "Hide web",
+      "收起网页"
+    ],
+    [
+      "Show web",
+      "展开网页"
+    ],
+    [
+      "Searching…",
+      "正在搜索…"
+    ],
+    [
+      "Retry",
+      "重试"
+    ],
+    [
+      "Song matches (tap for Quark link)",
+      "歌曲匹配（点击获取夸克链接）"
+    ],
+    [
+      "Enter a song name above to find its Quark share link, or paste a download link below to decode it locally.",
+      "在上方输入歌名搜索夸克网盘分享链接，或在下方粘贴下载链接直接本地解码。"
+    ],
+    [
+      "No matching suggestions",
+      "没有找到匹配的歌曲"
+    ],
+    [
+      "Open in browser",
+      "浏览器搜索"
+    ],
+    [
+      "Quark share",
+      "夸克网盘分享"
+    ],
+    [
+      "Song page",
+      "歌曲网页"
+    ],
+    [
+      "Fetching Quark link…",
+      "正在获取夸克链接…"
+    ],
+    [
+      "This song has no Quark share link",
+      "该曲暂无夸克网盘分享链接"
+    ],
+    [
+      "Open song page in browser",
+      "在浏览器打开歌曲页"
+    ],
+    [
+      "Decode pasted link",
+      "粘贴链接本地解码"
+    ],
+    [
+      "Links come from gequbao (third-party site). Download only music you have the right to access.",
+      "链接来自第三方网站歌曲宝（gequbao），请仅下载和使用自己有版权或已获授权的音乐。"
+    ],
+    [
+      "Extraction code: ",
+      "提取码："
+    ],
+    [
+      "Copy code",
+      "复制提取码"
+    ],
+    [
+      "Copy link",
+      "复制链接"
+    ],
+    [
+      "Open",
+      "打开"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/EqualizerScreen.kt": [
+    [
+      "Equalizer",
+      "均衡器"
+    ],
+    [
+      "Ten-band equalizer",
+      "十段均衡器"
+    ],
+    [
+      "Changes apply to the current output immediately.",
+      "修改会立即应用到当前输出。"
+    ],
+    [
+      "Output",
+      "输出"
+    ],
+    [
+      "The profile follows the active output device.",
+      "配置会跟随当前输出设备。"
+    ],
+    [
+      "Per device",
+      "按设备"
+    ],
+    [
+      "Preamp",
+      "前级"
+    ],
+    [
+      "Off",
+      "关闭"
+    ],
+    [
+      "Headroom",
+      "余量"
+    ],
+    [
+      "Boost",
+      "提升"
+    ],
+    [
+      "No preamp gain is applied.",
+      "当前不应用前级增益。"
+    ],
+    [
+      "Use",
+      "采用"
+    ],
+    [
+      "Presets",
+      "预设"
+    ],
+    [
+      "22 curves from the desktop build. Moving a band marks the profile as Custom.",
+      "与桌面版一致的 22 条曲线。手动调整频段后会标记为自定义。"
+    ],
+    [
+      "Bands",
+      "频段"
+    ],
+    [
+      "Tone",
+      "音色"
+    ],
+    [
+      "Bass boost",
+      "低音增强"
+    ],
+    [
+      "Virtual surround",
+      "虚拟环绕"
+    ],
+    [
+      "Not supported",
+      "此设备不支持"
+    ],
+    [
+      "Center",
+      "居中"
+    ],
+    [
+      "Balance",
+      "平衡"
+    ],
+    [
+      "Ten bands from 31.5 Hz to 16 kHz, ±15 dB. Preamp, bass and balance are applied per channel; the surround strength uses the device effect when available. Profiles and the current device selection are stored locally and restored when the service restarts.",
+      "十段 31.5 Hz 至 16 kHz，±15 dB。前级、低音和平衡会按声道应用；环绕强度在设备支持时使用系统音效。配置与当前设备选择保存在本机，服务重启后恢复。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/TagEditorScreen.kt": [
+    [
+      "Edit tags",
+      "编辑标签"
+    ],
+    [
+      "Save",
+      "保存"
+    ],
+    [
+      "Reset tags",
+      "恢复标签"
+    ],
+    [
+      "Song not found",
+      "找不到歌曲"
+    ],
+    [
+      "The library changed. Rescan and try again.",
+      "曲库已变化，请重新扫描后再试。"
+    ],
+    [
+      "Custom tags active",
+      "已使用自定义标签"
+    ],
+    [
+      "Title",
+      "标题"
+    ],
+    [
+      "Title cannot be empty",
+      "标题不能为空"
+    ],
+    [
+      "Artist",
+      "艺术家"
+    ],
+    [
+      "Album",
+      "专辑"
+    ],
+    [
+      "Year",
+      "年份"
+    ],
+    [
+      "Use a whole number",
+      "请输入非负整数"
+    ],
+    [
+      "Track",
+      "音轨号"
+    ],
+    [
+      "Tags are stored in Lilt and survive a rescan. The audio file is not modified.",
+      "标签保存在 Lilt 中，重新扫描不会丢失；不会修改音频文件。"
+    ],
+    [
+      "Reset to scanned tags",
+      "恢复扫描标签"
+    ],
+    [
+      "Reset these tags?",
+      "恢复扫描标签？"
+    ],
+    [
+      "Your custom title, artist, album, year and track will be removed.",
+      "将删除自定义的标题、艺术家、专辑、年份和音轨号。"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/LockScreenScreen.kt": [
+    [
+      "Nothing playing",
+      "暂无播放"
+    ],
+    [
+      "No lyrics",
+      "暂无歌词"
+    ],
+    [
+      "Previous",
+      "上一首"
+    ],
+    [
+      "Play or pause",
+      "播放或暂停"
+    ],
+    [
+      "Next",
+      "下一首"
+    ],
+    [
+      "Swipe up to unlock",
+      "滑动解锁"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/MissingFilesScreen.kt": [
+    [
+      "Missing files",
+      "失效文件"
+    ],
+    [
+      "These tracks disappeared from the phone. Their playlist, queue and saved song data are still here; choose a replacement file from the library to reconnect them.",
+      "这些歌曲已从手机中消失，但歌单、队列和保存的歌曲数据仍然保留。从曲库中选择替代文件即可重新关联。"
+    ],
+    [
+      "Nothing is missing",
+      "没有失效文件"
+    ],
+    [
+      "Every playlist and saved song resolves to a file in the library.",
+      "所有歌单和保存的歌曲都能在曲库中找到文件。"
+    ],
+    [
+      "Choose the replacement",
+      "选择替代文件"
+    ],
+    [
+      "Pick the song that replaces “${target.song.title.ifBlank { target.song.displayName }}”. Playlists, queues and saved data move to the new file.",
+      "选择替代“${target.song.title.ifBlank { target.song.displayName }}”的歌曲。歌单、队列和保存的数据会转移到新文件。"
+    ],
+    [
+      "Search the library",
+      "搜索曲库"
+    ],
+    [
+      "No songs match that search.",
+      "没有匹配的歌曲。"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Playlists",
+      "歌单"
+    ],
+    [
+      "Queues",
+      "队列"
+    ],
+    [
+      "Favourite",
+      "收藏"
+    ],
+    [
+      "play",
+      "次播放"
+    ],
+    [
+      "plays",
+      "次播放"
+    ],
+    [
+      "Lyrics",
+      "歌词"
+    ],
+    [
+      "bookmark",
+      "个书签"
+    ],
+    [
+      "bookmarks",
+      "个书签"
+    ],
+    [
+      "Tag override",
+      "标签覆盖"
+    ],
+    [
+      "Relink…",
+      "重新关联…"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/DuplicatesScreen.kt": [
+    [
+      "Duplicate songs",
+      "重复歌曲"
+    ],
+    [
+      "Groups share a normalised title and artist with a similar length. The best copy is marked Keep. Tap a copy to play it; files are never changed.",
+      "分组依据是规范化后的标题、艺术家与相近时长。最佳副本标记为“保留”。点击副本即可播放；不会修改文件。"
+    ],
+    [
+      "No duplicates",
+      "没有重复歌曲"
+    ],
+    [
+      "Every song has a distinct normalised title/artist or length.",
+      "每首歌的规范化标题、艺术家或时长都不相同。"
+    ],
+    [
+      "1 group · ${groups.sumOf { it.size }} files",
+      "1 组 · ${groups.sumOf { it.size }} 个文件"
+    ],
+    [
+      "${groups.size} groups · ${groups.sumOf { it.size }} files",
+      "${groups.size} 组 · ${groups.sumOf { it.size }} 个文件"
+    ],
+    [
+      "${group.size} copies · ${formatDuplicateBytes(totalBytes)}",
+      "${group.size} 个副本 · ${formatDuplicateBytes(totalBytes)}"
+    ],
+    [
+      "KEEP",
+      "保留"
+    ],
+    [
+      "Play this copy",
+      "播放此副本"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/RulesScreen.kt": [
+    [
+      "Folder rules",
+      "文件夹规则"
+    ],
+    [
+      "Only included folders",
+      "仅显示包含的文件夹"
+    ],
+    [
+      "Changes apply to the library immediately.",
+      "修改会立即应用到曲库。"
+    ],
+    [
+      "No folders to rule",
+      "没有可设置的文件夹"
+    ],
+    [
+      "Scan your device first.",
+      "请先扫描设备。"
+    ],
+    [
+      "Exclude",
+      "排除"
+    ],
+    [
+      "Include",
+      "包含"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/DeleteSongDialog.kt": [
+    [
+      "Delete song",
+      "删除歌曲"
+    ],
+    [
+      "Also delete local file",
+      "同时删除本地文件"
+    ],
+    [
+      "The local file will be permanently deleted and cannot be recovered. The system will ask you to confirm.",
+      "将永久删除本地文件，无法恢复。确认后系统会再次要求确认。"
+    ],
+    [
+      "The file stays on the device and automatic scans skip it; restore it in Settings → Data.",
+      "不删除本地文件；自动扫描不会再次加入，可在 设置 → 数据 中恢复。"
+    ],
+    [
+      "Delete",
+      "删除"
+    ],
+    [
+      "Remove",
+      "移除"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/AddToPlaylistSheet.kt": [
+    [
+      "Playlist created",
+      "歌单已创建"
+    ],
+    [
+      "Add to",
+      "添加到"
+    ],
+    [
+      "Add ${songs.size} songs to",
+      "将 ${songs.size} 首歌曲添加到"
+    ],
+    [
+      "Choose one or more playlists.",
+      "可多选歌单。"
+    ],
+    [
+      "Favorites",
+      "我喜欢"
+    ],
+    [
+      "Add to favourites",
+      "加入收藏"
+    ],
+    [
+      "New playlist",
+      "新建歌单"
+    ],
+    [
+      "Create and add these songs",
+      "创建并加入这些歌曲"
+    ],
+    [
+      "No playlists yet. Use New playlist above.",
+      "还没有歌单，请使用上方的“新建歌单”。"
+    ],
+    [
+      "Confirm",
+      "确定"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ],
+    [
+      "Playlist name",
+      "歌单名称"
+    ],
+    [
+      "already included",
+      "已包含"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/ui/AddSongsToPlaylistSheet.kt": [
+    [
+      "Add selected",
+      "添加所选"
+    ],
+    [
+      "Add songs",
+      "添加歌曲"
+    ],
+    [
+      "Search title, artist or album",
+      "搜索歌名、歌手或专辑"
+    ],
+    [
+      "Clear",
+      "清空"
+    ],
+    [
+      "No matching songs.",
+      "没有匹配的歌曲。"
+    ],
+    [
+      "The library is empty.",
+      "曲库中没有歌曲。"
+    ],
+    [
+      "Every song is already in this playlist.",
+      "所有歌曲都已经在这个歌单里了。"
+    ],
+    [
+      "Cancel",
+      "取消"
+    ]
+  ],
+  "base/app/android/app/src/main/java/dev/lilt/player/MainActivity.kt": [
+    [
+      "Could not delete the local file",
+      "无法删除本地文件"
+    ],
+    [
+      "Cancelled",
+      "已取消"
+    ],
+    [
+      "Your music stays here",
+      "你的音乐留在这里"
+    ],
+    [
+      "Lilt needs permission to read audio files on this phone. Your library, playlists and listening history stay on this device.",
+      "Lilt 需要读取手机上的音频文件。曲库、歌单与收听记录都保存在本机。"
+    ],
+    [
+      "Online lyrics are on by default and can be turned off in Settings. Looking up lyrics sends only the song title, artist, album and duration — never your audio files, paths or listening history. Apart from that, the app goes online only when you check for updates in About.",
+      "在线歌词默认开启，可在设置中关闭。查找歌词时只发送歌名、艺术家、专辑和时长——不会上传音频文件、路径或收听记录。除此之外，只有在「关于」页手动检查更新时才会联网。"
+    ],
+    [
+      "Audio access was not granted, so Lilt cannot find or play your local songs. You can retry, or enable Music and audio in the app's system settings.",
+      "尚未获得音频权限，Lilt 无法查找和播放本地歌曲。你可以重试，或在系统应用设置中允许「音乐和音频」访问。"
+    ],
+    [
+      "Try audio access again",
+      "重新授予音频权限"
+    ],
+    [
+      "Allow audio access",
+      "允许访问音频"
+    ],
+    [
+      "Open app settings",
+      "打开应用设置"
+    ]
+  ]
+}

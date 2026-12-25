@@ -225,6 +225,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val lyricsProvider = settings.lyricsProvider
     val lyricsSimplified = settings.lyricsSimplified
     val lyricsTranslation = settings.lyricsTranslation
+    val eqLayout: StateFlow<String> = settings.eqLayout
 
     private val _lyricsSearch = MutableStateFlow(LyricsSearchUiState())
     val lyricsSearch: StateFlow<LyricsSearchUiState> = _lyricsSearch.asStateFlow()
@@ -1206,6 +1207,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(value: String) = settings.setLanguage(value)
     fun setTheme(value: String) = settings.setTheme(value)
+    fun setEqLayout(value: String) = settings.setEqLayout(value)
     fun setAccent(value: String) = settings.setAccent(value)
     fun setThemePack(value: String) = settings.setThemePack(value)
     fun setCustomThemeImage(value: String?) = settings.setCustomThemeImage(value)

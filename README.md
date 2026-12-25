@@ -9,7 +9,7 @@ Lilt 是一个本地优先的音乐播放器，对目标应用 Musicolet 6.14.1 
 - **桌面版**：Rust + egui/eframe + Rodio，源码在 `base/app`
 - **Android 版**：Kotlin + Jetpack Compose + Media3 + Room，源码在 `base/app/android`
 
-两个版本都可选地联网获取歌词：自动查询国内源（网易云音乐、QQ 音乐）并回退 LRCLIB。只发送歌名、艺术家、专辑和时长，不上传音频、路径或收听历史；设置中可关闭。不包含广告、统计或崩溃上报 SDK。Android 为歌词获取申请 `INTERNET` / `ACCESS_NETWORK_STATE` 权限。桌面歌词与 Android 悬浮歌词支持按 LRC 进度双色填充，默认已播放为亮绿、未播放为天蓝，可在设置中自定义或恢复默认外观；PC 解锁态桌面歌词可拖动窗口或滚动滚轮无级缩放，歌词和按钮会一起放大缩小，卡片边缘会显示标准双向缩放光标。未内嵌标签的 `歌手 - 歌名` 文件名会用于补全显示标签（PC/Android）；PC 开发者模式会记录歌词获取请求与结果。PC 正在播放页采用歌词优先布局：宽窗为两栏（左封面信息、右歌词），内容宽不足 840 px 时改单列（紧凑封头 + 占满宽度的歌词），歌词随播放自动居中滚动；PC 常驻播放条顶部新增可拖动进度线，窄窗音量改为弹出滑条。Android 列表页点歌只开始播放、停留在原页面，播放页统一从底部迷你播放器进入，迷你播放器仅保留我喜欢、播放模式、播放/暂停，左滑下一首、右滑上一首，拖动时歌曲信息条跟手移动并按当前播放顺序（含随机）预览将切换到的歌曲，松手完成切换或回弹；搜索页与队列详情页同样带队列条和迷你播放器；收藏心形在两端统一为红色（脱离主题强调色），多选批量收藏时按选中项显示实心/空心并可双向切换；Android 播放页居中显示当前/下一行歌词，点击歌词区域可进入全屏歌词页：标题与歌词共用同一张封面取色背景，没有独立底色或分隔线，歌词上下边缘渐隐淡出；逐字进度改为按像素裁剪、进度条按帧推进（控制器每 500 ms 采样一次，界面在两次采样之间用帧时钟外推），填充不再逐字跳格；播放页与全屏歌词页的背景漂移在暂停时停止，页面不再每帧重绘整屏。Android 通知栏的媒体卡新增收藏与悬浮歌词按钮，上一首/播放暂停/下一首保持居中；锁屏后可显示带同步滚动歌词的全屏播放界面，收藏心形位于底部左侧，顺序/列表循环/单曲循环/随机合并为一个带文字提示的按钮，上滑回到系统解锁界面。PC 与 Android 都会记住随机/循环；Android 退出后重新进入会在首页底部恢复上次歌曲并暂停，点播放从上次进度继续；PC 同时恢复主窗口、桌面歌词和迷你播放器位置。两端启动、切换到前台或曲库来源变化时会在后台静默刷新曲库，不再显示自动扫描提示；PC 监听曲库文件夹，Android 监听系统 MediaStore，新增歌曲会自动出现，手动重新扫描仍显示进度。PC 与 Android 的“关于与更新”支持手动检查 GitHub Releases，发现新版本后自动下载安装包。
+两个版本都可选地联网获取歌词：自动查询国内源（网易云音乐、QQ 音乐）并回退 LRCLIB。只发送歌名、艺术家、专辑和时长，不上传音频、路径或收听历史；设置中可关闭。不包含广告、统计或崩溃上报 SDK。Android 为歌词获取申请 `INTERNET` / `ACCESS_NETWORK_STATE` 权限。桌面歌词与 Android 悬浮歌词支持按 LRC 进度双色填充，默认已播放为亮绿、未播放为天蓝，可在设置中自定义或恢复默认外观；PC 解锁态桌面歌词可拖动窗口或滚动滚轮无级缩放，歌词和按钮会一起放大缩小，卡片边缘会显示标准双向缩放光标。未内嵌标签的 `歌手 - 歌名` 文件名会用于补全显示标签（PC/Android）；PC 开发者模式会记录歌词获取请求与结果。PC 与 Android 原生已直接落地 R1「Lilt 声场」界面（不再提供双 IA 开关，HTML 原型的 Baseline 仅作对照保留）：PC 为 6 项侧栏（首页/曲库/歌单/队列 + 底部均衡器/设置，216 px 可切 74 px 紧凑）、56 px 顶命令栏（`Ctrl K`/`Ctrl F` 聚焦搜索、6 皮肤胶囊、语言/桌面歌词/迷你窗/停靠栏开关）、可开关的 324 px 右侧上下文停靠栏（正在播放/队列/详情，设置与 EQ 默认收起）与 82 px 底条（顶 3 px 进度线、左封面曲名、中央三槽配平 `CenteredTransport` 播放圆几何居中、右侧音量与 `音效与工具` 弹层与展开 `^`）；PC 聆听室默认常显水平居中歌词（无「歌词」页签，当前行加粗浅底贴文字宽 pill、无左竖线），右上仅 `队列`/`详情`（打开时显示 `✕`），点 `✕`、再点当前钮或点右侧外非控件空白背景均关回默认歌词而不退出，`⌄`/`Esc` 退出聆听室并重置为默认歌词，`音效与工具` 与 `偏移` 弹层支持点外部与 `Esc` 优先只关弹层；PC 设置改为顶部同行 7 分类胶囊 + 搜索框 + 全宽可操作分组（全部 63 个 `Settings` 字段保留），弹窗 S420/M560/L760 分级（歌词搜索宽屏双栏），删除歌曲为两张互斥选项卡。Android 原生为常驻 4 底 Tab（首页/曲库/搜索/队列）+ 悬浮 22 dp 圆角迷你播放器（右侧 `[模式][accent 播放圆钮][心形]`，取消常驻 QueueButton 横条；左滑下一首、右滑上一首跟手预览与回弹保留），主 Tab 页显示「迷你条 + 4 底 Tab」，详情页与在线找歌页只显示悬浮迷你条，播放页/歌词页/设置/均衡器/维护页隐藏底栈；曲库 10 胶囊（前 4 `歌曲/专辑/艺术家/我喜欢` 首屏完整可见），歌曲行右侧为时长（≥400 dp）+ 心形 + `更多`（无常驻入队图标）、右锚定菜单（距屏右 12 dp、按钮下 4 dp），行左滑露出 `下一首/入队`（小位移回弹、多选互斥），队列中枢为 `当前队列 (N)` / `命名队列 (N/20)` 双分段（保存按钮诚实写「存为命名队列/保存当前队列」）；列表页点歌只开始播放、停留在原页面，播放页从迷你播放器进入；收藏心形在两端统一为红色（脱离主题强调色），多选批量收藏时按选中项显示实心/空心并可双向切换；Android 播放页为居中三行夹心歌词预览（prev/cur/next 无竖线，当前行 20 sp accent 加粗、上下 14 sp、越界不换行空格占位等高），整块（含留白）点击进全屏歌词查看页，底 5 键为 `工具/歌词/队列/添加到/词`（`工具` 为真 BottomSheet，`添加` 与歌词搜索也升级为真 `ModalBottomSheet`），传输排统一左模式右心形；标题与歌词共用同一张封面取色背景，没有独立底色或分隔线，歌词上下边缘渐隐淡出；逐字进度改为按像素裁剪、进度条按帧推进（控制器每 500 ms 采样一次，界面在两次采样之间用帧时钟外推），填充不再逐字跳格；播放页与全屏歌词页的背景漂移在暂停时停止，页面不再每帧重绘整屏。Android 通知栏的媒体卡新增收藏与悬浮歌词按钮，上一首/播放暂停/下一首保持居中；锁屏后可显示带同步滚动歌词的全屏播放界面，收藏心形位于底部左侧，顺序/列表循环/单曲循环/随机合并为一个带文字提示的按钮，向左或向右横滑达到 104 dp 阈值（或点击底部 `‹‹ 滑动解锁 ››` 提示）仅关闭 Lilt 锁屏界面（`finish()`，保留原生锁屏布局与进度条/按钮排除区手势，绝不绕过系统锁屏）。PC 与 Android 都会记住随机/循环；Android 退出后重新进入会在首页底部恢复上次歌曲并暂停，点播放从上次进度继续；PC 同时恢复主窗口、桌面歌词和迷你播放器位置。两端启动、切换到前台或曲库来源变化时会在后台静默刷新曲库，不再显示自动扫描提示；PC 监听曲库文件夹，Android 监听系统 MediaStore，新增歌曲会自动出现，手动重新扫描仍显示进度。PC 与 Android 的“关于与更新”支持手动检查 GitHub Releases，发现新版本后自动下载安装包。
 
 > **主题来源**：提瓦特（Teyvat）与新艾利都（New Eridu）主题是受 HoYoverse《原神》《绝区零》启发的独立视觉实现，不包含原游戏素材；相关名称与商标归 HoYoverse 所有。详见 [NOTICE.md](NOTICE.md)。
 
@@ -148,10 +148,10 @@ Pop-Location
 adb install -r base/app/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-如需把调试包同步到 `base/app/Lilt-0.2.6-debug.apk`（该文件不入库）：
+如需把调试包同步到 `base/app/Lilt-0.3.0-debug.apk`（该文件不入库）：
 
 ```powershell
-Copy-Item base/app/android/app/build/outputs/apk/debug/app-debug.apk base/app/Lilt-0.2.6-debug.apk -Force
+Copy-Item base/app/android/app/build/outputs/apk/debug/app-debug.apk base/app/Lilt-0.3.0-debug.apk -Force
 ```
 
 构建 release 包（默认未签名，正式分发前需自行配置签名）：
@@ -162,12 +162,16 @@ Push-Location base/app/android
 Pop-Location
 ```
 
-## 验收证据
+## 验收证据与界面原型
 
-- `base/app/checks/round-1/`、`round-2/`、`round-3/`、`round-4/`、`round-4-c/`、`round-5/`、`round-6/`、`round-6-b/`、`round-6-c/`、`round-6-d1/`、`round-6-d2/`、`round-7-a/`、`round-7-b/`、`round-7-c/`、`round-7-d/`、`round-8-a-online-lyrics-pc/`、`round-8-b-online-lyrics-android/`、`bugfix-m4a-crash/`、`desktop-lyrics-redesign/`、`desktop-lyrics-kugou/`、`android-floating-lyrics-compact/`、`player-bar-alignment/`、`lyrics-progress-colors/`、`desktop-lyrics-unlock-button/`、`filename-tag-fallback/`、`ai-lyrics-prompt-fix/`、`android-session-restore/`、`pc-state-restore/`、`player-themes/`、`p0-2-custom-theme-fallback/`、`p1-android-ux/`、`p1-desktop-ux/`、`p1-desktop-player/`：桌面版与 Android 版各轮截图、UI dump、测试说明
-- `base/app/shots/`：布局检查截图
-- `base/checks/`：工作区级检查截图
+- `prototypes/ui-lab/`：**界面 Baseline 复刻 ↔ R1「Lilt 声场」HTML 原型与评审台**（R1 现已直接作为 PC 与 Android 原生界面落地；HTML 保留 Baseline 对照与全量自测，自测仍 892 断言 0 失败）。双击 `prototypes/ui-lab/index.html` 即可离线打开；说明见 `prototypes/ui-lab/README.md`、`DESIGN-SYSTEM.md`（第 8 节为原生落地实施记录，第 9 节含原生验收实测结果）与 `screen-matrix.md`。
+- `base/app/checks/ui-html-lab/reference/`：本轮从真实 release 构建（PC）与 Android 模拟器实抓的原生参考图（本地 gitignored 目录，不入库；精选压缩白名单图另存于 `prototypes/ui-lab/reference/`）。
+- `base/app/checks/ui-html-lab/html/`：HTML 原型自动化自测报告（`verify-report.json`）与验收截图（由 `prototypes/ui-lab/tools/verify_lab.py` 生成）。
+- `base/app/checks/scripts-preserved/`：从早期检查目录中保留下来的本地辅助脚本（如像素差对比 `pixel_diff.py`、帧统计解析等；本地 gitignored）。
+- `base/app/checks/native-r1-verify/`：R1 原生落地后的本地验收证据（PC 90 场景隔离截图矩阵、PC 聆听室 11 项交互规则像素差分报告、Android `lilt_ui_ref` 模拟器 74 项实机端到端报告与截图；本地 gitignored，不入库）。
 - `docs/online-lyrics.md`：在线歌词来源、隐私与限速说明
+
+> 早期各轮迭代的临时截图目录（`checks/round-*`、`shots/*.png`、`base/checks/` 等）已完成历史使命并清理（可恢复删除），不再作为当前界面依据。
 
 ## 版本库约定
 

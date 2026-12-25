@@ -237,7 +237,9 @@ lock-screen cards, notification pause and hardware media keys, two named queues 
 switch, M3U export/import with identical queue IDs, a 10-band equalizer that survives a
 process restart, a 5-minute sleep timer that pauses at the deadline, include/exclude
 folder rules, playlist create/add/play, Chinese UI, and both 1080×1920 and 720×1280
-layouts. Evidence and commands are in `app/checks/round-3/README.md`.
+layouts. Early round-3 screenshots were archived and cleaned; current native reference
+captures are in `base/app/checks/ui-html-lab/reference/` (local gitignored) and matching live
+Baseline scenes are catalogued in `prototypes/ui-lab/screen-matrix.md`.
 
 Still open for Android: headset-unplug was blocked from adb (protected broadcast), real
 phone audio routing was not available, and P1–P3 features (tag/lyrics editing,

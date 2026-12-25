@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.lilt.player.library.FLOATING_WIDTH_DEFAULT_DP
 import dev.lilt.player.library.clampFloatingFontSize
 import dev.lilt.player.library.clampFloatingWidthDp
+import dev.lilt.player.library.normalizeR1Accent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -22,13 +23,18 @@ fun normalizeStatsUnit(value: String?): String = when (value) {
 
 fun normalizeMinPlayPercent(value: Int): Int = value.coerceIn(1, 100)
 
+fun normalizeEqLayout(value: String?): String = if (value == "sliders") "sliders" else "faders"
+
 /** Small, local preferences. No account and no network. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("lilt_settings", Context.MODE_PRIVATE)
 
     val language: StateFlow<String> = MutableStateFlow(prefs.getString("language", "en") ?: "en")
     val theme: StateFlow<String> = MutableStateFlow(prefs.getString("theme", "dark") ?: "dark")
-    val accent: StateFlow<String> = MutableStateFlow(prefs.getString("accent", "ember") ?: "ember")
+    val accent: StateFlow<String> =
+        MutableStateFlow(normalizeR1Accent(prefs.getString("accent", "ember") ?: "ember"))
+    val eqLayout: StateFlow<String> =
+        MutableStateFlow(normalizeEqLayout(prefs.getString("eq_layout", "faders")))
     val themePack: StateFlow<String> =
         MutableStateFlow(prefs.getString("theme_pack", "classic") ?: "classic")
     val customThemeImage: StateFlow<String?> =
@@ -173,13 +179,21 @@ class SettingsStore(context: Context) {
     }
 
     fun setTheme(value: String) {
-        prefs.edit { putString("theme", value) }
-        (theme as MutableStateFlow).value = value
+        val cleaned = if (value in setOf("light", "dark", "black", "system", "day_night")) value else "dark"
+        prefs.edit { putString("theme", cleaned) }
+        (theme as MutableStateFlow).value = cleaned
     }
 
     fun setAccent(value: String) {
-        prefs.edit { putString("accent", value) }
-        (accent as MutableStateFlow).value = value
+        val cleaned = normalizeR1Accent(value)
+        prefs.edit { putString("accent", cleaned) }
+        (accent as MutableStateFlow).value = cleaned
+    }
+
+    fun setEqLayout(value: String) {
+        val cleaned = normalizeEqLayout(value)
+        prefs.edit { putString("eq_layout", cleaned) }
+        (eqLayout as MutableStateFlow).value = cleaned
     }
 
     fun setThemePack(value: String) {
