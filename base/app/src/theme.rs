@@ -63,40 +63,40 @@ impl Density {
     pub fn for_pack(pack: ThemePack) -> Self {
         match pack {
             ThemePack::Classic => Self {
-                item_gap: 10.0,
+                item_gap: 8.0,
                 button_pad: 11.0,
-                sidebar_w: 216.0,
-                content_pad: 24.0,
-            },
-            ThemePack::Genshin => Self {
-                item_gap: 11.0,
-                button_pad: 12.0,
-                sidebar_w: 216.0,
+                sidebar_w: 208.0,
                 content_pad: 26.0,
             },
+            ThemePack::Genshin => Self {
+                item_gap: 10.0,
+                button_pad: 12.0,
+                sidebar_w: 208.0,
+                content_pad: 28.0,
+            },
             ThemePack::Zzz => Self {
-                item_gap: 8.0,
-                button_pad: 10.0,
-                sidebar_w: 216.0,
-                content_pad: 20.0,
+                item_gap: 6.0,
+                button_pad: 9.0,
+                sidebar_w: 208.0,
+                content_pad: 18.0,
             },
             ThemePack::Neon => Self {
-                item_gap: 10.0,
+                item_gap: 9.0,
                 button_pad: 11.0,
-                sidebar_w: 216.0,
+                sidebar_w: 208.0,
                 content_pad: 24.0,
             },
             ThemePack::Soft => Self {
                 item_gap: 12.0,
                 button_pad: 12.0,
-                sidebar_w: 216.0,
-                content_pad: 28.0,
+                sidebar_w: 208.0,
+                content_pad: 32.0,
             },
             ThemePack::Custom => Self {
                 item_gap: 10.0,
                 button_pad: 11.0,
-                sidebar_w: 216.0,
-                content_pad: 24.0,
+                sidebar_w: 208.0,
+                content_pad: 28.0,
             },
         }
     }
@@ -110,147 +110,50 @@ pub struct Palette {
     pub radius_s: u8,
     pub radius_m: u8,
     pub radius_l: u8,
-    pub radius_cover: u8,
-    pub radius_card: u8,
-    pub radius_panel: u8,
     pub bg: Color32,
     pub bg_alt: Color32,
     pub sidebar: Color32,
     pub surface: Color32,
-    pub surface_low: Color32,
     pub surface_hi: Color32,
-    pub surface_highest: Color32,
     pub border: Color32,
     pub border_strong: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub faint: Color32,
-    pub secondary: Color32,
     pub accent: Color32,
     pub accent_hi: Color32,
     pub accent_lo: Color32,
     pub accent_soft: Color32,
     pub accent_dim: Color32,
     pub on_accent: Color32,
-    pub primary_container: Color32,
-    pub on_primary_container: Color32,
     pub good: Color32,
     pub warn: Color32,
     pub danger: Color32,
 }
 
-const fn rgb(hex: u32) -> Color32 {
-    Color32::from_rgb(
-        ((hex >> 16) & 0xFF) as u8,
-        ((hex >> 8) & 0xFF) as u8,
-        (hex & 0xFF) as u8,
-    )
-}
-
-/// Fractional opacity helper matching the prototype's `rgba(hex, alpha)` tokens.
-fn alpha_of(color: Color32, opacity: f32) -> Color32 {
-    with_alpha(color, (opacity * 255.0).round() as u8)
-}
-
-/// `(radius_s, radius_m, radius_l, radius_cover, radius_card, radius_panel)`.
-fn r1_radii(pack: ThemePack) -> (u8, u8, u8, u8, u8, u8) {
-    match pack {
-        ThemePack::Classic => (8, 12, 18, 16, 16, 20),
-        ThemePack::Genshin => (8, 12, 18, 14, 16, 20),
-        ThemePack::Zzz => (0, 2, 4, 0, 4, 6),
-        ThemePack::Neon => (10, 16, 24, 20, 20, 24),
-        ThemePack::Soft => (10, 16, 24, 20, 20, 26),
-        ThemePack::Custom => (10, 16, 22, 18, 18, 24),
-    }
-}
-
-/// Classic R1 gradient stops for the dark accents (`aMeta.hi` / `aMeta.lo`).
-fn accent_meta_hi_lo(accent: Accent) -> (Color32, Color32) {
-    match accent {
-        Accent::Ember => (rgb(0xF7C9A1), rgb(0xD08B57)),
-        Accent::Sage => (rgb(0xB9E4D3), rgb(0x6AA88E)),
-        Accent::Cobalt => (rgb(0xB5CBF5), rgb(0x5E88D2)),
-        Accent::Rose => (rgb(0xF3BFC8), rgb(0xC4687A)),
-        Accent::Gold => (rgb(0xF2D99E), rgb(0xBD9647)),
-        Accent::Violet => (rgb(0xD0C5FA), rgb(0x8A76D4)),
-    }
-}
-
-/// Unified six-accent table shared by PC and Android R1 (`r1Palette` `aMeta`).
 pub fn accent_color(accent: Accent, dark: bool) -> Color32 {
     if dark {
         match accent {
-            Accent::Ember => rgb(0xEAA574),
-            Accent::Sage => rgb(0x8ECDB4),
-            Accent::Cobalt => rgb(0x86ABEE),
-            Accent::Rose => rgb(0xE795A3),
-            Accent::Gold => rgb(0xDEBB6E),
-            Accent::Violet => rgb(0xB4A4F4),
+            Accent::Ember => Color32::from_rgb(0xEA, 0xA5, 0x74),
+            Accent::Sage => Color32::from_rgb(0x8E, 0xCD, 0xB4),
+            Accent::Rose => Color32::from_rgb(0xE7, 0x95, 0xA3),
+            Accent::Cobalt => Color32::from_rgb(0x86, 0xAB, 0xEE),
+            Accent::Gold => Color32::from_rgb(0xDE, 0xBB, 0x6E),
         }
     } else {
         match accent {
-            Accent::Ember => rgb(0xB7532E),
-            Accent::Sage => rgb(0x2F6F5C),
-            Accent::Cobalt => rgb(0x3B62A3),
-            Accent::Rose => rgb(0xA84462),
-            Accent::Gold => rgb(0x8A6518),
-            Accent::Violet => rgb(0x624BB0),
+            Accent::Ember => Color32::from_rgb(0xB7, 0x53, 0x2E),
+            Accent::Sage => Color32::from_rgb(0x40, 0x7D, 0x68),
+            Accent::Rose => Color32::from_rgb(0xAE, 0x48, 0x5C),
+            Accent::Cobalt => Color32::from_rgb(0x3B, 0x62, 0xA3),
+            Accent::Gold => Color32::from_rgb(0x95, 0x71, 0x24),
         }
     }
-}
-
-struct R1Surfaces {
-    bg: Color32,
-    bg_alt: Color32,
-    sidebar: Color32,
-    surface: Color32,
-    surface_low: Color32,
-    surface_hi: Color32,
-    surface_highest: Color32,
-    text: Color32,
-    muted: Color32,
-    faint: Color32,
-    secondary: Color32,
-    pack_accent: Option<Color32>,
-    on_accent: Option<Color32>,
 }
 
 impl Palette {
     pub fn new(mode: ThemeMode, accent: Accent, system_dark: bool, daylight: bool) -> Self {
-        Self::build_r1(
-            ThemePack::Classic,
-            mode,
-            accent,
-            system_dark,
-            daylight,
-        )
-    }
-
-    pub fn radius(&self, r: u8) -> CornerRadius {
-        CornerRadius::same(r)
-    }
-
-    /// Resolve an R1 skin on top of the Classic light/dark rules. Classic keeps
-    /// Light/Dark/Black/Day-Night/System (with `Black` polarity only on Classic);
-    /// named packs carry their own fixed polarity, surfaces, shape and density.
-    pub fn for_pack(
-        pack: ThemePack,
-        mode: ThemeMode,
-        accent: Accent,
-        system_dark: bool,
-        daylight: bool,
-    ) -> Self {
-        Self::build_r1(pack, mode, accent, system_dark, daylight)
-    }
-
-    fn build_r1(
-        pack: ThemePack,
-        mode: ThemeMode,
-        accent_choice: Accent,
-        system_dark: bool,
-        daylight: bool,
-    ) -> Self {
-        let classic_resolved = match mode {
+        let resolved = match mode {
             ThemeMode::Light => ThemeMode::Light,
             ThemeMode::Dark => ThemeMode::Dark,
             ThemeMode::Black => ThemeMode::Black,
@@ -269,229 +172,246 @@ impl Palette {
                 }
             }
         };
-        let resolved = match pack {
-            ThemePack::Classic => classic_resolved,
-            ThemePack::Genshin | ThemePack::Soft => ThemeMode::Light,
-            ThemePack::Zzz | ThemePack::Neon | ThemePack::Custom => ThemeMode::Dark,
-        };
         let dark = matches!(resolved, ThemeMode::Dark | ThemeMode::Black);
-        let is_black = pack == ThemePack::Classic && resolved == ThemeMode::Black;
-
-        let t = match pack {
-            ThemePack::Classic if is_black => R1Surfaces {
-                bg: rgb(0x050505),
-                bg_alt: rgb(0x020202),
-                sidebar: rgb(0x080808),
-                surface: rgb(0x0E0E10),
-                surface_low: rgb(0x0A0A0C),
-                surface_hi: rgb(0x17171B),
-                surface_highest: rgb(0x1E1E23),
-                text: rgb(0xF5F3EE),
-                muted: rgb(0xA6A8AE),
-                faint: rgb(0x858892),
-                secondary: rgb(0x8ECDB4),
-                pack_accent: None,
-                on_accent: None,
-            },
-            ThemePack::Classic if dark => R1Surfaces {
-                bg: rgb(0x0F1114),
-                bg_alt: rgb(0x0B0D10),
-                sidebar: rgb(0x12151A),
-                surface: rgb(0x171A20),
-                surface_low: rgb(0x13161B),
-                surface_hi: rgb(0x20252E),
-                surface_highest: rgb(0x272D38),
-                text: rgb(0xF5F3EE),
-                muted: rgb(0xA6A8AE),
-                faint: rgb(0x858892),
-                secondary: rgb(0x8ECDB4),
-                pack_accent: None,
-                on_accent: None,
-            },
-            ThemePack::Classic => R1Surfaces {
-                bg: rgb(0xF5F4F0),
-                bg_alt: rgb(0xEEEDE8),
-                sidebar: rgb(0xF0EFEA),
-                surface: rgb(0xFCFBF8),
-                surface_low: rgb(0xF7F6F2),
-                surface_hi: rgb(0xECEAE4),
-                surface_highest: rgb(0xE3E0D8),
-                text: rgb(0x1D2025),
-                muted: rgb(0x5B606A),
-                faint: rgb(0x6E737D),
-                secondary: rgb(0x3F7A67),
-                pack_accent: None,
-                on_accent: None,
-            },
-            ThemePack::Genshin => R1Surfaces {
-                bg: rgb(0xF3EDE2),
-                bg_alt: rgb(0xECE4D5),
-                sidebar: rgb(0xEFE7D9),
-                surface: rgb(0xFBF7EE),
-                surface_low: rgb(0xF7F1E6),
-                surface_hi: rgb(0xEFE5D3),
-                surface_highest: rgb(0xE7DAC3),
-                text: rgb(0x3D352B),
-                muted: rgb(0x655B4C),
-                faint: rgb(0x786C5B),
-                secondary: rgb(0xB89138),
-                pack_accent: Some(rgb(0x286E6A)),
-                on_accent: Some(rgb(0xFFFDF7)),
-            },
-            ThemePack::Zzz => R1Surfaces {
-                bg: rgb(0x14140F),
-                bg_alt: rgb(0x0D0D09),
-                sidebar: rgb(0x181812),
-                surface: rgb(0x1E1E18),
-                surface_low: rgb(0x181812),
-                surface_hi: rgb(0x282820),
-                surface_highest: rgb(0x323229),
-                text: rgb(0xF4F2E6),
-                muted: rgb(0xB5B19C),
-                faint: rgb(0x8C8878),
-                secondary: rgb(0xFF5A36),
-                pack_accent: Some(rgb(0xF5E04A)),
-                on_accent: Some(rgb(0x14140F)),
-            },
-            ThemePack::Neon => R1Surfaces {
-                bg: rgb(0x120E1C),
-                bg_alt: rgb(0x0B0812),
-                sidebar: rgb(0x161124),
-                surface: rgb(0x1C172B),
-                surface_low: rgb(0x171223),
-                surface_hi: rgb(0x28203E),
-                surface_highest: rgb(0x342A4D),
-                text: rgb(0xF6F3FF),
-                muted: rgb(0xB3ACC9),
-                faint: rgb(0x8F87A8),
-                secondary: rgb(0x45D6E8),
-                pack_accent: Some(rgb(0xF45BB6)),
-                on_accent: Some(rgb(0x1A0F18)),
-            },
-            ThemePack::Soft => R1Surfaces {
-                bg: rgb(0xF7F6F2),
-                bg_alt: rgb(0xEFEEE8),
-                sidebar: rgb(0xF2F1EC),
-                surface: rgb(0xFDFCFA),
-                surface_low: rgb(0xF8F7F3),
-                surface_hi: rgb(0xECEAE3),
-                surface_highest: rgb(0xE2DFD5),
-                text: rgb(0x333840),
-                muted: rgb(0x5E6470),
-                faint: rgb(0x737985),
-                secondary: rgb(0xC69464),
-                pack_accent: Some(rgb(0x4F7A63)),
-                on_accent: Some(rgb(0xFFFFFF)),
-            },
-            ThemePack::Custom => R1Surfaces {
-                bg: rgb(0x10161E),
-                bg_alt: rgb(0x0B1017),
-                sidebar: rgb(0x121A24),
-                surface: rgb(0x17212D),
-                surface_low: rgb(0x141D28),
-                surface_hi: rgb(0x22303F),
-                surface_highest: rgb(0x2B3B4E),
-                text: rgb(0xF6F4EE),
-                muted: rgb(0xB8C1CC),
-                faint: rgb(0x99A5B4),
-                secondary: rgb(0x7FD6C3),
-                pack_accent: None,
-                on_accent: None,
-            },
+        let accent_choice = accent;
+        let accent = accent_color(accent, dark);
+        // The prototype's ember gradient is intentionally warmer than a plain
+        // white/black mix. Other accents derive the same two stops so every
+        // theme keeps the same "lit from above" play button.
+        let (accent_hi, accent_lo) = match (accent_choice, resolved) {
+            (Accent::Ember, ThemeMode::Light) => (
+                Color32::from_rgb(0xD9, 0x86, 0x68),
+                Color32::from_rgb(0x8E, 0x3D, 0x22),
+            ),
+            (Accent::Ember, _) => (
+                Color32::from_rgb(0xF7, 0xC9, 0xA1),
+                Color32::from_rgb(0xD0, 0x8B, 0x57),
+            ),
+            (_, ThemeMode::Light) => (
+                mix(accent, Color32::WHITE, 0.26),
+                mix(accent, Color32::BLACK, 0.22),
+            ),
+            _ => (
+                mix(accent, Color32::WHITE, 0.34),
+                mix(accent, Color32::BLACK, 0.20),
+            ),
         };
-
-        let surface = t.surface;
-        let raw_accent = t.pack_accent.unwrap_or_else(|| accent_color(accent_choice, dark));
-        let accent = ensure_contrast(raw_accent, surface, 4.5);
-        let on_accent = match t.on_accent {
-            Some(preferred) if contrast_ratio(preferred, accent) >= 4.5 => preferred,
-            _ => on_accent_ink(accent),
-        };
-
-        let (meta_hi, meta_lo) = accent_meta_hi_lo(accent_choice);
-        let (accent_hi, accent_lo) = if pack == ThemePack::Classic {
-            if dark {
-                (meta_hi, meta_lo)
-            } else {
-                (mix(accent, Color32::WHITE, 0.18), mix(accent, Color32::BLACK, 0.16))
-            }
-        } else {
-            (mix(accent, Color32::WHITE, 0.22), mix(accent, Color32::BLACK, 0.2))
-        };
-
-        let primary_container = alpha_of(accent, if dark { 0.22 } else { 0.16 });
-        let container_bg = composite_on(primary_container, surface);
-        let on_primary_container = ensure_contrast(
-            if dark {
-                mix(accent, Color32::WHITE, 0.45)
-            } else {
-                accent
+        match resolved {
+            ThemeMode::Light => Palette {
+                dark: false,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
+                bg: Color32::from_rgb(0xF6, 0xF2, 0xEA),
+                bg_alt: Color32::from_rgb(0xEF, 0xE9, 0xDE),
+                sidebar: Color32::from_rgb(0xF1, 0xEC, 0xE3),
+                surface: Color32::from_rgb(0xFB, 0xF8, 0xF2),
+                surface_hi: Color32::from_rgb(0xEF, 0xE9, 0xDE),
+                border: Color32::from_rgb(0xDC, 0xD3, 0xC4),
+                border_strong: Color32::from_rgb(0xC9, 0xBD, 0xA9),
+                text: Color32::from_rgb(0x1E, 0x1A, 0x16),
+                // Both secondary text tokens keep WCAG AA for normal text on
+                // the page and card fills: muted >= 6:1, faint >= 4.5:1.
+                muted: Color32::from_rgb(0x5D, 0x55, 0x4D),
+                faint: Color32::from_rgb(0x70, 0x69, 0x60),
+                accent,
+                accent_hi,
+                accent_lo,
+                accent_soft: with_alpha(accent, 26),
+                accent_dim: with_alpha(accent, 12),
+                on_accent: Color32::from_rgb(0xFF, 0xF8, 0xF0),
+                good: Color32::from_rgb(0x3F, 0x6E, 0x58),
+                warn: Color32::from_rgb(0x8A, 0x64, 0x13),
+                danger: Color32::from_rgb(0xA8, 0x4A, 0x44),
             },
-            container_bg,
-            4.5,
-        );
-
-        // Secondary text stays legible on page, card and raised fills, with
-        // `muted` keeping its >= 6:1 floor and `faint` above `muted` contrast.
-        let text_bgs = [t.bg, surface, t.surface_hi];
-        let muted = ensure_contrast_on_all(t.muted, &text_bgs, 6.0);
-        let faint = ensure_contrast_on_all(t.faint, &text_bgs, 4.6);
-
-        let ink = rgb(0x1D2025);
-        let border = if dark {
-            alpha_of(t.text, if pack == ThemePack::Zzz { 0.22 } else { 0.085 })
-        } else if pack == ThemePack::Genshin {
-            rgb(0xDED3BD)
-        } else {
-            alpha_of(ink, 0.11)
-        };
-        let border_strong = if dark {
-            alpha_of(t.text, if pack == ThemePack::Zzz { 0.42 } else { 0.18 })
-        } else if pack == ThemePack::Genshin {
-            rgb(0xC9B99A)
-        } else {
-            alpha_of(ink, 0.20)
-        };
-
-        let (radius_s, radius_m, radius_l, radius_cover, radius_card, radius_panel) =
-            r1_radii(pack);
-        let good = if dark { rgb(0x8FD6A0) } else { rgb(0x2F7A52) };
-
-        Palette {
-            dark,
-            pack,
-            density: Density::for_pack(pack),
-            radius_s,
-            radius_m,
-            radius_l,
-            radius_cover,
-            radius_card,
-            radius_panel,
-            bg: t.bg,
-            bg_alt: t.bg_alt,
-            sidebar: t.sidebar,
-            surface,
-            surface_low: t.surface_low,
-            surface_hi: t.surface_hi,
-            surface_highest: t.surface_highest,
-            border,
-            border_strong,
-            text: t.text,
-            muted,
-            faint,
-            secondary: t.secondary,
-            accent,
-            accent_hi,
-            accent_lo,
-            accent_soft: alpha_of(accent, if dark { 0.17 } else { 0.13 }),
-            accent_dim: alpha_of(accent, if dark { 0.08 } else { 0.06 }),
-            on_accent,
-            primary_container,
-            on_primary_container,
-            good: ensure_contrast(good, surface, 4.5),
-            warn: if dark { rgb(0xF0C36A) } else { rgb(0x8A6413) },
-            danger: if dark { rgb(0xF28B8B) } else { rgb(0xB43434) },
+            ThemeMode::Black => Palette {
+                dark: true,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
+                bg: Color32::from_rgb(0x03, 0x03, 0x03),
+                bg_alt: Color32::from_rgb(0x00, 0x00, 0x00),
+                sidebar: Color32::from_rgb(0x00, 0x00, 0x00),
+                surface: Color32::from_rgb(0x0A, 0x09, 0x08),
+                surface_hi: Color32::from_rgb(0x14, 0x11, 0x10),
+                border: Color32::from_rgb(0x21, 0x1D, 0x1A),
+                border_strong: Color32::from_rgb(0x30, 0x2A, 0x26),
+                text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
+                muted: Color32::from_rgb(0x9B, 0x92, 0x86),
+                faint: Color32::from_rgb(0x80, 0x79, 0x70),
+                accent,
+                accent_hi,
+                accent_lo,
+                accent_soft: with_alpha(accent, 30),
+                accent_dim: with_alpha(accent, 14),
+                on_accent: Color32::from_rgb(0x1C, 0x14, 0x10),
+                good: Color32::from_rgb(0x8E, 0xCD, 0xB4),
+                warn: Color32::from_rgb(0xD9, 0xAE, 0x66),
+                danger: Color32::from_rgb(0xE7, 0x95, 0x95),
+            },
+            _ => Palette {
+                dark: true,
+                pack: ThemePack::Classic,
+                density: Density::for_pack(ThemePack::Classic),
+                radius_s: 6,
+                radius_m: 8,
+                radius_l: 14,
+                bg: Color32::from_rgb(0x0B, 0x0A, 0x09),
+                bg_alt: Color32::from_rgb(0x08, 0x07, 0x06),
+                sidebar: Color32::from_rgb(0x0B, 0x0A, 0x09),
+                surface: Color32::from_rgb(0x13, 0x11, 0x10),
+                surface_hi: Color32::from_rgb(0x1B, 0x18, 0x16),
+                border: Color32::from_rgb(0x26, 0x22, 0x20),
+                border_strong: Color32::from_rgb(0x35, 0x30, 0x2C),
+                text: Color32::from_rgb(0xF8, 0xF3, 0xEA),
+                muted: Color32::from_rgb(0xA3, 0x9A, 0x8E),
+                faint: Color32::from_rgb(0x84, 0x7D, 0x73),
+                accent,
+                accent_hi,
+                accent_lo,
+                accent_soft: with_alpha(accent, 30),
+                accent_dim: with_alpha(accent, 14),
+                on_accent: Color32::from_rgb(0x1C, 0x14, 0x10),
+                good: Color32::from_rgb(0x8E, 0xCD, 0xB4),
+                warn: Color32::from_rgb(0xD9, 0xAE, 0x66),
+                danger: Color32::from_rgb(0xE7, 0x95, 0x95),
+            },
         }
+    }
+
+    pub fn radius(&self, r: u8) -> CornerRadius {
+        CornerRadius::same(r)
+    }
+
+    /// Resolve a named skin on top of the Classic light/dark rules. Classic
+    /// keeps the existing ThemeMode + Accent behaviour untouched; the five
+    /// named packs carry their own fixed palette, shape and density.
+    pub fn for_pack(
+        pack: ThemePack,
+        mode: ThemeMode,
+        accent: Accent,
+        system_dark: bool,
+        daylight: bool,
+    ) -> Self {
+        let mut palette = Self::new(mode, accent, system_dark, daylight);
+        palette.pack = pack;
+        palette.density = Density::for_pack(pack);
+        match pack {
+            ThemePack::Classic => {}
+            ThemePack::Genshin => {
+                palette.dark = false;
+                palette.radius_s = 8;
+                palette.radius_m = 14;
+                palette.radius_l = 22;
+                palette.bg = Color32::from_rgb(0xF2, 0xEC, 0xE0);
+                palette.bg_alt = Color32::from_rgb(0xED, 0xE5, 0xD6);
+                palette.sidebar = Color32::from_rgb(0xF1, 0xE9, 0xDA);
+                palette.surface = Color32::from_rgb(0xFA, 0xF6, 0xEE);
+                palette.surface_hi = Color32::from_rgb(0xF3, 0xEC, 0xDD);
+                palette.border = Color32::from_rgb(0xDE, 0xD3, 0xBD);
+                palette.border_strong = Color32::from_rgb(0xC9, 0xB9, 0x9A);
+                palette.text = Color32::from_rgb(0x4A, 0x3F, 0x33);
+                palette.muted = Color32::from_rgb(0x5E, 0x53, 0x45);
+                palette.faint = Color32::from_rgb(0x73, 0x66, 0x56);
+                palette.accent = Color32::from_rgb(0x28, 0x6E, 0x6A);
+                palette.accent_hi = Color32::from_rgb(0x3F, 0x9F, 0x9A);
+                palette.accent_lo = Color32::from_rgb(0x1F, 0x5A, 0x57);
+                palette.on_accent = Color32::from_rgb(0xFF, 0xFD, 0xF7);
+                palette.good = Color32::from_rgb(0x3F, 0x6E, 0x58);
+                palette.warn = Color32::from_rgb(0x8A, 0x64, 0x13);
+                palette.danger = Color32::from_rgb(0xA8, 0x4A, 0x44);
+                palette.accent_soft = with_alpha(palette.accent, 26);
+                palette.accent_dim = with_alpha(palette.accent, 12);
+            }
+            ThemePack::Zzz => {
+                palette.dark = true;
+                palette.radius_s = 0;
+                palette.radius_m = 0;
+                palette.radius_l = 0;
+                palette.bg = Color32::from_rgb(0x14, 0x14, 0x0F);
+                palette.bg_alt = Color32::from_rgb(0x0F, 0x0F, 0x0B);
+                palette.sidebar = Color32::from_rgb(0x17, 0x17, 0x0F);
+                palette.surface = Color32::from_rgb(0x1E, 0x1E, 0x18);
+                palette.surface_hi = Color32::from_rgb(0x26, 0x26, 0x1E);
+                palette.border = Color32::from_rgb(0x3A, 0x3A, 0x30);
+                palette.border_strong = Color32::from_rgb(0x55, 0x55, 0x4A);
+                palette.text = Color32::from_rgb(0xF4, 0xF2, 0xE6);
+                palette.muted = Color32::from_rgb(0xA9, 0xA5, 0x8F);
+                palette.faint = Color32::from_rgb(0x89, 0x87, 0x77);
+                palette.accent = Color32::from_rgb(0xF5, 0xE0, 0x4A);
+                palette.accent_hi = Color32::from_rgb(0xFF, 0xF2, 0x7A);
+                palette.accent_lo = Color32::from_rgb(0xC9, 0xB7, 0x2E);
+                palette.on_accent = Color32::from_rgb(0x14, 0x14, 0x0F);
+                palette.good = Color32::from_rgb(0x8F, 0xD6, 0xA0);
+                palette.warn = Color32::from_rgb(0xF5, 0xA6, 0x23);
+                palette.danger = Color32::from_rgb(0xFF, 0x5A, 0x36);
+                palette.accent_soft = with_alpha(palette.accent, 36);
+                palette.accent_dim = with_alpha(palette.accent, 18);
+            }
+            ThemePack::Neon => {
+                palette.dark = true;
+                palette.radius_s = 12;
+                palette.radius_m = 20;
+                palette.radius_l = 28;
+                palette.bg = Color32::from_rgb(0x14, 0x10, 0x1F);
+                palette.bg_alt = Color32::from_rgb(0x0F, 0x0C, 0x18);
+                palette.sidebar = Color32::from_rgb(0x16, 0x11, 0x22);
+                palette.surface = Color32::from_rgb(0x1E, 0x19, 0x30);
+                palette.surface_hi = Color32::from_rgb(0x27, 0x20, 0x40);
+                palette.border = Color32::from_rgb(0x3B, 0x35, 0x50);
+                palette.border_strong = Color32::from_rgb(0x5A, 0x4F, 0x78);
+                palette.text = Color32::from_rgb(0xF0, 0xEE, 0xF8);
+                palette.muted = Color32::from_rgb(0x9F, 0x99, 0xB9);
+                palette.faint = Color32::from_rgb(0x87, 0x82, 0x9D);
+                palette.accent = Color32::from_rgb(0xF4, 0x5B, 0xB6);
+                palette.accent_hi = Color32::from_rgb(0xFF, 0x8E, 0xD0);
+                palette.accent_lo = Color32::from_rgb(0xC4, 0x3A, 0x8E);
+                palette.on_accent = Color32::from_rgb(0x1A, 0x0F, 0x18);
+                palette.good = Color32::from_rgb(0x6E, 0xE7, 0xB7);
+                palette.warn = Color32::from_rgb(0xFB, 0xBF, 0x24);
+                palette.danger = Color32::from_rgb(0xFB, 0x71, 0x85);
+                palette.accent_soft = with_alpha(palette.accent, 36);
+                palette.accent_dim = with_alpha(palette.accent, 18);
+            }
+            ThemePack::Soft => {
+                palette.dark = false;
+                palette.radius_s = 10;
+                palette.radius_m = 18;
+                palette.radius_l = 26;
+                palette.bg = Color32::from_rgb(0xF7, 0xF6, 0xF2);
+                palette.bg_alt = Color32::from_rgb(0xF1, 0xF0, 0xEA);
+                palette.sidebar = Color32::from_rgb(0xF3, 0xF2, 0xED);
+                palette.surface = Color32::from_rgb(0xFD, 0xFC, 0xFA);
+                palette.surface_hi = Color32::from_rgb(0xF2, 0xF0, 0xE9);
+                palette.border = Color32::from_rgb(0xE6, 0xE3, 0xDC);
+                palette.border_strong = Color32::from_rgb(0xD5, 0xD0, 0xC5);
+                palette.text = Color32::from_rgb(0x3C, 0x41, 0x49);
+                palette.muted = Color32::from_rgb(0x54, 0x5A, 0x63);
+                palette.faint = Color32::from_rgb(0x68, 0x6D, 0x75);
+                palette.accent = Color32::from_rgb(0x4F, 0x7A, 0x63);
+                palette.accent_hi = Color32::from_rgb(0x7F, 0xA8, 0x8F);
+                palette.accent_lo = Color32::from_rgb(0x3F, 0x66, 0x50);
+                palette.on_accent = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+                palette.good = Color32::from_rgb(0x4E, 0x8B, 0x6A);
+                palette.warn = Color32::from_rgb(0xA6, 0x7C, 0x2E);
+                palette.danger = Color32::from_rgb(0xB2, 0x54, 0x54);
+                palette.accent_soft = with_alpha(palette.accent, 30);
+                palette.accent_dim = with_alpha(palette.accent, 14);
+            }
+            ThemePack::Custom => {
+                // Custom keeps the Soft shell until the wallpaper palette is
+                // wired; the image layer and extracted tint arrive in M3.
+                let mut soft = Self::for_pack(ThemePack::Soft, mode, accent, system_dark, daylight);
+                soft.pack = ThemePack::Custom;
+                soft.density = Density::for_pack(ThemePack::Custom);
+                return soft;
+            }
+        }
+        palette
     }
 
     pub fn stroke(&self, width: f32) -> Stroke {
@@ -543,149 +463,30 @@ pub fn contrast_ratio(foreground: Color32, background: Color32) -> f32 {
     (first.max(second) + 0.05) / (first.min(second) + 0.05)
 }
 
-fn opaque_rgb(color: Color32) -> Color32 {
-    let [r, g, b, _] = color.to_srgba_unmultiplied();
-    Color32::from_rgb(r, g, b)
-}
-
-/// Composites a (possibly translucent) `foreground` over `background` using
-/// Porter-Duff source-over on `Color32`'s premultiplied channels. The result
-/// over an opaque `background` is the exact opaque colour the screen shows.
-pub fn composite_on(foreground: Color32, background: Color32) -> Color32 {
-    let inv_alpha = 1.0 - foreground.a() as f32 / 255.0;
-    let channel = |f: u8, b: u8| (f as f32 + b as f32 * inv_alpha).round().clamp(0.0, 255.0) as u8;
-    let out_a = (foreground.a() as f32 + background.a() as f32 * inv_alpha)
-        .round()
-        .clamp(0.0, 255.0) as u8;
-    Color32::from_rgba_premultiplied(
-        channel(foreground.r(), background.r()),
-        channel(foreground.g(), background.g()),
-        channel(foreground.b(), background.b()),
-        out_a,
-    )
-}
-
-/// Best-contrast ink for icons/glyphs on an accent fill: R1 `#1C1410` or `#FFF8F0`.
-pub fn on_accent_ink(accent: Color32) -> Color32 {
-    let dark_ink = rgb(0x1C1410);
-    let light_ink = rgb(0xFFF8F0);
-    if contrast_ratio(dark_ink, accent) >= contrast_ratio(light_ink, accent) {
-        dark_ink
-    } else {
-        light_ink
-    }
-}
-
-/// Nudges `color` toward whichever of `#FFFFFF` / `#000000` can reach a higher
-/// maximum contrast on `background`, via binary search (~28 steps) for the
-/// smallest mix factor that reaches `min_ratio`. Already-compliant colours are
-/// returned unchanged. If even pure ink cannot reach `min_ratio`, returns the
-/// pure ink with the highest achievable contrast.
-pub fn ensure_contrast(color: Color32, background: Color32, min_ratio: f32) -> Color32 {
-    let color = opaque_rgb(color);
-    let background = opaque_rgb(background);
-    if contrast_ratio(color, background) >= min_ratio {
-        return color;
-    }
-    let white = Color32::WHITE;
-    let black = Color32::BLACK;
-    let target = if contrast_ratio(white, background) >= contrast_ratio(black, background) {
-        white
-    } else {
-        black
-    };
-    if contrast_ratio(target, background) < min_ratio {
-        return target;
-    }
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..28 {
-        let mid = (lo + hi) * 0.5;
-        if contrast_ratio(mix(color, target, mid), background) >= min_ratio {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    mix(color, target, hi)
-}
-
-/// Multi-background counterpart of [`ensure_contrast`]: finds the minimum mix
-/// toward white or black that clears `min_ratio` on every background in
-/// `backgrounds`. Used for secondary text and wallpaper-derived tokens so they
-/// stay readable on both the page and card fills.
-fn ensure_contrast_on_all(
-    color: Color32,
-    backgrounds: &[Color32],
-    min_ratio: f32,
-) -> Color32 {
-    let color = opaque_rgb(color);
-    let backgrounds: Vec<Color32> = backgrounds.iter().map(|bg| opaque_rgb(*bg)).collect();
+/// Pushes a secondary text colour toward the theme ink until it clears
+/// `target` against every supplied background. Wallpaper palettes are derived
+/// from arbitrary user images, so their muted/faint tokens cannot be fixed
+/// constants: this keeps the same visual weight as the named packs while
+/// guaranteeing readable normal text.
+fn readable_text(color: Color32, ink: Color32, backgrounds: &[Color32], target: f32) -> Color32 {
     let clears = |candidate: Color32| {
         backgrounds
             .iter()
-            .all(|background| contrast_ratio(candidate, *background) >= min_ratio)
+            .all(|background| contrast_ratio(candidate, *background) >= target)
     };
     if clears(color) {
         return color;
     }
-    let min_ratio_for = |target: Color32| {
-        backgrounds
-            .iter()
-            .map(|background| contrast_ratio(target, *background))
-            .fold(f32::INFINITY, f32::min)
-    };
-    let white = Color32::WHITE;
-    let black = Color32::BLACK;
-    let target = if min_ratio_for(white) >= min_ratio_for(black) {
-        white
-    } else {
-        black
-    };
-    if !clears(target) {
-        return target;
-    }
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..28 {
-        let mid = (lo + hi) * 0.5;
-        if clears(mix(color, target, mid)) {
-            hi = mid;
+    let (mut low, mut high) = (0.0_f32, 1.0_f32);
+    for _ in 0..24 {
+        let mid = (low + high) * 0.5;
+        if clears(mix(color, ink, mid)) {
+            high = mid;
         } else {
-            lo = mid;
+            low = mid;
         }
     }
-    mix(color, target, hi)
-}
-
-/// Ensures a wallpaper accent keeps at least 4.5:1 against `backgrounds` and
-/// against its own `on_accent` ink while shifting its hue as little as possible.
-fn wallpaper_safe_accent(accent: Color32, backgrounds: &[Color32]) -> Color32 {
-    let base = opaque_rgb(accent);
-    let ok = |candidate: Color32| {
-        backgrounds
-            .iter()
-            .all(|bg| contrast_ratio(candidate, *bg) >= 4.5)
-            && contrast_ratio(on_accent_ink(candidate), candidate) >= 4.5
-    };
-    if ok(base) {
-        return base;
-    }
-    const STEPS: u32 = 64;
-    let mut best: Option<(u32, Color32)> = None;
-    for target in [Color32::WHITE, Color32::BLACK] {
-        for step in 1..=STEPS {
-            let candidate = mix(base, target, step as f32 / STEPS as f32);
-            if ok(candidate) {
-                if best.map_or(true, |(best_step, _)| step < best_step) {
-                    best = Some((step, candidate));
-                }
-                break;
-            }
-        }
-    }
-    match best {
-        Some((_, color)) => color,
-        None => ensure_contrast_on_all(base, backgrounds, 4.5),
-    }
+    mix(color, ink, high)
 }
 
 pub fn display_font(size: f32) -> FontId {
@@ -1124,88 +925,46 @@ pub fn palette_from_wallpaper(pixels: &[u8]) -> Option<Palette> {
         },
         0.06,
     );
-    let dark = !light;
-    let bg_alt = if dark {
-        mix(bg, Color32::BLACK, 0.18)
-    } else {
-        mix(bg, Color32::BLACK, 0.04)
-    };
-    let surface_low = mix(surface, bg, if dark { 0.5 } else { 0.35 });
-    let surface_highest = mix(
-        surface_hi,
-        if dark { Color32::WHITE } else { Color32::BLACK },
-        if dark { 0.05 } else { 0.035 },
-    );
     // The derived wallpaper palette has no hand-picked secondary tokens, so
     // clamp them to the same readability floor as the named packs.
-    let text_bgs = [bg, surface, surface_hi];
-    let muted = ensure_contrast_on_all(mix(text, bg, 0.42), &text_bgs, 6.0);
-    let faint = ensure_contrast_on_all(mix(text, bg, 0.62), &text_bgs, 4.6);
-    let accent = wallpaper_safe_accent(accent, &[bg, surface]);
-    let primary_container = alpha_of(accent, if dark { 0.22 } else { 0.16 });
-    let container_bg = composite_on(primary_container, surface);
-    let on_primary_container = ensure_contrast(
-        if dark {
-            mix(accent, Color32::WHITE, 0.45)
-        } else {
-            accent
-        },
-        container_bg,
-        4.5,
-    );
-    let (radius_s, radius_m, radius_l, radius_cover, radius_card, radius_panel) =
-        r1_radii(ThemePack::Custom);
-    let good = if dark { rgb(0x8FD6A0) } else { rgb(0x2F7A52) };
+    let muted = readable_text(mix(text, bg, 0.42), text, &[bg, surface, surface_hi], 6.0);
+    let faint = readable_text(mix(text, bg, 0.62), text, &[bg, surface, surface_hi], 4.5);
     Some(Palette {
-        dark,
+        dark: !light,
         pack: ThemePack::Custom,
         density: Density::for_pack(ThemePack::Custom),
-        radius_s,
-        radius_m,
-        radius_l,
-        radius_cover,
-        radius_card,
-        radius_panel,
+        radius_s: 10,
+        radius_m: 18,
+        radius_l: 26,
         bg,
-        bg_alt,
+        bg_alt: mix(bg, Color32::BLACK, 0.18),
         sidebar,
         surface,
-        surface_low,
         surface_hi,
-        surface_highest,
-        border: if dark {
-            alpha_of(text, 0.085)
-        } else {
-            alpha_of(rgb(0x1D2025), 0.11)
-        },
-        border_strong: if dark {
-            alpha_of(text, 0.18)
-        } else {
-            alpha_of(rgb(0x1D2025), 0.20)
-        },
+        border: mix(surface, text, 0.14),
+        border_strong: mix(surface, text, 0.26),
         text,
         muted,
         faint,
-        secondary: mix(cover.glow, text, 0.18),
         accent,
-        accent_hi: if dark {
-            mix(accent, Color32::WHITE, 0.22)
+        accent_hi: mix(accent, Color32::WHITE, 0.28),
+        accent_lo: mix(accent, Color32::BLACK, 0.20),
+        accent_soft: with_alpha(accent, 34),
+        accent_dim: with_alpha(accent, 16),
+        on_accent: if {
+            let l = (0.2126 * accent.r() as f32
+                + 0.7152 * accent.g() as f32
+                + 0.0722 * accent.b() as f32)
+                / 255.0;
+            l > 0.55
+        } {
+            Color32::from_rgb(0x1A, 0x16, 0x12)
         } else {
-            mix(accent, Color32::WHITE, 0.18)
+            Color32::from_rgb(0xFF, 0xFD, 0xF8)
         },
-        accent_lo: if dark {
-            mix(accent, Color32::BLACK, 0.2)
-        } else {
-            mix(accent, Color32::BLACK, 0.16)
-        },
-        accent_soft: alpha_of(accent, if dark { 0.17 } else { 0.13 }),
-        accent_dim: alpha_of(accent, if dark { 0.08 } else { 0.06 }),
-        on_accent: on_accent_ink(accent),
-        primary_container,
-        on_primary_container,
-        good: ensure_contrast(good, surface, 4.5),
-        warn: if dark { rgb(0xF0C36A) } else { rgb(0x8A6413) },
-        danger: if dark { rgb(0xF28B8B) } else { rgb(0xB43434) },
+        good: Color32::from_rgb(0x6F, 0xC2, 0x92),
+        warn: Color32::from_rgb(0xDD, 0xAE, 0x5A),
+        danger: Color32::from_rgb(0xE0, 0x7A, 0x6E),
     })
 }
 
@@ -1331,314 +1090,6 @@ mod tests {
                 assert!(contrast_ratio(palette.muted, background) >= 6.0);
                 assert!(contrast_ratio(palette.faint, background) >= 4.5);
             }
-        }
-    }
-
-    #[test]
-    fn accent_color_matches_r1_hex_table() {
-        let expected_dark = [
-            (Accent::Ember, 0xEAA574),
-            (Accent::Sage, 0x8ECDB4),
-            (Accent::Cobalt, 0x86ABEE),
-            (Accent::Rose, 0xE795A3),
-            (Accent::Gold, 0xDEBB6E),
-            (Accent::Violet, 0xB4A4F4),
-        ];
-        let expected_light = [
-            (Accent::Ember, 0xB7532E),
-            (Accent::Sage, 0x2F6F5C),
-            (Accent::Cobalt, 0x3B62A3),
-            (Accent::Rose, 0xA84462),
-            (Accent::Gold, 0x8A6518),
-            (Accent::Violet, 0x624BB0),
-        ];
-        for (accent, hex) in expected_dark {
-            assert_eq!(accent_color(accent, true), rgb(hex), "{accent:?} dark");
-        }
-        for (accent, hex) in expected_light {
-            assert_eq!(accent_color(accent, false), rgb(hex), "{accent:?} light");
-        }
-    }
-
-    #[test]
-    fn r1_palette_contrast_matrix() {
-        let modes = [
-            (ThemeMode::Light, false, true),
-            (ThemeMode::Dark, false, true),
-            (ThemeMode::Black, false, true),
-            (ThemeMode::DayNight, false, true),
-            (ThemeMode::DayNight, false, false),
-            (ThemeMode::System, true, true),
-            (ThemeMode::System, false, false),
-        ];
-        for pack in ThemePack::ALL {
-            for (mode, system_dark, daylight) in modes {
-                for accent_choice in Accent::ALL {
-                    let p = Palette::for_pack(pack, mode, accent_choice, system_dark, daylight);
-                    let ctx = format!("{pack:?} {mode:?} (sd={system_dark}, dl={daylight}) {accent_choice:?}");
-                    assert_eq!(p.pack, pack, "{ctx}");
-                    assert!(
-                        contrast_ratio(p.accent, p.surface) >= 4.5,
-                        "{ctx}: accent {:?} on surface {:?} = {:.2}",
-                        p.accent,
-                        p.surface,
-                        contrast_ratio(p.accent, p.surface)
-                    );
-                    for bg in [p.surface, p.bg, p.surface_hi] {
-                        assert!(
-                            contrast_ratio(p.muted, bg) >= 4.5,
-                            "{ctx}: muted on {bg:?} = {:.2}",
-                            contrast_ratio(p.muted, bg)
-                        );
-                        assert!(
-                            contrast_ratio(p.faint, bg) >= 4.5,
-                            "{ctx}: faint on {bg:?} = {:.2}",
-                            contrast_ratio(p.faint, bg)
-                        );
-                    }
-                    assert!(
-                        contrast_ratio(p.muted, p.surface) >= 6.0
-                            && contrast_ratio(p.muted, p.bg) >= 6.0,
-                        "{ctx}: muted keeps its 6:1 floor"
-                    );
-                    assert!(
-                        contrast_ratio(p.text, p.surface) >= 7.0,
-                        "{ctx}: text on surface = {:.2}",
-                        contrast_ratio(p.text, p.surface)
-                    );
-                    assert!(
-                        contrast_ratio(p.on_accent, p.accent) >= 4.5,
-                        "{ctx}: on_accent {:?} on accent {:?} = {:.2}",
-                        p.on_accent,
-                        p.accent,
-                        contrast_ratio(p.on_accent, p.accent)
-                    );
-                    assert!(
-                        contrast_ratio(p.good, p.surface) >= 4.5,
-                        "{ctx}: good on surface = {:.2}",
-                        contrast_ratio(p.good, p.surface)
-                    );
-                    let container_bg = composite_on(p.primary_container, p.surface);
-                    assert!(
-                        contrast_ratio(p.on_primary_container, container_bg) >= 4.5,
-                        "{ctx}: on_primary_container on container = {:.2}",
-                        contrast_ratio(p.on_primary_container, container_bg)
-                    );
-
-                    if pack == ThemePack::Classic {
-                        match mode {
-                            ThemeMode::Light => {
-                                assert!(!p.dark, "{ctx}: Classic light must not be dark")
-                            }
-                            ThemeMode::Dark => {
-                                assert!(p.dark && p.bg == rgb(0x0F1114), "{ctx}: Classic dark bg")
-                            }
-                            ThemeMode::Black => {
-                                assert!(p.dark && p.bg == rgb(0x050505), "{ctx}: Classic black bg")
-                            }
-                            ThemeMode::DayNight => assert_eq!(p.dark, !daylight, "{ctx}: DayNight"),
-                            ThemeMode::System => assert_eq!(p.dark, system_dark, "{ctx}: System"),
-                        }
-                    } else {
-                        assert_eq!(p.dark, pack.fixed_dark().unwrap(), "{ctx}: fixed polarity");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn r1_palette_matches_exact_tokens_and_shapes() {
-        let dark = Palette::new(ThemeMode::Dark, Accent::Ember, false, true);
-        assert_eq!(dark.pack, ThemePack::Classic);
-        assert_eq!(dark.bg, rgb(0x0F1114));
-        assert_eq!(dark.bg_alt, rgb(0x0B0D10));
-        assert_eq!(dark.sidebar, rgb(0x12151A));
-        assert_eq!(dark.surface, rgb(0x171A20));
-        assert_eq!(dark.surface_low, rgb(0x13161B));
-        assert_eq!(dark.surface_hi, rgb(0x20252E));
-        assert_eq!(dark.surface_highest, rgb(0x272D38));
-        assert_eq!(dark.text, rgb(0xF5F3EE));
-        assert_eq!(dark.secondary, rgb(0x8ECDB4));
-        assert_eq!(dark.accent, rgb(0xEAA574));
-        assert_eq!(dark.accent_hi, rgb(0xF7C9A1));
-        assert_eq!(dark.accent_lo, rgb(0xD08B57));
-        assert_eq!(
-            (dark.radius_s, dark.radius_m, dark.radius_l),
-            (8, 12, 18)
-        );
-        assert_eq!(
-            (dark.radius_cover, dark.radius_card, dark.radius_panel),
-            (16, 16, 20)
-        );
-        assert_eq!(dark.density.item_gap, 10.0);
-        assert_eq!(dark.density.content_pad, 24.0);
-        assert_eq!(dark.density.sidebar_w, 216.0);
-
-        let black = Palette::new(ThemeMode::Black, Accent::Violet, false, false);
-        assert_eq!(black.bg, rgb(0x050505));
-        assert_eq!(black.bg_alt, rgb(0x020202));
-        assert_eq!(black.surface, rgb(0x0E0E10));
-        assert_eq!(black.surface_low, rgb(0x0A0A0C));
-        assert_eq!(black.surface_highest, rgb(0x1E1E23));
-        assert_eq!(black.accent, rgb(0xB4A4F4));
-
-        let light = Palette::new(ThemeMode::Light, Accent::Cobalt, false, true);
-        assert_eq!(light.bg, rgb(0xF5F4F0));
-        assert_eq!(light.surface, rgb(0xFCFBF8));
-        assert_eq!(light.surface_low, rgb(0xF7F6F2));
-        assert_eq!(light.surface_hi, rgb(0xECEAE4));
-        assert_eq!(light.surface_highest, rgb(0xE3E0D8));
-        assert_eq!(light.text, rgb(0x1D2025));
-        assert_eq!(light.secondary, rgb(0x3F7A67));
-        assert_eq!(light.accent, rgb(0x3B62A3));
-
-        let genshin = Palette::for_pack(
-            ThemePack::Genshin,
-            ThemeMode::Black,
-            Accent::Ember,
-            false,
-            false,
-        );
-        assert!(!genshin.dark);
-        assert_eq!(genshin.bg, rgb(0xF3EDE2));
-        assert_eq!(genshin.surface, rgb(0xFBF7EE));
-        assert_eq!(genshin.surface_low, rgb(0xF7F1E6));
-        assert_eq!(genshin.surface_highest, rgb(0xE7DAC3));
-        assert_eq!(genshin.accent, rgb(0x286E6A));
-        assert_eq!(genshin.on_accent, rgb(0xFFFDF7));
-        assert_eq!(genshin.secondary, rgb(0xB89138));
-        assert_eq!(
-            (
-                genshin.radius_s,
-                genshin.radius_m,
-                genshin.radius_l,
-                genshin.radius_cover,
-                genshin.radius_card,
-                genshin.radius_panel
-            ),
-            (8, 12, 18, 14, 16, 20)
-        );
-
-        let zzz = Palette::for_pack(ThemePack::Zzz, ThemeMode::Light, Accent::Sage, true, true);
-        assert!(zzz.dark);
-        assert_eq!(zzz.bg, rgb(0x14140F));
-        assert_eq!(zzz.surface, rgb(0x1E1E18));
-        assert_eq!(zzz.accent, rgb(0xF5E04A));
-        assert_eq!(zzz.on_accent, rgb(0x14140F));
-        assert_eq!(zzz.secondary, rgb(0xFF5A36));
-        assert_eq!(zzz.border.a(), (0.22_f32 * 255.0).round() as u8);
-        assert_eq!(zzz.border_strong.a(), (0.42_f32 * 255.0).round() as u8);
-        assert_eq!(
-            (
-                zzz.radius_s,
-                zzz.radius_m,
-                zzz.radius_l,
-                zzz.radius_cover,
-                zzz.radius_card,
-                zzz.radius_panel
-            ),
-            (0, 2, 4, 0, 4, 6)
-        );
-
-        let neon = Palette::for_pack(ThemePack::Neon, ThemeMode::Light, Accent::Gold, false, true);
-        assert!(neon.dark);
-        assert_eq!(neon.bg, rgb(0x120E1C));
-        assert_eq!(neon.surface, rgb(0x1C172B));
-        assert_eq!(neon.accent, rgb(0xF45BB6));
-        assert_eq!(neon.on_accent, rgb(0x1A0F18));
-        assert_eq!(neon.secondary, rgb(0x45D6E8));
-
-        let soft = Palette::for_pack(ThemePack::Soft, ThemeMode::Dark, Accent::Rose, true, false);
-        assert!(!soft.dark);
-        assert_eq!(soft.bg, rgb(0xF7F6F2));
-        assert_eq!(soft.surface, rgb(0xFDFCFA));
-        assert_eq!(soft.accent, rgb(0x4F7A63));
-        assert_eq!(soft.on_accent, rgb(0xFFFFFF));
-        assert_eq!(soft.secondary, rgb(0xC69464));
-        assert_eq!(
-            (
-                soft.radius_cover,
-                soft.radius_card,
-                soft.radius_panel
-            ),
-            (20, 20, 26)
-        );
-
-        let custom = Palette::for_pack(
-            ThemePack::Custom,
-            ThemeMode::Light,
-            Accent::Cobalt,
-            false,
-            true,
-        );
-        assert!(custom.dark);
-        assert_eq!(custom.bg, rgb(0x10161E));
-        assert_eq!(custom.bg_alt, rgb(0x0B1017));
-        assert_eq!(custom.sidebar, rgb(0x121A24));
-        assert_eq!(custom.surface, rgb(0x17212D));
-        assert_eq!(custom.surface_low, rgb(0x141D28));
-        assert_eq!(custom.surface_hi, rgb(0x22303F));
-        assert_eq!(custom.surface_highest, rgb(0x2B3B4E));
-        assert_eq!(custom.text, rgb(0xF6F4EE));
-        assert_eq!(custom.secondary, rgb(0x7FD6C3));
-        assert_eq!(custom.accent, accent_color(Accent::Cobalt, true));
-        assert_eq!(
-            (
-                custom.radius_s,
-                custom.radius_m,
-                custom.radius_l,
-                custom.radius_cover,
-                custom.radius_card,
-                custom.radius_panel
-            ),
-            (10, 16, 22, 18, 18, 24)
-        );
-    }
-
-    #[test]
-    fn ensure_contrast_and_on_accent_ink_behave() {
-        let accent = rgb(0xEAA574);
-        assert_eq!(ensure_contrast(accent, rgb(0x171A20), 4.5), accent);
-        let pushed = ensure_contrast(rgb(0x777777), rgb(0x6E6E6E), 4.5);
-        assert!(contrast_ratio(pushed, rgb(0x6E6E6E)) >= 4.5);
-        let pushed_light = ensure_contrast(rgb(0x888888), rgb(0x999999), 4.5);
-        assert!(contrast_ratio(pushed_light, rgb(0x999999)) >= 4.5);
-
-        assert_eq!(on_accent_ink(accent), rgb(0x1C1410));
-        assert_eq!(on_accent_ink(rgb(0x286E6A)), rgb(0xFFF8F0));
-
-        assert_eq!(composite_on(rgb(0xFFFFFF), rgb(0x000000)), rgb(0xFFFFFF));
-        assert_eq!(composite_on(with_alpha(rgb(0x000000), 0), rgb(0xFFFFFF)), rgb(0xFFFFFF));
-        let half_white = composite_on(with_alpha(rgb(0xFFFFFF), 128), rgb(0x000000));
-        assert!((half_white.r() as i32 - 128).abs() <= 1);
-        assert_eq!(half_white.a(), 255);
-    }
-
-    #[test]
-    fn wallpaper_palette_fills_r1_tokens_with_contrast() {
-        for colors in [
-            &[(250, 246, 236), (206, 192, 168)][..],
-            &[(22, 27, 44), (62, 74, 96)][..],
-            &[(120, 118, 126), (96, 104, 120)][..],
-            &[(210, 110, 70), (170, 90, 60)][..],
-        ] {
-            let pixels = wallpaper_pixels(colors);
-            let p = palette_from_wallpaper(&pixels).expect("wallpaper palette");
-            assert_eq!(p.pack, ThemePack::Custom);
-            assert_eq!(
-                (p.radius_s, p.radius_m, p.radius_l),
-                (10, 16, 22)
-            );
-            assert_eq!((p.radius_cover, p.radius_card, p.radius_panel), (18, 18, 24));
-            assert_eq!(p.density.sidebar_w, 216.0);
-            assert_eq!(p.density.item_gap, 10.0);
-            assert_eq!(p.density.content_pad, 24.0);
-            assert!(contrast_ratio(p.accent, p.surface) >= 4.5);
-            assert!(contrast_ratio(p.accent, p.bg) >= 4.5);
-            assert!(contrast_ratio(p.on_accent, p.accent) >= 4.5);
-            assert!(contrast_ratio(p.text, p.surface) >= 7.0);
-            assert!(contrast_ratio(p.on_primary_container, composite_on(p.primary_container, p.surface)) >= 4.5);
         }
     }
 }

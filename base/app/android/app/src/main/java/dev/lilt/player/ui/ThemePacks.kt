@@ -4,8 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
-import dev.lilt.player.library.computeR1Palette
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -49,14 +49,77 @@ fun packDensityScale(pack: ThemePack): Float = when (pack) {
  * Pack-specific Material 3 schemes. Classic returns null so the existing
  * light/dark/black scheme keeps its exact current behaviour.
  */
-fun packColorScheme(pack: ThemePack, accent: Color): ColorScheme? {
-    val mode = when (pack.fixedDark) {
-        true -> "dark"
-        false -> "light"
-        null -> "dark"
-    }
-    val accentId = accents.firstOrNull { it.color.value == accent.value }?.id ?: "ember"
-    return r1MaterialScheme(computeR1Palette(pack = pack.id, mode = mode, accentId = accentId))
+fun packColorScheme(pack: ThemePack, accent: Color): ColorScheme? = when (pack) {
+    ThemePack.Classic -> null
+    ThemePack.Custom -> customColorScheme(null)
+    ThemePack.Genshin -> lightColorScheme(
+        primary = Color(0xFF286E6A),
+        onPrimary = Color(0xFFFFFDF7),
+        primaryContainer = Color(0xFFD9E8E4),
+        onPrimaryContainer = Color(0xFF143B38),
+        secondary = Color(0xFFC9A24A),
+        onSecondary = Color(0xFF241C0D),
+        background = Color(0xFFF2ECE0),
+        onBackground = Color(0xFF4A3F33),
+        surface = Color(0xFFFAF6EE),
+        onSurface = Color(0xFF4A3F33),
+        surfaceVariant = Color(0xFFF3ECDD),
+        onSurfaceVariant = Color(0xFF665B4C),
+        outline = Color(0xFFDED3BD),
+        outlineVariant = Color(0xFFC9B99A),
+        error = Color(0xFFA84A44),
+    )
+    ThemePack.Zzz -> darkColorScheme(
+        primary = Color(0xFFF5E04A),
+        onPrimary = Color(0xFF14140F),
+        primaryContainer = Color(0xFF3A3520),
+        onPrimaryContainer = Color(0xFFFFF27A),
+        secondary = Color(0xFFFF5A36),
+        onSecondary = Color(0xFF14140F),
+        background = Color(0xFF14140F),
+        onBackground = Color(0xFFF4F2E6),
+        surface = Color(0xFF1E1E18),
+        onSurface = Color(0xFFF4F2E6),
+        surfaceVariant = Color(0xFF26261E),
+        onSurfaceVariant = Color(0xFFA9A58F),
+        outline = Color(0xFF3A3A30),
+        outlineVariant = Color(0xFF55554A),
+        error = Color(0xFFFF5A36),
+    )
+    ThemePack.Neon -> darkColorScheme(
+        primary = Color(0xFFF45BB6),
+        onPrimary = Color(0xFF1A0F18),
+        primaryContainer = Color(0xFF4A1C3E),
+        onPrimaryContainer = Color(0xFFFF8ED0),
+        secondary = Color(0xFF45D6E8),
+        onSecondary = Color(0xFF06171A),
+        background = Color(0xFF14101F),
+        onBackground = Color(0xFFF0EEF8),
+        surface = Color(0xFF1E1930),
+        onSurface = Color(0xFFF0EEF8),
+        surfaceVariant = Color(0xFF272040),
+        onSurfaceVariant = Color(0xFF9A93B5),
+        outline = Color(0xFF3B3550),
+        outlineVariant = Color(0xFF5A4F78),
+        error = Color(0xFFFB7185),
+    )
+    ThemePack.Soft -> lightColorScheme(
+        primary = Color(0xFF4F7A63),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFDDEBE2),
+        onPrimaryContainer = Color(0xFF1E3327),
+        secondary = Color(0xFFE8C4A0),
+        onSecondary = Color(0xFF3A2A18),
+        background = Color(0xFFF7F6F2),
+        onBackground = Color(0xFF3C4149),
+        surface = Color(0xFFFDFCFA),
+        onSurface = Color(0xFF3C4149),
+        surfaceVariant = Color(0xFFF2F0E9),
+        onSurfaceVariant = Color(0xFF6B717B),
+        outline = Color(0xFFE6E3DC),
+        outlineVariant = Color(0xFFD5D0C5),
+        error = Color(0xFFB25454),
+    )
 }
 
 /** Dark glass shell for the custom wallpaper; accent comes from the image. */

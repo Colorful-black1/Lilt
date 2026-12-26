@@ -1,6 +1,7 @@
 package dev.lilt.player.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -35,10 +37,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -53,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lilt.player.LiltViewModel
 import dev.lilt.player.library.EQ_PRESETS
 import dev.lilt.player.library.PreampMode
+import dev.lilt.player.library.eqCurvePoints
 import dev.lilt.player.library.faderYToGain
 import dev.lilt.player.library.formatFaderGainDb
 import dev.lilt.player.library.gainToFaderY
@@ -193,7 +202,7 @@ fun EqualizerScreen(vm: LiltViewModel, onBack: () -> Unit) {
                     )
                 },
             ) {
-                R1EqCurve(
+                EqCurve(
                     gains = profile.gains,
                     enabled = profile.enabled,
                     modifier = Modifier.fillMaxWidth(),
@@ -436,31 +445,97 @@ fun EqualizerScreen(vm: LiltViewModel, onBack: () -> Unit) {
 }
 
 @Composable
+private fun EqCurve(
+    gains: List<Float>,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val points = remember(gains) { eqCurvePoints(gains, subdivisions = 8) }
+    val lineColor = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val referenceColor = MaterialTheme.colorScheme.outline
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(86.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.45f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        val w = size.width
+        val h = size.height
+        val midY = h * 0.5f
+        drawLine(
+            color = referenceColor,
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+        )
+        if (points.isNotEmpty()) {
+            val curvePath = Path()
+            val fillPath = Path()
+            points.forEachIndexed { index, (nx, ny) ->
+                val px = nx * w
+                val py = ny * h
+                if (index == 0) {
+                    curvePath.moveTo(px, py)
+                    fillPath.moveTo(px, py)
+                } else {
+                    curvePath.lineTo(px, py)
+                    fillPath.lineTo(px, py)
+                }
+            }
+            fillPath.lineTo(w, h)
+            fillPath.lineTo(0f, h)
+            fillPath.close()
+            drawPath(fillPath, color = lineColor.copy(alpha = 0.14f))
+            drawPath(
+                curvePath,
+                color = lineColor,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        for (i in 0 until 10) {
+            val raw = gains.getOrElse(i) { 0f }
+            val g = (if (raw.isNaN()) 0f else raw).coerceIn(-15f, 15f)
+            val cx = (i / 9f) * w
+            val cy = ((15f - g) / 30f) * h
+            drawCircle(color = lineColor, radius = 2.6.dp.toPx(), center = Offset(cx, cy))
+        }
+    }
+}
+
+@Composable
 private fun EqSection(
     title: String,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    R1Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (trailing != null) trailing()
-            }
-            Spacer(Modifier.height(8.dp))
-            content()
+            Text(
+                title.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (trailing != null) trailing()
         }
+        Spacer(Modifier.height(8.dp))
+        content()
     }
 }
 

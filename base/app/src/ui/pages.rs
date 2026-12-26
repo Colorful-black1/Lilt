@@ -1,11 +1,12 @@
 use crate::app::{
     filter_and_sort, sort_favorite_indices, sort_song_indices, LiltApp, Modal, SearchGroup,
 };
+use crate::audio::AudioEngine;
 use crate::i18n::{albums, songs_lower, tracks};
 use crate::icons::{self, Icon};
 use crate::model::*;
 use crate::theme::{display_font, with_alpha, Palette};
-use crate::ui::common::{self, page_header};
+use crate::ui::common::{self, card_frame, page_header, setting_row};
 use crate::widgets;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2,
@@ -17,7 +18,7 @@ pub fn render_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: b
         && app.search.trim().is_empty()
         && matches!(
             app.page,
-            Page::Library | Page::Folders | Page::Songs | Page::Albums | Page::Artists
+            Page::Folders | Page::Songs | Page::Albums | Page::Artists
         )
     {
         crate::ui::library_onboarding::empty_library(app, ui, palette);
@@ -37,16 +38,13 @@ pub fn render_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: b
         return;
     }
     match app.page {
-        Page::Home => crate::ui::r1_home::home_page_r1(app, ui, palette),
-        Page::Library | Page::Playlists => {
-            crate::ui::r1_library::library_hub_page_r1(app, ui, palette)
-        }
         Page::Folders => folders_page(app, ui, palette),
+        Page::Playlists => playlists_page(app, ui, palette),
         Page::Songs => songs_page(app, ui, palette),
         Page::Favorites => favorites_page(app, ui, palette),
         Page::Albums => albums_page(app, ui, palette),
         Page::Artists => artists_page(app, ui, palette),
-        Page::Queues => crate::ui::r1_library::queues_hub_page_r1(app, ui, palette),
+        Page::Queues => queues_page(app, ui, palette),
         Page::MostPlayed => played_page(app, ui, palette, PlayedKind::Most),
         Page::Recent => played_page(app, ui, palette, PlayedKind::Recent),
         Page::History => played_page(app, ui, palette, PlayedKind::History),
@@ -78,65 +76,54 @@ fn tabs(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn folders_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    folders_page_impl(app, ui, palette, false);
-}
-
-pub(crate) fn folders_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    in_hub: bool,
-) {
     let title = app
         .folder_path
         .as_ref()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| app.t("Folders", "文件夹").to_owned());
-    if !in_hub {
-        let subtitle = app
-            .t(
-                "Music, exactly where you put it.",
-                "按文件夹浏览，音乐在哪里，这里就在哪里。",
-            )
-            .to_owned();
-        let current_path = app.folder_path.clone();
-        let keys = current_path
-            .as_ref()
-            .map(|path| app.folder_song_keys(path))
-            .unwrap_or_else(|| app.songs.iter().map(|s| s.key.clone()).collect());
-        let play_name = title.clone();
-        page_header(app, ui, palette, &title, &subtitle, |app, ui| {
-            if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
-                .clicked()
-                && !keys.is_empty()
-            {
-                app.play_context(keys.clone(), 0, &play_name);
-            }
-            if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
-                .clicked()
-                && !keys.is_empty()
-            {
-                app.play_shuffled_context(keys.clone(), &play_name);
-            }
-            if widgets::ghost_button(
-                ui,
-                app.t("Add folder", "添加文件夹"),
-                Some(Icon::Plus),
-                palette,
-            )
+    let subtitle = app
+        .t(
+            "Music, exactly where you put it.",
+            "按文件夹浏览，音乐在哪里，这里就在哪里。",
+        )
+        .to_owned();
+    let current_path = app.folder_path.clone();
+    let keys = current_path
+        .as_ref()
+        .map(|path| app.folder_song_keys(path))
+        .unwrap_or_else(|| app.songs.iter().map(|s| s.key.clone()).collect());
+    let play_name = title.clone();
+    page_header(app, ui, palette, &title, &subtitle, |app, ui| {
+        if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
             .clicked()
-            {
-                app.add_library_folder();
-            }
-        });
-        tabs(app, ui, palette);
-        ui.add_space(12.0);
-
-        if app.home_tab == HomeTab::Playlists {
-            playlists_home(app, ui, palette);
-            return;
+            && !keys.is_empty()
+        {
+            app.play_context(keys.clone(), 0, &play_name);
         }
+        if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
+            .clicked()
+            && !keys.is_empty()
+        {
+            app.play_shuffled_context(keys.clone(), &play_name);
+        }
+        if widgets::ghost_button(
+            ui,
+            app.t("Add folder", "添加文件夹"),
+            Some(Icon::Plus),
+            palette,
+        )
+        .clicked()
+        {
+            app.add_library_folder();
+        }
+    });
+    tabs(app, ui, palette);
+    ui.add_space(12.0);
+
+    if app.home_tab == HomeTab::Playlists {
+        playlists_home(app, ui, palette);
+        return;
     }
 
     if app.folder_path.is_some() {
@@ -284,92 +271,43 @@ pub(crate) fn folders_page_impl(
 }
 
 fn playlists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    playlists_page_impl(app, ui, palette, false);
-}
-
-pub(crate) fn playlists_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    in_hub: bool,
-) {
-    if !in_hub {
-        page_header(
-            app,
-            ui,
-            palette,
-            app.t("Playlists", "歌单"),
-            app.t(
-                "Hand-built sets that stay on this device.",
-                "保存在本机的自定义歌单。",
-            ),
-            |app, ui| {
-                if widgets::primary_button(
-                    ui,
-                    app.t("New playlist", "新建歌单"),
-                    Some(Icon::Plus),
-                    palette,
-                )
-                .clicked()
-                {
-                    app.modal = Some(Modal::NewPlaylist {
-                        name: String::new(),
-                        songs: app.selected_or_current_keys(),
-                    });
-                }
-                if widgets::ghost_button(
-                    ui,
-                    app.t("Import M3U", "导入 M3U"),
-                    Some(Icon::Upload),
-                    palette,
-                )
-                .clicked()
-                {
-                    app.import_m3u();
-                }
-            },
-        );
-        tabs(app, ui, palette);
-        ui.add_space(12.0);
-    } else {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} {}",
-                    app.state.playlists.len(),
-                    app.t("local playlists", "个本机歌单")
-                ))
-                .size(11.5)
-                .color(palette.muted),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::ghost_button(
-                    ui,
-                    app.t("Import M3U", "导入 M3U"),
-                    Some(Icon::Upload),
-                    palette,
-                )
-                .clicked()
-                {
-                    app.import_m3u();
-                }
-                if widgets::ghost_button(
-                    ui,
-                    app.t("New playlist", "新建歌单"),
-                    Some(Icon::Plus),
-                    palette,
-                )
-                .clicked()
-                {
-                    app.modal = Some(Modal::NewPlaylist {
-                        name: String::new(),
-                        songs: app.selected_or_current_keys(),
-                    });
-                }
-            });
-        });
-        ui.add_space(8.0);
-    }
+    page_header(
+        app,
+        ui,
+        palette,
+        app.t("Playlists", "歌单"),
+        app.t(
+            "Hand-built sets that stay on this device.",
+            "保存在本机的自定义歌单。",
+        ),
+        |app, ui| {
+            if widgets::primary_button(
+                ui,
+                app.t("New playlist", "新建歌单"),
+                Some(Icon::Plus),
+                palette,
+            )
+            .clicked()
+            {
+                app.modal = Some(Modal::NewPlaylist {
+                    name: String::new(),
+                    songs: app.selected_or_current_keys(),
+                });
+            }
+            if widgets::ghost_button(
+                ui,
+                app.t("Import M3U", "导入 M3U"),
+                Some(Icon::Upload),
+                palette,
+            )
+            .clicked()
+            {
+                app.import_m3u();
+            }
+        },
+    );
+    tabs(app, ui, palette);
+    ui.add_space(12.0);
     egui::ScrollArea::vertical()
         .id_salt("playlists_scroll")
         .max_height(ui.available_height())
@@ -425,16 +363,6 @@ fn favorites_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn song_collection_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
-    song_collection_page_impl(app, ui, palette, favorites, false);
-}
-
-pub(crate) fn song_collection_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    favorites: bool,
-    in_hub: bool,
-) {
     let (sort, desc) = if favorites {
         (app.favorite_sort, app.favorite_sort_desc)
     } else {
@@ -450,48 +378,46 @@ pub(crate) fn song_collection_page_impl(
         desc,
     );
     let count = indices.len();
-    if !in_hub {
-        page_header(
-            app,
-            ui,
-            palette,
-            if favorites {
-                app.t("Favorites", "我喜欢")
-            } else {
-                app.t("Songs", "歌曲")
-            },
-            &format!(
-                "{}  ·  {}",
-                tracks(app.lang(), count),
-                crate::i18n::total_duration(app.lang(), total)
-            ),
-            |app, ui| {
-                if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
-                    .clicked()
-                    && !keys.is_empty()
-                {
-                    let name = if favorites {
-                        app.t("Favorites", "我喜欢").to_owned()
-                    } else {
-                        app.t("All songs", "所有歌曲").to_owned()
-                    };
-                    app.play_context(keys.to_vec(), 0, &name);
-                }
-                if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
-                    .clicked()
-                    && !keys.is_empty()
-                {
-                    let name = if favorites {
-                        app.t("Favorites", "我喜欢").to_owned()
-                    } else {
-                        app.t("All songs", "所有歌曲").to_owned()
-                    };
-                    app.play_shuffled_context(keys.to_vec(), &name);
-                }
-                sort_menu(app, ui, palette, favorites);
-            },
-        );
-    }
+    page_header(
+        app,
+        ui,
+        palette,
+        if favorites {
+            app.t("Favorites", "我喜欢")
+        } else {
+            app.t("Songs", "歌曲")
+        },
+        &format!(
+            "{}  ·  {}",
+            tracks(app.lang(), count),
+            crate::i18n::total_duration(app.lang(), total)
+        ),
+        |app, ui| {
+            if widgets::primary_button(ui, app.t("Play all", "全部播放"), Some(Icon::Play), palette)
+                .clicked()
+                && !keys.is_empty()
+            {
+                let name = if favorites {
+                    app.t("Favorites", "我喜欢").to_owned()
+                } else {
+                    app.t("All songs", "所有歌曲").to_owned()
+                };
+                app.play_context(keys.to_vec(), 0, &name);
+            }
+            if widgets::ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
+                .clicked()
+                && !keys.is_empty()
+            {
+                let name = if favorites {
+                    app.t("Favorites", "我喜欢").to_owned()
+                } else {
+                    app.t("All songs", "所有歌曲").to_owned()
+                };
+                app.play_shuffled_context(keys.to_vec(), &name);
+            }
+            sort_menu(app, ui, palette, favorites);
+        },
+    );
     ui.horizontal(|ui| {
         if widgets::chip(ui, app.t("Select all", "全选"), false, palette).clicked() {
             app.select_all(keys.to_vec());
@@ -713,7 +639,7 @@ fn listen_stats_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, show_lea
     ui.add_space(8.0);
 }
 
-pub(crate) fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
+fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> String {
     let minutes = seconds / 60;
     let hours = minutes / 60;
     let rest = minutes % 60;
@@ -784,7 +710,7 @@ pub(crate) fn format_listen_time(seconds: u64, unit: &str, lang: Language) -> St
     }
 }
 
-pub(crate) fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
+fn sort_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, favorites: bool) {
     let (current_sort, current_desc) = if favorites {
         (app.favorite_sort, app.favorite_sort_desc)
     } else {
@@ -856,30 +782,19 @@ fn sort_label(app: &LiltApp, sort: SortMode, favorites: bool) -> &'static str {
 }
 
 fn albums_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    albums_page_impl(app, ui, palette, false);
-}
-
-pub(crate) fn albums_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    in_hub: bool,
-) {
-    if !in_hub {
-        let album_count = app.albums.len();
-        page_header(
-            app,
-            ui,
-            palette,
-            app.t("Albums", "专辑"),
-            &format!(
-                "{}  ·  {}",
-                albums(app.lang(), album_count),
-                app.t("Covers are drawn locally", "封面由本机生成")
-            ),
-            |_app, _ui| {},
-        );
-    }
+    let album_count = app.albums.len();
+    page_header(
+        app,
+        ui,
+        palette,
+        app.t("Albums", "专辑"),
+        &format!(
+            "{}  ·  {}",
+            albums(app.lang(), album_count),
+            app.t("Covers are drawn locally", "封面由本机生成")
+        ),
+        |_app, _ui| {},
+    );
     egui::ScrollArea::vertical()
         .id_salt("albums_scroll")
         .max_height(ui.available_height())
@@ -903,29 +818,18 @@ pub(crate) fn albums_page_impl(
 }
 
 fn artists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    artists_page_impl(app, ui, palette, false);
-}
-
-pub(crate) fn artists_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    in_hub: bool,
-) {
-    if !in_hub {
-        page_header(
-            app,
-            ui,
-            palette,
-            app.t("Artists", "艺术家"),
-            &format!(
-                "{}  ·  {}",
-                app.artists.len(),
-                app.t("Everything grouped by performer", "按表演者归类")
-            ),
-            |_app, _ui| {},
-        );
-    }
+    page_header(
+        app,
+        ui,
+        palette,
+        app.t("Artists", "艺术家"),
+        &format!(
+            "{}  ·  {}",
+            app.artists.len(),
+            app.t("Everything grouped by performer", "按表演者归类")
+        ),
+        |_app, _ui| {},
+    );
     common::artist_list(app, ui, palette);
 }
 
@@ -1143,102 +1047,58 @@ fn queue_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         );
     });
     if back {
-        app.go_back();
+        app.detail = None;
+        app.page = Page::Queues;
         return;
     }
     ui.add_space(4.0);
-    let queue_cover_seed = queue
-        .songs
-        .first()
-        .and_then(|k| app.song_by_key(k))
-        .map(|s| s.album.clone())
-        .unwrap_or_else(|| queue.name.clone());
-    let cover_tex = queue
-        .songs
-        .first()
-        .and_then(|k| app.song_by_key(k).cloned())
-        .and_then(|song| app.load_cover_texture(ui.ctx(), &song));
-    let size = (ui.available_width() * 0.16).clamp(88.0, 124.0);
-    common::r1_hero_container(ui, palette, &queue_cover_seed, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-            if let Some(texture) = &cover_tex {
-                ui.put(
-                    cover_rect,
-                    egui::Image::new(texture)
-                        .fit_to_exact_size(cover_rect.size())
-                        .corner_radius(palette.radius_cover),
-                );
+    page_header(
+        app,
+        ui,
+        palette,
+        &queue.name,
+        &format!(
+            "{}  ·  {}",
+            tracks(app.lang(), queue.songs.len()),
+            if queue.id == app.state.active_queue {
+                app.t("Currently selected", "当前选中")
             } else {
-                widgets::draw_cover(ui.painter(), cover_rect, &queue_cover_seed, palette);
+                app.t("Saved for later", "稍后播放")
             }
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.set_min_width((ui.available_width() - 30.0).min(360.0).max(200.0));
-                ui.label(
-                    RichText::new(app.t("QUEUE", "队列"))
-                        .size(10.5)
-                        .color(palette.accent)
-                        .strong(),
-                );
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&queue.name)
-                            .font(display_font(28.0))
-                            .color(palette.text)
-                            .strong(),
-                    )
-                    .truncate(),
-                );
-                ui.label(
-                    RichText::new(format!(
-                        "{}  ·  {}",
-                        tracks(app.lang(), queue.songs.len()),
-                        if queue.id == app.state.active_queue {
-                            app.t("Active queue", "当前队列")
-                        } else {
-                            app.t("Saved queue", "已保存队列")
-                        }
-                    ))
-                    .size(12.5)
-                    .color(palette.muted),
-                );
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    if widgets::primary_button(ui, app.t("Resume", "继续播放"), Some(Icon::Play), palette)
-                        .clicked()
-                    {
-                        app.switch_queue(queue.id, true);
-                    }
-                    if widgets::ghost_button(ui, app.t("Play from start", "从头播放"), Some(Icon::Play), palette)
-                        .clicked()
-                    {
-                        app.play_context(keys.clone(), 0, &queue.name);
-                    }
-                    if widgets::ghost_button(
-                        ui,
-                        app.t("Export M3U", "导出 M3U"),
-                        Some(Icon::Download),
-                        palette,
-                    )
-                    .clicked()
-                    {
-                        app.export_queue_m3u(queue.id);
-                    }
-                    if widgets::ghost_button(ui, app.t("Rename", "重命名"), Some(Icon::Edit), palette).clicked()
-                    {
-                        app.modal = Some(Modal::RenameQueue {
-                            id: queue.id,
-                            name: queue.name.clone(),
-                        });
-                    }
-                    if widgets::ghost_button(ui, app.t("Load playlist", "装载歌单"), None, palette).clicked() {
-                        app.modal = Some(Modal::LoadQueueFromPlaylist { queue_id: queue.id });
-                    }
+        ),
+        |app, ui| {
+            if widgets::primary_button(ui, app.t("Resume", "继续播放"), Some(Icon::Play), palette)
+                .clicked()
+            {
+                app.switch_queue(queue.id, true);
+            }
+            if widgets::ghost_button(
+                ui,
+                app.t("Export M3U", "导出 M3U"),
+                Some(Icon::Download),
+                palette,
+            )
+            .clicked()
+            {
+                app.export_queue_m3u(queue.id);
+            }
+            if icons::icon_button(
+                ui,
+                Icon::Edit,
+                30.0,
+                palette.muted,
+                palette.surface_hi,
+                app.t("Rename", "重命名"),
+            )
+            .clicked()
+            {
+                app.modal = Some(Modal::RenameQueue {
+                    id: queue.id,
+                    name: queue.name.clone(),
                 });
-            });
-        });
-    });
+            }
+        },
+    );
     if keys.is_empty() {
         widgets::empty_state(
             ui,
@@ -1310,159 +1170,129 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
         );
     });
     if back {
-        app.go_back();
+        app.detail = None;
+        app.page = Page::Playlists;
         return;
     }
-    ui.add_space(4.0);
-    let playlist_seed = rows
-        .first()
-        .map(|i| app.songs[*i].album.clone())
-        .unwrap_or_else(|| playlist.name.clone());
-    let cover_tex = rows
-        .first()
-        .and_then(|i| app.songs.get(*i).cloned())
-        .and_then(|song| app.load_cover_texture(ui.ctx(), &song));
-    let size = (ui.available_width() * 0.16).clamp(88.0, 124.0);
-    common::r1_hero_container(ui, palette, &playlist_seed, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-            if let Some(texture) = &cover_tex {
-                ui.put(
-                    cover_rect,
-                    egui::Image::new(texture)
-                        .fit_to_exact_size(cover_rect.size())
-                        .corner_radius(palette.radius_cover),
-                );
-            } else {
-                widgets::draw_cover(ui.painter(), cover_rect, &playlist.name, palette);
-            }
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.set_min_width((ui.available_width() - 30.0).min(380.0).max(200.0));
-                ui.label(
-                    RichText::new(app.t("PLAYLIST", "歌单"))
-                        .size(10.5)
-                        .color(palette.accent)
-                        .strong(),
-                );
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&playlist.name)
-                            .font(display_font(28.0))
-                            .color(palette.text)
-                            .strong(),
+    let size = (ui.available_width() * 0.19).clamp(120.0, 180.0);
+    ui.horizontal(|ui| {
+        widgets::draw_cover(
+            ui.painter(),
+            Rect::from_min_size(ui.cursor().min, Vec2::splat(size)),
+            &playlist.name,
+            palette,
+        );
+        ui.allocate_space(Vec2::splat(size));
+        ui.add_space(22.0);
+        ui.vertical(|ui| {
+            ui.label(
+                RichText::new(app.t("PLAYLIST", "歌单"))
+                    .size(9.5)
+                    .color(palette.faint)
+                    .strong(),
+            );
+            ui.label(
+                RichText::new(&playlist.name)
+                    .font(display_font(30.0))
+                    .color(palette.text),
+            );
+            ui.label(
+                RichText::new(if missing > 0 {
+                    format!(
+                        "{}  ·  {}  ·  {} {}",
+                        tracks(app.lang(), rows.len()),
+                        crate::i18n::total_duration(
+                            app.lang(),
+                            rows.iter().map(|i| app.songs[*i].duration).sum(),
+                        ),
+                        missing,
+                        app.t("missing", "首失效")
                     )
-                    .truncate(),
-                );
-                ui.label(
-                    RichText::new(if missing > 0 {
-                        format!(
-                            "{}  ·  {}  ·  {} {}",
-                            tracks(app.lang(), rows.len()),
-                            crate::i18n::total_duration(
-                                app.lang(),
-                                rows.iter().map(|i| app.songs[*i].duration).sum(),
-                            ),
-                            missing,
-                            app.t("missing", "首失效")
+                } else {
+                    format!(
+                        "{}  ·  {}",
+                        tracks(app.lang(), rows.len()),
+                        crate::i18n::total_duration(
+                            app.lang(),
+                            rows.iter().map(|i| app.songs[*i].duration).sum(),
                         )
-                    } else {
-                        format!(
-                            "{}  ·  {}",
-                            tracks(app.lang(), rows.len()),
-                            crate::i18n::total_duration(
-                                app.lang(),
-                                rows.iter().map(|i| app.songs[*i].duration).sum(),
-                            )
-                        )
-                    })
-                    .size(12.0)
-                    .color(palette.muted),
-                );
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    if widgets::primary_button(ui, app.t("Play", "播放"), Some(Icon::Play), palette)
-                        .clicked()
-                        && !keys.is_empty()
-                    {
-                        let name = playlist.name.clone();
-                        app.play_context(keys.clone(), 0, &name);
-                    }
-                    if widgets::ghost_button(
+                    )
+                })
+                .size(11.5)
+                .color(palette.muted),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if widgets::primary_button(ui, app.t("Play", "播放"), Some(Icon::Play), palette)
+                    .clicked()
+                    && !keys.is_empty()
+                {
+                    let name = playlist.name.clone();
+                    app.play_context(keys.clone(), 0, &name);
+                }
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Add songs", "添加歌曲"),
+                    Some(Icon::Plus),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.open_add_songs_to_playlist(playlist.id);
+                }
+                if missing > 0
+                    && widgets::ghost_button(
                         ui,
-                        app.t("Shuffle", "随机"),
-                        Some(Icon::Shuffle),
+                        app.t("Locate missing", "定位失效文件"),
+                        Some(Icon::Locate),
                         palette,
                     )
                     .clicked()
-                        && !keys.is_empty()
-                    {
-                        let name = playlist.name.clone();
-                        app.play_shuffled_context(keys.clone(), &name);
-                    }
-                    if widgets::ghost_button(
-                        ui,
-                        app.t("Add songs", "添加歌曲"),
-                        Some(Icon::Plus),
-                        palette,
-                    )
+                {
+                    app.open_missing_files();
+                }
+                if widgets::ghost_button(ui, app.t("Export", "导出"), Some(Icon::Download), palette)
                     .clicked()
-                    {
-                        app.open_add_songs_to_playlist(playlist.id);
-                    }
-                    if missing > 0
-                        && widgets::ghost_button(
-                            ui,
-                            app.t("Locate missing", "定位失效文件"),
-                            Some(Icon::Locate),
-                            palette,
-                        )
-                        .clicked()
-                    {
-                        app.open_missing_files();
-                    }
-                    if widgets::ghost_button(ui, app.t("Export", "导出"), Some(Icon::Download), palette)
-                        .clicked()
-                    {
-                        app.export_playlist_m3u(playlist.id);
-                    }
-                    if icons::icon_button(
-                        ui,
-                        Icon::Edit,
-                        30.0,
-                        palette.muted,
-                        palette.surface_hi,
-                        app.t("Rename", "重命名"),
-                    )
-                    .clicked()
-                    {
-                        app.modal = Some(Modal::RenamePlaylist {
-                            id: playlist.id,
-                            name: playlist.name.clone(),
-                        });
-                    }
-                    if icons::icon_button(
-                        ui,
-                        Icon::Trash,
-                        30.0,
-                        palette.danger,
-                        palette.surface_hi,
-                        app.t("Delete", "删除"),
-                    )
-                    .clicked()
-                    {
-                        app.modal = Some(Modal::Confirm {
-                            title: app.t("Delete playlist?", "删除歌单？").to_owned(),
-                            body: app
-                                .t("Songs stay in your library.", "歌曲仍会保留在曲库中。")
-                                .to_owned(),
-                            action: crate::app::ConfirmAction::DeletePlaylist(playlist.id),
-                        });
-                    }
-                });
+                {
+                    app.export_playlist_m3u(playlist.id);
+                }
+                if icons::icon_button(
+                    ui,
+                    Icon::Edit,
+                    30.0,
+                    palette.muted,
+                    palette.surface_hi,
+                    app.t("Rename", "重命名"),
+                )
+                .clicked()
+                {
+                    app.modal = Some(Modal::RenamePlaylist {
+                        id: playlist.id,
+                        name: playlist.name.clone(),
+                    });
+                }
+                if icons::icon_button(
+                    ui,
+                    Icon::Trash,
+                    30.0,
+                    palette.danger,
+                    palette.surface_hi,
+                    app.t("Delete", "删除"),
+                )
+                .clicked()
+                {
+                    app.modal = Some(Modal::Confirm {
+                        title: app.t("Delete playlist?", "删除歌单？").to_owned(),
+                        body: app
+                            .t("Songs stay in your library.", "歌曲仍会保留在曲库中。")
+                            .to_owned(),
+                        action: crate::app::ConfirmAction::DeletePlaylist(playlist.id),
+                    });
+                }
             });
         });
     });
+    ui.add_space(14.0);
     if rows.is_empty() {
         widgets::empty_state(
             ui,
@@ -1493,23 +1323,13 @@ fn playlist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, id: u64) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum PlayedKind {
+enum PlayedKind {
     Most,
     Recent,
     History,
 }
 
 fn played_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, kind: PlayedKind) {
-    played_page_impl(app, ui, palette, kind, false);
-}
-
-pub(crate) fn played_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    kind: PlayedKind,
-    in_hub: bool,
-) {
     let (title, subtitle) = match kind {
         PlayedKind::Most => (
             app.t("Leaderboard", "排行榜"),
@@ -1542,84 +1362,38 @@ pub(crate) fn played_page_impl(
     };
     let (indices, keys, _letters, _total) = app.song_list_snapshot(list_kind, sort, desc);
     let count = indices.len();
-    if !in_hub {
-        page_header(
-            app,
-            ui,
-            palette,
-            title,
-            &format!("{}  ·  {}", tracks(app.lang(), count), subtitle),
-            |app, ui| {
-                if kind == PlayedKind::Most {
-                    if widgets::ghost_button(
-                        ui,
-                        app.t("Export CSV", "导出 CSV"),
-                        Some(Icon::Download),
-                        palette,
-                    )
-                    .clicked()
-                    {
-                        app.export_most_played_csv();
-                    }
-                }
-                if kind == PlayedKind::History {
-                    if widgets::ghost_button(
-                        ui,
-                        app.t("Clear history", "清除历史"),
-                        Some(Icon::Trash),
-                        palette,
-                    )
-                    .clicked()
-                    {
-                        app.modal = Some(Modal::Confirm {
-                            title: app
-                                .t("Clear playback history?", "清除播放历史？")
-                                .to_owned(),
-                            body: app
-                                .t(
-                                    "Play counts and last positions will be reset.",
-                                    "播放次数和上次位置将被清空。",
-                                )
-                                .to_owned(),
-                            action: crate::app::ConfirmAction::ClearHistory,
-                        });
-                    }
-                }
-            },
-        );
-        if kind == PlayedKind::Most {
-            listen_stats_card(app, ui, palette, false);
-        }
-    } else {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("{} · {}", tracks(app.lang(), count), title))
-                    .size(11.5)
-                    .color(palette.muted),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if kind == PlayedKind::Most
-                    && widgets::ghost_button(
-                        ui,
-                        app.t("Export CSV", "导出 CSV"),
-                        Some(Icon::Download),
-                        palette,
-                    )
-                    .clicked()
+    page_header(
+        app,
+        ui,
+        palette,
+        title,
+        &format!("{}  ·  {}", tracks(app.lang(), count), subtitle),
+        |app, ui| {
+            if kind == PlayedKind::Most {
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Export CSV", "导出 CSV"),
+                    Some(Icon::Download),
+                    palette,
+                )
+                .clicked()
                 {
                     app.export_most_played_csv();
                 }
-                if kind == PlayedKind::History
-                    && widgets::ghost_button(
-                        ui,
-                        app.t("Clear history", "清除历史"),
-                        Some(Icon::Trash),
-                        palette,
-                    )
-                    .clicked()
+            }
+            if kind == PlayedKind::History {
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Clear history", "清除历史"),
+                    Some(Icon::Trash),
+                    palette,
+                )
+                .clicked()
                 {
                     app.modal = Some(Modal::Confirm {
-                        title: app.t("Clear playback history?", "清除播放历史？").to_owned(),
+                        title: app
+                            .t("Clear playback history?", "清除播放历史？")
+                            .to_owned(),
                         body: app
                             .t(
                                 "Play counts and last positions will be reset.",
@@ -1629,9 +1403,11 @@ pub(crate) fn played_page_impl(
                         action: crate::app::ConfirmAction::ClearHistory,
                     });
                 }
-            });
-        });
-        ui.add_space(6.0);
+            }
+        },
+    );
+    if kind == PlayedKind::Most {
+        listen_stats_card(app, ui, palette, false);
     }
     if indices.is_empty() {
         widgets::empty_state(
@@ -1660,15 +1436,6 @@ pub(crate) fn played_page_impl(
 }
 
 fn bookmarks_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
-    bookmarks_page_impl(app, ui, palette, false);
-}
-
-pub(crate) fn bookmarks_page_impl(
-    app: &mut LiltApp,
-    ui: &mut Ui,
-    palette: &Palette,
-    in_hub: bool,
-) {
     struct Entry {
         key: String,
         title: String,
@@ -1693,16 +1460,14 @@ pub(crate) fn bookmarks_page_impl(
         }
     }
     entries.sort_by(|a, b| b.created.cmp(&a.created));
-    if !in_hub {
-        page_header(
-            app,
-            ui,
-            palette,
-            app.t("Bookmarks & notes", "书签与笔记"),
-            &format!("{} saved moments", entries.len()),
-            |_app, _ui| {},
-        );
-    }
+    page_header(
+        app,
+        ui,
+        palette,
+        app.t("Bookmarks & notes", "书签与笔记"),
+        &format!("{} saved moments", entries.len()),
+        |_app, _ui| {},
+    );
     if entries.is_empty() {
         widgets::empty_state(
             ui,
@@ -2147,8 +1912,1212 @@ fn equalizer_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     }
 }
 
+fn online_lyrics_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+    card_frame(palette).show(ui, |ui| {
+        common::section_title(ui, palette, app.t("Online lyrics", "????"), "");
+        ui.add_space(6.0);
+        let mut online = app.state.settings.online_lyrics;
+        setting_row(
+            ui,
+            palette,
+            app.t("Fetch lyrics while playing", "???????"),
+            |ui| {
+                if widgets::toggle_switch(ui, &mut online, palette).clicked() {
+                    app.state.settings.online_lyrics = online;
+                    app.mark_dirty();
+                }
+            },
+        );
+        ui.add_space(8.0);
+        let mut provider_pref = app.state.settings.lyrics_provider.clone();
+        let provider_label = match provider_pref.as_str() {
+            "netease" => app.t("Netease Cloud Music", "?????"),
+            "qq" => app.t("QQ Music", "QQ??"),
+            "lrclib" => "LRCLIB",
+            _ => app.t("Automatic (Netease ? QQ ? LRCLIB)", "?????? ? QQ ? LRCLIB?"),
+        };
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(app.t("Preferred source", "?????"))
+                    .size(10.5)
+                    .color(palette.muted),
+            );
+            egui::ComboBox::from_id_salt("lyrics_provider")
+                .selected_text(provider_label)
+                .width(240.0)
+                .show_ui(ui, |ui| {
+                    for (value, en, zh) in [
+                        (
+                            "auto",
+                            "Automatic (Netease ? QQ ? LRCLIB)",
+                            "?????? ? QQ ? LRCLIB?",
+                        ),
+                        ("netease", "Netease Cloud Music", "?????"),
+                        ("qq", "QQ Music", "QQ??"),
+                        ("lrclib", "LRCLIB", "LRCLIB"),
+                    ] {
+                        if ui
+                            .selectable_label(provider_pref == value, app.t(en, zh))
+                            .clicked()
+                        {
+                            provider_pref = value.to_owned();
+                        }
+                    }
+                });
+        });
+        if provider_pref != app.state.settings.lyrics_provider {
+            app.state.settings.lyrics_provider = provider_pref;
+            // A cached miss from the previous source must not hide the new one.
+            app.lyrics_fetch_cache.clear();
+            app.lyrics_search_hits.clear();
+            app.lyrics_status.clear();
+            app.mark_dirty();
+        }
+        ui.add_space(6.0);
+        let mut simplified = app.state.settings.lyrics_simplified;
+        setting_row(
+            ui,
+            palette,
+            app.t("Convert to Simplified Chinese", "???????"),
+            |ui| {
+                if widgets::toggle_switch(ui, &mut simplified, palette).clicked() {
+                    app.state.settings.lyrics_simplified = simplified;
+                    app.mark_dirty();
+                }
+            },
+        );
+        ui.add_space(6.0);
+        let mut translation = app.state.settings.lyrics_translation;
+        setting_row(ui, palette, app.t("Show translation", "????"), |ui| {
+            if widgets::toggle_switch(ui, &mut translation, palette).clicked() {
+                app.state.settings.lyrics_translation = translation;
+                app.mark_dirty();
+            }
+        });
+        ui.add_space(8.0);
+        widgets::divider(ui, palette);
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} {}",
+                    app.lyrics_fetch_cache.len(),
+                    app.t("cached lookup(s)", "?????")
+                ))
+                .size(10.0)
+                .color(palette.muted),
+            );
+            if widgets::ghost_button(ui, app.t("Clear cache", "????"), Some(Icon::Trash), palette)
+                .clicked()
+            {
+                app.clear_lyrics_fetch_cache();
+            }
+        });
+    });
+}
+
+fn settings_tab_label(app: &LiltApp, tab: SettingsTab) -> &'static str {
+    match tab {
+        SettingsTab::General => app.t("General", "通用"),
+        SettingsTab::Library => app.t("Library", "曲库"),
+        SettingsTab::Lyrics => app.t("Lyrics", "歌词"),
+        SettingsTab::Desktop => app.t("Desktop", "桌面"),
+        SettingsTab::Data => app.t("Data", "数据"),
+        SettingsTab::About => app.t("About", "关于"),
+    }
+}
+
 fn settings_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
-    crate::ui::r1_settings::settings_page_r1(app, ui, palette, compact);
+    page_header(
+        app,
+        ui,
+        palette,
+        app.t("Settings", "设置"),
+        "",
+        |_app, _ui| {},
+    );
+    let mut selected_tab = app.settings_tab;
+    ui.horizontal_wrapped(|ui| {
+        for tab in SettingsTab::ALL {
+            if widgets::chip(
+                ui,
+                settings_tab_label(app, tab),
+                selected_tab == tab,
+                palette,
+            )
+            .clicked()
+            {
+                selected_tab = tab;
+            }
+        }
+    });
+    app.settings_tab = selected_tab;
+    ui.add_space(10.0);
+    let active_tab = app.settings_tab;
+    let mut rescan = false;
+    let screenshot_offset = std::env::var("LILT_SETTINGS_SCROLL")
+        .ok()
+        .and_then(|value| value.parse::<f32>().ok());
+    let mut settings_scroll = egui::ScrollArea::vertical()
+        .id_salt(("settings_scroll", active_tab as u8))
+        .max_height(ui.available_height())
+        .auto_shrink([false, false]);
+    if let Some(offset) = screenshot_offset {
+        settings_scroll = settings_scroll.vertical_scroll_offset(offset);
+    }
+    settings_scroll.show(ui, |ui| {
+        if active_tab == SettingsTab::General {
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Appearance", "外观"), "");
+                ui.add_space(8.0);
+                if let Some(pack) = theme_pack_picker(ui, palette, app) {
+                    app.state.settings.theme_pack = pack;
+                    app.mark_dirty();
+                }
+                ui.add_space(12.0);
+                if app.state.settings.theme_pack == ThemePack::Classic {
+                    // `option_base_theme` order: Light, Dark, Black, Day/Night, Follow system.
+                    let theme_labels = [
+                        (
+                            app.t("Light", "浅色"),
+                            app.state.settings.theme == ThemeMode::Light,
+                        ),
+                        (
+                            app.t("Dark", "深色"),
+                            app.state.settings.theme == ThemeMode::Dark,
+                        ),
+                        (
+                            app.t("Black", "纯黑"),
+                            app.state.settings.theme == ThemeMode::Black,
+                        ),
+                        (
+                            app.t("Day/Night", "昼夜"),
+                            app.state.settings.theme == ThemeMode::DayNight,
+                        ),
+                        (
+                            app.t("System", "跟随系统"),
+                            app.state.settings.theme == ThemeMode::System,
+                        ),
+                    ];
+                    if let Some(index) = common::segmented(ui, palette, &theme_labels) {
+                        app.state.settings.theme = [
+                            ThemeMode::Light,
+                            ThemeMode::Dark,
+                            ThemeMode::Black,
+                            ThemeMode::DayNight,
+                            ThemeMode::System,
+                        ][index];
+                        app.mark_dirty();
+                    }
+                    ui.add_space(10.0);
+                    setting_row(ui, palette, app.t("Accent", "强调色"), |ui| {
+                        for accent in Accent::ALL.into_iter().rev() {
+                            let color = crate::theme::accent_color(accent, palette.dark);
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                            if app.state.settings.accent == accent {
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    11.0,
+                                    Stroke::new(1.5, palette.text),
+                                );
+                            }
+                            // 24 px targets with an 8 px dot barely answered
+                            // the pointer; the dot grows on hover.
+                            let dot = if response.hovered() { 9.5 } else { 8.0 };
+                            ui.painter().circle_filled(rect.center(), dot, color);
+                            if response.clicked() {
+                                app.state.settings.accent = accent;
+                                app.mark_dirty();
+                            }
+                        }
+                    });
+                } else {
+                    if app.state.settings.theme_pack == ThemePack::Custom {
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(app.t("Choose wallpaper", "选择壁纸")).clicked() {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("Image", &["png", "jpg", "jpeg", "webp", "bmp"])
+                                    .pick_file()
+                                {
+                                    app.apply_custom_wallpaper(ui.ctx(), path);
+                                }
+                            }
+                            if app.state.settings.custom_theme_image.is_some()
+                                && ui.button(app.t("Clear", "清除")).clicked()
+                            {
+                                app.clear_custom_wallpaper(ui.ctx());
+                            }
+                            if let Some(path) = app.state.settings.custom_theme_image.as_deref() {
+                                let name = std::path::Path::new(path)
+                                    .file_name()
+                                    .and_then(|name| name.to_str())
+                                    .unwrap_or(path);
+                                ui.label(RichText::new(name).size(11.0).color(palette.muted));
+                            }
+                        });
+                    }
+                }
+                setting_row(ui, palette, app.t("Language", "语言"), |ui| {
+                    let labels = [
+                        ("English", app.state.settings.language == Language::En),
+                        ("中文", app.state.settings.language == Language::Zh),
+                    ];
+                    if let Some(index) = common::segmented(ui, palette, &labels) {
+                        app.state.settings.language = if index == 0 {
+                            Language::En
+                        } else {
+                            Language::Zh
+                        };
+                        app.mark_dirty();
+                    }
+                });
+            });
+            ui.add_space(12.0);
+            sound_output_card(app, ui, palette);
+        }
+        if active_tab == SettingsTab::Library {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Library", "曲库"), "");
+                ui.add_space(8.0);
+                let roots = app.state.library_roots.clone();
+                for root in &roots {
+                    let path = std::path::PathBuf::from(root);
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| root.clone());
+                    ui.horizontal(|ui| {
+                        icons::paint(
+                            ui.painter(),
+                            Rect::from_center_size(
+                                ui.cursor().min + Vec2::new(8.0, 9.0),
+                                Vec2::splat(15.0),
+                            ),
+                            Icon::Folder,
+                            palette.muted,
+                            1.4,
+                        );
+                        ui.add_space(22.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(name).size(11.5).color(palette.text));
+                            ui.label(RichText::new(root).size(9.0).color(palette.faint));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if icons::icon_button(
+                                ui,
+                                Icon::Trash,
+                                24.0,
+                                palette.danger,
+                                palette.surface_hi,
+                                app.t("Remove folder", "移除文件夹"),
+                            )
+                            .clicked()
+                            {
+                                app.modal = Some(Modal::Confirm {
+                                    title: app
+                                        .t("Remove this folder?", "移除此文件夹？")
+                                        .to_owned(),
+                                    body: app
+                                        .t(
+                                            "The files stay on disk. They leave the library view.",
+                                            "文件仍在磁盘上，只会从曲库视图中移除。",
+                                        )
+                                        .to_owned(),
+                                    action: crate::app::ConfirmAction::RemoveLibraryRoot(
+                                        root.clone(),
+                                    ),
+                                });
+                            }
+                        });
+                    });
+                    widgets::divider(ui, palette);
+                }
+                ui.horizontal(|ui| {
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Add folder", "添加文件夹"),
+                        Some(Icon::Plus),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.add_library_folder();
+                    }
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Rescan now", "立即重扫"),
+                        Some(Icon::Refresh),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        rescan = true;
+                    }
+                });
+                ui.add_space(8.0);
+                let mut hierarchical = app.state.settings.folder_hierarchical;
+                let before = hierarchical;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Folder structure", "文件夹结构"),
+                    |ui| {
+                        let labels = [
+                            (app.t("Hierarchical", "层级"), hierarchical),
+                            (app.t("Linear", "平铺"), !hierarchical),
+                        ];
+                        if let Some(index) = common::segmented(ui, palette, &labels) {
+                            hierarchical = index == 0;
+                        }
+                    },
+                );
+                if hierarchical != before {
+                    app.state.settings.folder_hierarchical = hierarchical;
+                    app.mark_dirty();
+                }
+                let mut hidden = app.state.settings.scan_hidden;
+                let before = hidden;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Scan hidden folders", "扫描隐藏文件夹"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut hidden, palette).clicked() {
+                            rescan = true;
+                        }
+                    },
+                );
+                if hidden != before {
+                    app.state.settings.scan_hidden = hidden;
+                    app.mark_dirty();
+                }
+                let mut autoscan = app.state.settings.scan_on_start;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Scan on start", "启动时扫描"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut autoscan, palette).clicked() {
+                            app.state.settings.scan_on_start = autoscan;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut only_included = app.state.settings.only_included;
+                let before = only_included;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Scan only chosen folders", "仅扫描指定文件夹"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut only_included, palette).clicked() {
+                            rescan = true;
+                        }
+                    },
+                );
+                if only_included != before {
+                    app.state.settings.only_included = only_included;
+                    app.mark_dirty();
+                }
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(app.t("Excluded folders", "排除文件夹"))
+                        .size(11.0)
+                        .color(palette.text)
+                        .strong(),
+                );
+                let excluded = app.state.excluded.clone();
+                for path in excluded {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&path).size(9.5).color(palette.muted));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if icons::icon_button(
+                                ui,
+                                Icon::Close,
+                                20.0,
+                                palette.danger,
+                                palette.surface_hi,
+                                app.t("Remove", "移除"),
+                            )
+                            .clicked()
+                            {
+                                app.state.excluded.retain(|p| p != &path);
+                                rescan = true;
+                            }
+                        });
+                    });
+                }
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Exclude a folder", "排除文件夹"),
+                    Some(Icon::Close),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.add_excluded_folder();
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(app.t("Included folders", "包含文件夹"))
+                        .size(11.0)
+                        .color(palette.text)
+                        .strong(),
+                );
+                let included = app.state.included.clone();
+                for path in included {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&path).size(9.5).color(palette.muted));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if icons::icon_button(
+                                ui,
+                                Icon::Close,
+                                20.0,
+                                palette.danger,
+                                palette.surface_hi,
+                                app.t("Remove", "移除"),
+                            )
+                            .clicked()
+                            {
+                                app.state.included.retain(|p| p != &path);
+                                rescan = true;
+                            }
+                        });
+                    });
+                }
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Include a folder", "包含文件夹"),
+                    Some(Icon::Plus),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.add_included_folder();
+                }
+                ui.add_space(8.0);
+                let missing = app.missing_file_count();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} {}",
+                            missing,
+                            app.t("missing file(s)", "个失效文件")
+                        ))
+                        .size(11.0)
+                        .color(if missing > 0 {
+                            palette.danger
+                        } else {
+                            palette.muted
+                        }),
+                    );
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Review missing files", "查看失效文件"),
+                        Some(Icon::Locate),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.open_missing_files();
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Find duplicate songs", "查找重复歌曲"),
+                        Some(Icon::Search),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.open_duplicates();
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let before = app.state.settings.min_duration_seconds;
+                    ui.label(
+                        RichText::new(app.t("Skip files shorter than", "忽略短于"))
+                            .size(11.0)
+                            .color(palette.text),
+                    );
+                    let response = ui.add(
+                        egui::DragValue::new(&mut app.state.settings.min_duration_seconds)
+                            .range(0..=120)
+                            .suffix(" s"),
+                    );
+                    if response.changed() && before != app.state.settings.min_duration_seconds {
+                        app.mark_dirty();
+                        rescan = true;
+                    }
+                });
+            });
+        }
+        if active_tab == SettingsTab::General {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Playback", "播放"), "");
+                ui.add_space(6.0);
+                let mut gapless = app.state.settings.gapless;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Gapless playback", "无缝播放"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut gapless, palette).clicked() {
+                            app.state.settings.gapless = gapless;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut prev_always = app.state.settings.previous_always;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Previous button", "上一首按钮"),
+                    |ui| {
+                        let labels = [
+                            (app.t("Restart after 10s", "10 秒后重播"), !prev_always),
+                            (app.t("Always previous", "总是上一首"), prev_always),
+                        ];
+                        if let Some(index) = common::segmented(ui, palette, &labels) {
+                            prev_always = index == 1;
+                            app.state.settings.previous_always = prev_always;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut fade_in = app.state.settings.fade_in_ms;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Fade in on play", "播放时淡入"),
+                    |ui| {
+                        let response = ui.add(
+                            egui::Slider::new(&mut fade_in, 0..=FADE_MAX_MS)
+                                .step_by(FADE_STEP_MS as f64)
+                                .suffix(" ms"),
+                        );
+                        if response.changed() {
+                            app.state.settings.fade_in_ms = fade_in;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut fade_out = app.state.settings.fade_out_ms;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Fade out on pause", "暂停时淡出"),
+                    |ui| {
+                        let response = ui.add(
+                            egui::Slider::new(&mut fade_out, 0..=FADE_MAX_MS)
+                                .step_by(FADE_STEP_MS as f64)
+                                .suffix(" ms"),
+                        );
+                        if response.changed() {
+                            app.state.settings.fade_out_ms = fade_out;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut queue_policy = app.state.settings.queue_conflict;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Queue name conflict", "队列同名时"),
+                    |ui| {
+                        // `jl1.i1()`: value 0 = Replace, value 1 = Merge.
+                        let labels = [
+                            (
+                                app.t("Replace", "替换"),
+                                queue_policy == ConflictPolicy::Replace,
+                            ),
+                            (
+                                app.t("Merge", "合并"),
+                                queue_policy == ConflictPolicy::Merge,
+                            ),
+                        ];
+                        if let Some(index) = common::segmented(ui, palette, &labels) {
+                            queue_policy = if index == 0 {
+                                ConflictPolicy::Replace
+                            } else {
+                                ConflictPolicy::Merge
+                            };
+                            app.state.settings.queue_conflict = queue_policy;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Play counts after", "计入播放的阈值"),
+                    |ui| {
+                        for value in [10u32, 30, 50, 90] {
+                            if widgets::chip(
+                                ui,
+                                &format!("{value}%"),
+                                app.state.settings.min_play_percent == value,
+                                palette,
+                            )
+                            .clicked()
+                            {
+                                app.state.settings.min_play_percent = value;
+                                app.mark_dirty();
+                            }
+                        }
+                    },
+                );
+                let mut resume = app.state.settings.resume_other_queues;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Remember queue positions", "记住队列位置"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut resume, palette).clicked() {
+                            app.state.settings.resume_other_queues = resume;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut jump = app.state.settings.jump_queues;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Jump to the next queue", "跳转到下一个队列"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut jump, palette).clicked() {
+                            app.state.settings.jump_queues = jump;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+            });
+        }
+        if active_tab == SettingsTab::Lyrics {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Lyrics", "歌词"), "");
+                ui.add_space(6.0);
+                if widgets::ghost_button(
+                    ui,
+                    app.t("Restore defaults", "恢复默认"),
+                    Some(Icon::Refresh),
+                    palette,
+                )
+                .clicked()
+                {
+                    app.reset_lyrics_appearance();
+                }
+                ui.add_space(4.0);
+                let mut font_size = app.state.settings.lyrics_font_size;
+                setting_row(ui, palette, app.t("Font size", "字号"), |ui| {
+                    let response = ui.add(
+                        egui::Slider::new(&mut font_size, 10.0..=24.0)
+                            .step_by(0.5)
+                            .suffix(" px"),
+                    );
+                    if response.changed() {
+                        app.state.settings.lyrics_font_size = font_size;
+                        app.mark_dirty();
+                    }
+                });
+                let mut opacity = app.state.settings.lyrics_opacity;
+                setting_row(ui, palette, app.t("Opacity", "透明度"), |ui| {
+                    let response = ui.add(egui::Slider::new(&mut opacity, 30..=100).suffix(" %"));
+                    if response.changed() {
+                        app.state.settings.lyrics_opacity = opacity;
+                        app.mark_dirty();
+                    }
+                });
+                ui.add_space(2.0);
+                let alpha = ((opacity as f32 / 100.0) * 255.0).round() as u8;
+                ui.label(
+                    RichText::new(app.t("Glass horizon, open wide", "玻璃地平线，向远处展开"))
+                        .size(font_size + 1.5)
+                        .color(with_alpha(palette.accent, alpha)),
+                );
+                ui.label(
+                    RichText::new(app.t("A steady pulse beneath the floor", "地板下稳定的脉搏"))
+                        .size(font_size)
+                        .color(with_alpha(palette.text, alpha)),
+                );
+            });
+            ui.add_space(12.0);
+            online_lyrics_card(app, ui, palette);
+        }
+        if active_tab == SettingsTab::General {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Audio", "音频"), "");
+                ui.add_space(6.0);
+                let mut normalize = app.state.settings.normalize;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("ReplayGain volume", "ReplayGain 音量"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut normalize, palette).clicked() {
+                            app.state.settings.normalize = normalize;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut per_device = app.state.settings.eq_per_device;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Equalizer per device", "按设备保存均衡器"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut per_device, palette).clicked() {
+                            app.state.settings.eq_per_device = per_device;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut visualizer = app.state.settings.audio_visualizer;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Audio visualizer", "音频可视化"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut visualizer, palette).clicked() {
+                            app.state.settings.audio_visualizer = visualizer;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+            });
+        }
+        if active_tab == SettingsTab::Desktop {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Desktop integration", "桌面集成"), "");
+                ui.add_space(6.0);
+                let mut close_to_tray = app.state.settings.close_to_tray;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Close to tray", "关闭到托盘"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut close_to_tray, palette).clicked() {
+                            app.state.settings.close_to_tray = close_to_tray;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut minimize_to_tray = app.state.settings.minimize_to_tray;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Minimize to tray", "最小化到托盘"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut minimize_to_tray, palette).clicked() {
+                            app.state.settings.minimize_to_tray = minimize_to_tray;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut global_hotkeys = app.state.settings.global_hotkeys;
+                setting_row(ui, palette, app.t("Global hotkeys", "全局热键"), |ui| {
+                    if widgets::toggle_switch(ui, &mut global_hotkeys, palette).clicked() {
+                        app.state.settings.global_hotkeys = global_hotkeys;
+                        app.mark_dirty();
+                    }
+                });
+                let mut desktop_lyrics = app.state.settings.desktop_lyrics;
+                setting_row(ui, palette, app.t("Desktop lyrics", "桌面歌词"), |ui| {
+                    if widgets::toggle_switch(ui, &mut desktop_lyrics, palette).clicked() {
+                        app.state.settings.desktop_lyrics = desktop_lyrics;
+                        app.mark_dirty();
+                    }
+                });
+                let mut lyrics_locked = app.state.settings.desktop_lyrics_locked;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Lock desktop lyrics", "锁定桌面歌词"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut lyrics_locked, palette).clicked() {
+                            app.state.settings.desktop_lyrics_locked = lyrics_locked;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                let mut desktop_font = app.state.settings.desktop_lyrics_font_size;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Desktop lyric size", "桌面歌词字号"),
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .small_button("A−")
+                                .on_hover_text(app.t("Smaller", "缩小"))
+                                .clicked()
+                            {
+                                desktop_font = (desktop_font - 2.0).max(18.0);
+                                app.state.settings.desktop_lyrics_font_size = desktop_font;
+                                app.mark_dirty();
+                            }
+                            let response = ui.add(
+                                egui::Slider::new(&mut desktop_font, 18.0..=56.0)
+                                    .step_by(1.0)
+                                    .suffix(" px"),
+                            );
+                            if response.changed() {
+                                app.state.settings.desktop_lyrics_font_size = desktop_font;
+                                app.mark_dirty();
+                            }
+                            if ui
+                                .small_button("A+")
+                                .on_hover_text(app.t("Larger", "放大"))
+                                .clicked()
+                            {
+                                desktop_font = (desktop_font + 2.0).min(56.0);
+                                app.state.settings.desktop_lyrics_font_size = desktop_font;
+                                app.mark_dirty();
+                            }
+                        });
+                    },
+                );
+                let [default_played_r, default_played_g, default_played_b] =
+                    crate::model::DEFAULT_DESKTOP_LYRIC_PLAYED_COLOR;
+                let default_played =
+                    Color32::from_rgb(default_played_r, default_played_g, default_played_b);
+                let [default_unplayed_r, default_unplayed_g, default_unplayed_b] =
+                    crate::model::DEFAULT_DESKTOP_LYRIC_UNPLAYED_COLOR;
+                let default_unplayed =
+                    Color32::from_rgb(default_unplayed_r, default_unplayed_g, default_unplayed_b);
+                let mut played = app
+                    .state
+                    .settings
+                    .desktop_lyrics_played_color
+                    .map(|[r, g, b]| Color32::from_rgb(r, g, b))
+                    .unwrap_or(default_played);
+                let mut unplayed = app
+                    .state
+                    .settings
+                    .desktop_lyrics_unplayed_color
+                    .map(|[r, g, b]| Color32::from_rgb(r, g, b))
+                    .unwrap_or(default_unplayed);
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Played lyric color", "已播放歌词颜色"),
+                    |ui| {
+                        if ui.color_edit_button_srgba(&mut played).changed() {
+                            played = Color32::from_rgb(played.r(), played.g(), played.b());
+                            app.state.settings.desktop_lyrics_played_color =
+                                Some([played.r(), played.g(), played.b()]);
+                            app.mark_dirty();
+                        }
+                        if app.state.settings.desktop_lyrics_played_color.is_some()
+                            && ui
+                                .small_button("↺")
+                                .on_hover_text(app.t("Restore default", "恢复默认颜色"))
+                                .clicked()
+                        {
+                            app.state.settings.desktop_lyrics_played_color = None;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Remaining lyric color", "未播放歌词颜色"),
+                    |ui| {
+                        if ui.color_edit_button_srgba(&mut unplayed).changed() {
+                            unplayed = Color32::from_rgb(unplayed.r(), unplayed.g(), unplayed.b());
+                            app.state.settings.desktop_lyrics_unplayed_color =
+                                Some([unplayed.r(), unplayed.g(), unplayed.b()]);
+                            app.mark_dirty();
+                        }
+                        if app.state.settings.desktop_lyrics_unplayed_color.is_some()
+                            && ui
+                                .small_button("↺")
+                                .on_hover_text(app.t("Restore default", "恢复默认颜色"))
+                                .clicked()
+                        {
+                            app.state.settings.desktop_lyrics_unplayed_color = None;
+                            app.mark_dirty();
+                        }
+                    },
+                );
+                ui.add_space(2.0);
+                let preview = app
+                    .t("Played part / remaining part", "已播放部分 / 未播放部分")
+                    .to_owned();
+                lyrics_color_preview(ui, &preview, played, unplayed, 18.0);
+                ui.add_space(2.0);
+                let mut mini_player = app.state.settings.mini_player;
+                setting_row(ui, palette, app.t("Mini player", "迷你播放器"), |ui| {
+                    if widgets::toggle_switch(ui, &mut mini_player, palette).clicked() {
+                        app.state.settings.mini_player = mini_player;
+                        app.mark_dirty();
+                    }
+                });
+                if cfg!(target_os = "windows") {
+                    ui.add_space(4.0);
+                    for (keys, label) in [
+                        ("Ctrl + Alt + Space", app.t("Play / pause", "播放 / 暂停")),
+                        ("Ctrl + Alt + ←", app.t("Previous track", "上一首")),
+                        ("Ctrl + Alt + →", app.t("Next track", "下一首")),
+                        ("Ctrl + Alt + ↑ / ↓", app.t("Volume ±5%", "音量 ±5%")),
+                        ("Ctrl + Alt + L", app.t("Desktop lyrics", "桌面歌词")),
+                    ] {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(keys)
+                                    .font(FontId::monospace(10.5))
+                                    .color(palette.accent),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(RichText::new(label).size(11.0).color(palette.text));
+                            });
+                        });
+                    }
+                }
+                if let Some(error) = &app.desktop_error {
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} {error}",
+                                app.t("Desktop integration unavailable:", "桌面集成不可用：")
+                            ))
+                            .size(10.5)
+                            .color(palette.warn),
+                        )
+                        .wrap(),
+                    );
+                }
+                if let Some(error) = &app.hotkey_error {
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} {error}",
+                                app.t(
+                                    "Some shortcuts could not be registered:",
+                                    "部分快捷键注册失败："
+                                )
+                            ))
+                            .size(10.5)
+                            .color(palette.warn),
+                        )
+                        .wrap(),
+                    );
+                }
+                if let Some(error) = &app.media_error {
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} {error}",
+                                app.t(
+                                    "Windows media controls unavailable:",
+                                    "Windows 媒体控制不可用："
+                                )
+                            ))
+                            .size(10.5)
+                            .color(palette.warn),
+                        )
+                        .wrap(),
+                    );
+                }
+            });
+        }
+        if active_tab == SettingsTab::Data {
+            if !app.state.removed_songs.is_empty() {
+                ui.add_space(12.0);
+                card_frame(palette).show(ui, |ui| {
+                    common::section_title(ui, palette, app.t("Removed songs", "已移除的歌曲"), "");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} {}",
+                                app.state.removed_songs.len(),
+                                app.t("removed", "首已移除")
+                            ))
+                            .size(10.5)
+                            .color(palette.muted),
+                        );
+                        if widgets::ghost_button(
+                            ui,
+                            app.t("Restore", "恢复"),
+                            Some(Icon::Refresh),
+                            palette,
+                        )
+                        .clicked()
+                        {
+                            app.restore_removed_songs();
+                        }
+                    });
+                });
+            }
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Backup & restore", "备份与恢复"), "");
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if widgets::primary_button(
+                        ui,
+                        app.t("Export backup", "导出备份"),
+                        Some(Icon::Download),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.export_backup();
+                    }
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Restore backup", "恢复备份"),
+                        Some(Icon::Refresh),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.choose_backup_to_restore();
+                    }
+                });
+            });
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("Developer", "开发者"), "");
+                ui.add_space(6.0);
+                let mut developer_mode = app.state.settings.developer_mode;
+                setting_row(
+                    ui,
+                    palette,
+                    app.t("Developer mode", "开发者模式"),
+                    |ui| {
+                        if widgets::toggle_switch(ui, &mut developer_mode, palette).clicked() {
+                            app.state.settings.developer_mode = developer_mode;
+                            if developer_mode {
+                                crate::console::set_enabled(true);
+                                crate::console::log("Developer console enabled");
+                            } else {
+                                crate::console::log("Developer console disabled");
+                                crate::console::set_enabled(false);
+                            }
+                            app.mark_dirty();
+                        }
+                    },
+                );
+            });
+        }
+        if active_tab == SettingsTab::About {
+            ui.add_space(12.0);
+            card_frame(palette).show(ui, |ui| {
+                common::section_title(ui, palette, app.t("About", "关于"), "");
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(format!("Lilt {}", APP_VERSION))
+                        .font(display_font(15.0))
+                        .color(palette.text),
+                );
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::primary_button(
+                        ui,
+                        app.t("Check for updates", "检查更新"),
+                        Some(Icon::Refresh),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        if !app.update_status.active() {
+                            app.start_update_check();
+                        }
+                        app.modal = Some(Modal::About);
+                    }
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("Keyboard shortcuts", "键盘快捷键"),
+                        Some(Icon::Gauge),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.modal = Some(Modal::Shortcuts);
+                    }
+                    if widgets::ghost_button(
+                        ui,
+                        app.t("About this build", "关于此版本"),
+                        Some(Icon::Sparkle),
+                        palette,
+                    )
+                    .clicked()
+                    {
+                        app.modal = Some(Modal::About);
+                    }
+                });
+                let _ = compact;
+            });
+        }
+    });
+    if rescan {
+        app.start_scan();
+    }
+}
+
+fn sound_output_card(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+    card_frame(palette).show(ui, |ui| {
+        common::section_title(ui, palette, app.t("Sound output", "声音输出"), "");
+        ui.add_space(8.0);
+        let mut chosen_device = app.state.settings.output_device.clone();
+        let default_name = AudioEngine::default_output_device_name()
+            .unwrap_or_else(|| app.t("System default", "系统默认").to_owned());
+        let default_label = format!("{} ({default_name})", app.t("System default", "系统默认"));
+        let current_label = if chosen_device.is_empty() {
+            default_label.clone()
+        } else {
+            chosen_device.clone()
+        };
+        let mut test_output = false;
+        let devices = app.output_devices.clone();
+        setting_row(ui, palette, app.t("Device", "输出设备"), |ui| {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("sound_output_device_top")
+                    .selected_text(current_label.clone())
+                    .width(210.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut chosen_device,
+                            String::new(),
+                            default_label.clone(),
+                        );
+                        for device in &devices {
+                            ui.selectable_value(
+                                &mut chosen_device,
+                                device.clone(),
+                                device.as_str(),
+                            );
+                        }
+                    });
+                if widgets::ghost_button(ui, app.t("Test", "试听"), Some(Icon::Volume), palette)
+                    .clicked()
+                {
+                    test_output = true;
+                }
+            });
+        });
+        if chosen_device != app.state.settings.output_device {
+            app.set_output_device(chosen_device);
+        }
+        if test_output {
+            app.test_audio_output();
+        }
+    });
 }
 
 fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
@@ -2509,14 +3478,9 @@ fn search_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
     }
 }
 
-pub(crate) fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -> Option<ThemePack> {
+fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -> Option<ThemePack> {
     let mut chosen = None;
     let language = app.state.settings.language;
-    let avail_w = ui.available_width().max(160.0);
-    let gap = 10.0;
-    let cols = (((avail_w + gap) / 168.0).floor() as usize).clamp(2, 5);
-    let card_w = ((avail_w - gap * (cols as f32 - 1.0)) / cols as f32).max(110.0);
-    ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
     ui.horizontal_wrapped(|ui| {
         for pack in ThemePack::ALL {
             let preview = Palette::for_pack(
@@ -2526,29 +3490,18 @@ pub(crate) fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -
                 false,
                 true,
             );
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(card_w, 92.0), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(112.0, 64.0), Sense::click());
             let selected = app.state.settings.theme_pack == pack;
             let painter = ui.painter();
-            painter.rect_filled(rect, 12.0, preview.bg);
-            // Bottom label strip (rounded bottom corners, square top seam).
-            let b_rect = Rect::from_min_max(
-                egui::pos2(rect.left(), rect.bottom() - 32.0),
-                rect.right_bottom(),
-            );
-            painter.rect_filled(b_rect, 12.0, preview.surface);
-            painter.rect_filled(
-                Rect::from_min_size(b_rect.left_top(), Vec2::new(b_rect.width(), 12.0)),
-                0.0,
-                preview.surface,
-            );
-            if response.hovered() && !selected {
-                painter.rect_filled(rect, 12.0, with_alpha(preview.accent, 10));
+            painter.rect_filled(rect, 9.0, preview.bg);
+            if response.hovered() {
+                painter.rect_filled(rect, 9.0, with_alpha(preview.accent, 12));
             }
             painter.rect_stroke(
                 rect,
-                12.0,
+                9.0,
                 Stroke::new(
-                    if selected { 1.8 } else { 1.0 },
+                    if selected { 2.0 } else { 1.0 },
                     if selected {
                         palette.accent
                     } else {
@@ -2557,46 +3510,32 @@ pub(crate) fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -
                 ),
                 egui::StrokeKind::Inside,
             );
-            // Two decorative UI bars in preview bg area (mirrors HTML pack preview).
-            painter.rect_filled(
-                Rect::from_min_size(
-                    egui::pos2(rect.left() + 12.0, rect.top() + 12.0),
-                    Vec2::new(card_w * 0.40, 6.0),
-                ),
-                3.0,
-                preview.surface_hi,
+            // Four swatches: paper, surface, accent, text.
+            let swatch = Rect::from_min_size(
+                egui::pos2(rect.left() + 10.0, rect.top() + 10.0),
+                Vec2::new(92.0, 22.0),
             );
-            painter.rect_filled(
-                Rect::from_min_size(
-                    egui::pos2(rect.left() + 12.0, rect.top() + 24.0),
-                    Vec2::new(card_w * 0.28, 6.0),
-                ),
-                3.0,
-                preview.accent,
-            );
-            let name_clip = Rect::from_min_max(
-                egui::pos2(b_rect.left() + 10.0, b_rect.top()),
-                egui::pos2(b_rect.right() - 26.0, b_rect.bottom()),
-            );
-            ui.painter().with_clip_rect(name_clip).text(
-                egui::pos2(b_rect.left() + 12.0, b_rect.center().y),
-                Align2::LEFT_CENTER,
+            let cell = swatch.width() / 4.0;
+            for (index, color) in [preview.bg, preview.surface, preview.accent, preview.text]
+                .into_iter()
+                .enumerate()
+            {
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        egui::pos2(swatch.left() + cell * index as f32, swatch.top()),
+                        Vec2::new(cell + 0.5, swatch.height()),
+                    ),
+                    0.0,
+                    color,
+                );
+            }
+            painter.text(
+                egui::pos2(rect.left() + 10.0, rect.bottom() - 9.0),
+                Align2::LEFT_BOTTOM,
                 pack.label(language),
                 FontId::proportional(11.5),
                 preview.text,
             );
-            if selected {
-                crate::icons::paint(
-                    painter,
-                    Rect::from_center_size(
-                        egui::pos2(b_rect.right() - 14.0, b_rect.center().y),
-                        Vec2::splat(14.0),
-                    ),
-                    crate::icons::Icon::Check,
-                    preview.accent,
-                    1.8,
-                );
-            }
             if response.clicked() {
                 chosen = Some(pack);
             }
@@ -2605,7 +3544,7 @@ pub(crate) fn theme_pack_picker(ui: &mut Ui, palette: &Palette, app: &LiltApp) -
     chosen
 }
 
-pub(crate) fn lyrics_color_preview(ui: &mut Ui, text: &str, played: Color32, unplayed: Color32, size: f32) {
+fn lyrics_color_preview(ui: &mut Ui, text: &str, played: Color32, unplayed: Color32, size: f32) {
     let base = ui
         .painter()
         .layout_no_wrap(text.to_owned(), display_font(size), unplayed);

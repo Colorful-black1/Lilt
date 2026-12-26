@@ -66,8 +66,6 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
     let mut close = false;
     let mut action: Option<ModalAction> = None;
 
-    let target_width = modal_target_width(&modal, ctx.content_rect().width());
-    let inner_width = (target_width - 44.0).max(180.0);
     let modal_response = egui::Modal::new(egui::Id::unique("modal_window"))
         .backdrop_color(Color32::from_black_alpha(150))
         .frame(
@@ -78,7 +76,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                 .inner_margin(Margin::symmetric(22, 18)),
         )
         .show(ctx, |ui| {
-            ui.set_width(inner_width);
+            ui.set_width(460.0);
             match &mut modal {
                         Modal::NewPlaylist { name, songs } => {
                             modal_header(ui, &palette, app.t("New playlist", "新建歌单"), &mut close);
@@ -675,16 +673,18 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 app.t("Lyrics search", "歌词搜索"),
                                 &mut close,
                             );
-                            ui.add_space(4.0);
-                            let two_col = lyrics_search_two_col(ui.available_width());
+                            ui.add_space(2.0);
                             let mut submitted = false;
-                            let hint_text = app.t("Title or artist", "歌名或歌手");
                             ui.horizontal(|ui| {
-                                let edit_w = (ui.available_width() - 112.0).max(120.0);
+                                ui.label(
+                                    RichText::new(app.t("Song", "歌曲"))
+                                        .size(10.5)
+                                        .color(palette.muted),
+                                );
                                 let response = ui.add(
                                     egui::TextEdit::singleline(keyword)
-                                        .desired_width(edit_w)
-                                        .hint_text(hint_text),
+                                        .desired_width(300.0)
+                                        .hint_text(app.t("Title or artist", "歌名或歌手")),
                                 );
                                 submitted = response.lost_focus()
                                     && ui.input(|input| input.key_pressed(egui::Key::Enter));
@@ -707,7 +707,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                             }
                             if !statuses.is_empty() {
                                 let mut parts = Vec::new();
-                                for status in statuses.iter() {
+                                for status in statuses {
                                     let (source_en, source_zh) = status.label();
                                     let label = app.t(source_en, source_zh);
                                     match &status.error {
@@ -718,13 +718,13 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                         None => parts.push(format!("{label} {}", status.hits)),
                                     }
                                 }
-                                let any_err = statuses.iter().any(|s| s.error.is_some());
                                 ui.label(
                                     RichText::new(parts.join(" · "))
-                                        .size(10.0)
-                                        .color(if any_err { palette.danger } else { palette.muted }),
+                                        .size(9.5)
+                                        .color(palette.muted),
                                 );
                             }
+                            ui.add_space(4.0);
                             if *loading {
                                 ui.horizontal(|ui| {
                                     ui.add(egui::Spinner::new().size(12.0));
@@ -733,212 +733,98 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                             "Searching NetEase, QQ and LRCLIB…",
                                             "正在搜索网易云、QQ 和 LRCLIB…",
                                         ))
-                                        .size(10.5)
+                                        .size(10.0)
                                         .color(palette.muted),
                                     );
                                 });
+                            } else if hits.is_empty() {
+                                ui.label(
+                                    RichText::new(app.t(
+                                        "No results. Try a different keyword.",
+                                        "没有搜索结果，可以换一个关键词。",
+                                    ))
+                                    .size(10.0)
+                                    .color(palette.muted),
+                                );
                             }
-                            ui.add_space(4.0);
-
-                            let mut pending_select: Option<usize> = None;
-                            let list_h = if two_col { 300.0 } else { 280.0 };
-                            let mut render_list = |ui: &mut egui::Ui| {
-                                egui::ScrollArea::vertical()
-                                    .id_salt("lyrics_search_results")
-                                    .max_height(list_h)
-                                    .auto_shrink([false, false])
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        if hits.is_empty() && !*loading {
+                            egui::ScrollArea::vertical()
+                                .id_salt("lyrics_search_results")
+                                .max_height(190.0)
+                                .show(ui, |ui| {
+                                    for (index, hit) in hits.iter().enumerate() {
+                                        let (source_en, source_zh) = hit.provider_label();
+                                        let format = match hit.synced {
+                                            Some(true) => " · LRC",
+                                            Some(false) => app.t(" · text", " · 文本"),
+                                            None => "",
+                                        };
+                                        let label = format!(
+                                            "{} · {} — {} · {} · {}{}",
+                                            app.t(source_en, source_zh),
+                                            hit.track_name,
+                                            hit.artist_name,
+                                            hit.album_name,
+                                            format_duration(hit.duration),
+                                            format
+                                        );
+                                        if ui
+                                            .selectable_label(*selected == index, label)
+                                            .clicked()
+                                        {
+                                            action = Some(ModalAction::SelectLyricsHit(
+                                                key.clone(),
+                                                index,
+                                            ));
+                                        }
+                                    }
+                                });
+                            ui.add_space(6.0);
+                            egui::Frame::NONE
+                                .fill(palette.surface_hi)
+                                .corner_radius(8.0)
+                                .inner_margin(Margin::symmetric(10, 8))
+                                .show(ui, |ui| {
+                                    if *preview_loading {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Spinner::new().size(12.0));
                                             ui.label(
                                                 RichText::new(app.t(
-                                                    "No results. Try a different keyword.",
-                                                    "没有搜索结果，可以换一个关键词。",
+                                                    "Loading this version…",
+                                                    "正在获取这一版歌词…",
                                                 ))
-                                                .size(11.0)
+                                                .size(10.0)
                                                 .color(palette.muted),
                                             );
-                                        }
-                                        for (index, hit) in hits.iter().enumerate() {
-                                            let (source_en, source_zh) = hit.provider_label();
-                                            let src_label = if hit.provider == "local" {
-                                                app.t("Local file", "本地歌词").to_owned()
-                                            } else {
-                                                app.t(source_en, source_zh).to_owned()
-                                            };
-                                            let sel = *selected == index;
-                                            let (rect, resp) = ui.allocate_exact_size(
-                                                Vec2::new(ui.available_width(), 48.0),
-                                                Sense::click(),
-                                            );
-                                            ui.painter().rect_filled(
-                                                rect,
-                                                9.0,
-                                                if sel {
-                                                    palette.accent_soft
-                                                } else if resp.hovered() {
-                                                    palette.surface_hi
-                                                } else {
-                                                    palette.surface
-                                                },
-                                            );
-                                            ui.painter().rect_stroke(
-                                                rect,
-                                                9.0,
-                                                Stroke::new(
-                                                    1.0,
-                                                    if sel { palette.accent } else { palette.border },
-                                                ),
-                                                egui::StrokeKind::Inside,
-                                            );
-                                            let title_clip = ui.painter().with_clip_rect(
-                                                egui::Rect::from_min_max(
-                                                    egui::pos2(rect.left() + 10.0, rect.top()),
-                                                    egui::pos2(rect.right() - 8.0, rect.bottom()),
-                                                ),
-                                            );
-                                            let fmt_tag = match hit.synced {
-                                                Some(true) => " · LRC",
-                                                Some(false) => app.t(" · text", " · 文本"),
-                                                None => "",
-                                            };
-                                            title_clip.text(
-                                                egui::pos2(rect.left() + 10.0, rect.top() + 16.0),
-                                                egui::Align2::LEFT_CENTER,
-                                                format!("{} · {}{}", src_label, hit.track_name, fmt_tag),
-                                                FontId::proportional(12.0),
-                                                palette.text,
-                                            );
-                                            title_clip.text(
-                                                egui::pos2(rect.left() + 10.0, rect.top() + 34.0),
-                                                egui::Align2::LEFT_CENTER,
-                                                format!(
-                                                    "{} · {} · {}",
-                                                    hit.artist_name,
-                                                    hit.album_name,
-                                                    format_duration(hit.duration)
-                                                ),
-                                                FontId::proportional(10.5),
-                                                palette.muted,
-                                            );
-                                            if resp.clicked() {
-                                                pending_select = Some(index);
-                                            }
-                                            ui.add_space(5.0);
-                                        }
-                                    });
-                            };
-                            let render_preview = |ui: &mut egui::Ui| {
-                                egui::Frame::NONE
-                                    .fill(palette.bg)
-                                    .stroke(Stroke::new(1.0, palette.border))
-                                    .corner_radius(10.0)
-                                    .inner_margin(Margin::symmetric(12, 10))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        if *preview_loading {
-                                            ui.horizontal(|ui| {
-                                                ui.add(egui::Spinner::new().size(12.0));
-                                                ui.label(
-                                                    RichText::new(app.t(
-                                                        "Loading this version…",
-                                                        "正在获取这一版歌词…",
-                                                    ))
-                                                    .size(10.5)
-                                                    .color(palette.muted),
+                                        });
+                                    } else if !preview_error.is_empty() {
+                                        ui.label(
+                                            RichText::new(preview_error.as_str())
+                                                .size(10.0)
+                                                .color(palette.warn),
+                                        );
+                                    } else {
+                                        egui::ScrollArea::vertical()
+                                            .id_salt("lyrics_search_preview")
+                                            .max_height(150.0)
+                                            .show(ui, |ui| {
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(if preview.is_empty() {
+                                                            app.t(
+                                                                "Select a result to preview it.",
+                                                                "选择一个结果查看歌词预览。",
+                                                            )
+                                                        } else {
+                                                            preview.as_str()
+                                                        })
+                                                        .font(FontId::monospace(10.5))
+                                                        .color(palette.text),
+                                                    )
+                                                    .wrap(),
                                                 );
                                             });
-                                        } else if !preview_error.is_empty() {
-                                            ui.label(
-                                                RichText::new(preview_error.as_str())
-                                                    .size(11.0)
-                                                    .color(palette.warn),
-                                            );
-                                        } else {
-                                            egui::ScrollArea::vertical()
-                                                .id_salt("lyrics_search_preview")
-                                                .max_height(list_h - 30.0)
-                                                .show(ui, |ui| {
-                                                    ui.add(
-                                                        egui::Label::new(
-                                                            RichText::new(if preview.is_empty() {
-                                                                app.t(
-                                                                    "Select a result to preview it.",
-                                                                    "选择一个结果查看歌词预览。",
-                                                                )
-                                                            } else {
-                                                                preview.as_str()
-                                                            })
-                                                            .font(FontId::monospace(11.0))
-                                                            .color(palette.text),
-                                                        )
-                                                        .wrap(),
-                                                    );
-                                                });
-                                        }
-                                    });
-                            };
-
-                            if two_col {
-                                // L760 two-column candidates / preview side by side.
-                                ui.horizontal_top(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 12.0;
-                                    let left_w = ((ui.available_width() - 12.0) * 0.44).max(200.0);
-                                    ui.allocate_ui_with_layout(
-                                        Vec2::new(left_w, list_h + 14.0),
-                                        Layout::top_down(Align::Min),
-                                        |ui| render_list(ui),
-                                    );
-                                    ui.allocate_ui_with_layout(
-                                        Vec2::new(
-                                            (ui.available_width()).max(120.0),
-                                            list_h + 14.0,
-                                        ),
-                                        Layout::top_down(Align::Min),
-                                        |ui| render_preview(ui),
-                                    );
-                                });
-                            } else {
-                                // Narrow fallback: `候选 / 预览` segmented toggle.
-                                let tab_id = egui::Id::unique(("r1_ls_narrow_tab", key.as_str()));
-                                let mut preview_tab: bool =
-                                    ui.data(|d| d.get_temp(tab_id)).unwrap_or(false);
-                                ui.horizontal(|ui| {
-                                    if ui
-                                        .button(if preview_tab {
-                                            app.t("← 候选列表", "← Candidates")
-                                        } else {
-                                            app.t("查看预览 →", "Preview →")
-                                        })
-                                        .clicked()
-                                    {
-                                        preview_tab = !preview_tab;
                                     }
-                                    ui.label(
-                                        RichText::new(if preview_tab {
-                                            app.t("Preview pane", "歌词预览")
-                                        } else {
-                                            app.t("Candidate list", "候选列表")
-                                        })
-                                        .size(11.0)
-                                        .color(palette.muted),
-                                    );
                                 });
-                                ui.add_space(4.0);
-                                ui.data_mut(|d| d.insert_temp(tab_id, preview_tab));
-                                if preview_tab {
-                                    render_preview(ui);
-                                } else {
-                                    render_list(ui);
-                                    if pending_select.is_some() {
-                                        ui.data_mut(|d| d.insert_temp(tab_id, true));
-                                    }
-                                }
-                            }
-                            if let Some(index) = pending_select {
-                                action = Some(ModalAction::SelectLyricsHit(key.clone(), index));
-                            }
-
                             ui.add_space(10.0);
                             let current_text = app
                                 .state
@@ -952,7 +838,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 if is_current {
                                     ui.label(
                                         RichText::new(app.t("In use", "使用中"))
-                                            .size(10.5)
+                                            .size(10.0)
                                             .color(palette.accent),
                                     );
                                 }
@@ -1271,42 +1157,12 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     song.display_album()
                                 );
                                 ui.label(RichText::new(meta).size(10.5).color(palette.muted));
-                                ui.add_space(10.0);
-                                // Two mutually exclusive option cards bound to `delete_file`.
-                                if delete_option_card(
-                                    ui,
-                                    &palette,
-                                    !*delete_file,
-                                    false,
-                                    Icon::Folder,
-                                    app.t("Keep file, remove from library", "保留文件，仅从曲库移除"),
-                                    app.t(
-                                        "File stays on disk; auto-scans skip it. Restore anytime in Settings → Data & backup.",
-                                        "文件保留在磁盘上，自动扫描不会再次加入；可在「设置 → 数据与备份」恢复。",
-                                    ),
-                                )
-                                .clicked()
-                                {
-                                    *delete_file = false;
-                                }
-                                ui.add_space(8.0);
-                                if delete_option_card(
-                                    ui,
-                                    &palette,
-                                    *delete_file,
-                                    true,
-                                    Icon::Trash,
-                                    app.t("Delete local file permanently", "永久删除本地文件"),
-                                    app.t(
-                                        "The local file will be permanently deleted and cannot be recovered.",
-                                        "将永久删除本地文件，无法恢复。",
-                                    ),
-                                )
-                                .clicked()
-                                {
-                                    *delete_file = true;
-                                }
-                                ui.add_space(8.0);
+                                ui.add_space(6.0);
+                                ui.checkbox(
+                                    delete_file,
+                                    app.t("Also delete local file", "同时删除本地文件"),
+                                );
+                                ui.add_space(6.0);
                                 let (note, color) = if *delete_file {
                                     (
                                         app.t(
@@ -1319,7 +1175,7 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                     (
                                         app.t(
                                             "The file stays on disk and automatic scans skip it; restore it in Settings → Data.",
-                                            "文件保留在磁盘上，自动扫描不会再次加入，可在「设置 → 数据与备份」恢复。",
+                                            "不删除本地文件；自动扫描不会再次加入，可在 设置 → 数据 中恢复。",
                                         ),
                                         palette.muted,
                                     )
@@ -1327,34 +1183,14 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
                                 ui.label(RichText::new(note).size(10.5).color(color));
                                 ui.add_space(14.0);
                                 ui.horizontal(|ui| {
-                                    if *delete_file {
-                                        let confirm_label =
-                                            app.t("Delete local file", "删除本地文件");
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    RichText::new(confirm_label)
-                                                        .size(12.5)
-                                                        .color(Color32::WHITE)
-                                                        .strong(),
-                                                )
-                                                .fill(palette.danger)
-                                                .stroke(Stroke::NONE)
-                                                .corner_radius(8.0)
-                                                .min_size(Vec2::new(110.0, 30.0)),
-                                            )
-                                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                            .clicked()
-                                        {
-                                            action = Some(ModalAction::DeleteSong(
-                                                key.clone(),
-                                                *delete_file,
-                                            ));
-                                            close = true;
-                                        }
-                                    } else if widgets::primary_button(
+                                    let confirm_label = if *delete_file {
+                                        app.t("Delete", "删除")
+                                    } else {
+                                        app.t("Remove", "移除")
+                                    };
+                                    if widgets::primary_button(
                                         ui,
-                                        app.t("Remove from library", "从曲库移除"),
+                                        confirm_label,
                                         Some(Icon::Trash),
                                         &palette,
                                     )
@@ -2208,132 +2044,6 @@ pub fn modals(app: &mut LiltApp, ctx: &egui::Context) {
     }
 }
 
-/// R1 modal width tiers (`DESIGN-SYSTEM.md` §4.5 table and `dialogs.js` sizes):
-/// S = 420 px, M = 560 px, L = 760 px; clamped so narrow windows never overflow.
-pub fn modal_target_width(modal: &Modal, screen_w: f32) -> f32 {
-    let tier: f32 = match modal {
-        Modal::NewPlaylist { .. }
-        | Modal::RenamePlaylist { .. }
-        | Modal::NewQueue { .. }
-        | Modal::RenameQueue { .. }
-        | Modal::Speed { .. }
-        | Modal::SleepTimer { .. } => 420.0,
-        Modal::LyricsSearch { .. }
-        | Modal::Duplicates(_)
-        | Modal::MissingFiles(_) => 760.0,
-        _ => 560.0,
-    };
-    tier.min((screen_w - 48.0).max(200.0))
-}
-
-/// Two-column lyrics search threshold on modal inner content width.
-pub fn lyrics_search_two_col(inner_width: f32) -> bool {
-    inner_width >= 620.0
-}
-
-fn delete_option_card(
-    ui: &mut Ui,
-    palette: &Palette,
-    selected: bool,
-    danger: bool,
-    icon: Icon,
-    title: &str,
-    desc: &str,
-) -> egui::Response {
-    let w = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(w, 76.0), Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::RadioButton, ui.is_enabled(), title)
-    });
-    let fill = if selected {
-        if danger {
-            crate::theme::with_alpha(palette.danger, 22)
-        } else {
-            palette.accent_soft
-        }
-    } else {
-        palette.surface_hi
-    };
-    ui.painter().rect_filled(rect, 12.0, fill);
-    ui.painter().rect_stroke(
-        rect,
-        12.0,
-        Stroke::new(
-            if selected { 1.6 } else { 1.0 },
-            if selected {
-                if danger { palette.danger } else { palette.accent }
-            } else {
-                palette.border
-            },
-        ),
-        egui::StrokeKind::Inside,
-    );
-    let check_r = egui::Rect::from_center_size(
-        eframe::egui::pos2(rect.left() + 13.0 + 9.5, rect.top() + 14.0 + 9.5),
-        Vec2::splat(19.0),
-    );
-    if selected {
-        let c = if danger { palette.danger } else { palette.accent };
-        ui.painter().rect_filled(check_r, 6.0, c);
-        icons::paint(
-            ui.painter(),
-            check_r.shrink(3.0),
-            Icon::Check,
-            if danger {
-                Color32::WHITE
-            } else {
-                palette.on_accent
-            },
-            2.0,
-        );
-    } else {
-        ui.painter().rect_stroke(
-            check_r,
-            6.0,
-            Stroke::new(1.4, palette.border_strong),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let text_left = check_r.right() + 11.0;
-    icons::paint(
-        ui.painter(),
-        eframe::egui::Rect::from_center_size(
-            eframe::egui::pos2(text_left + 8.0, rect.top() + 23.5),
-            Vec2::splat(15.0),
-        ),
-        icon,
-        if danger && selected {
-            palette.danger
-        } else {
-            palette.text
-        },
-        1.4,
-    );
-    ui.painter().text(
-        eframe::egui::pos2(text_left + 21.0, rect.top() + 23.5),
-        eframe::egui::Align2::LEFT_CENTER,
-        title,
-        FontId::proportional(13.5),
-        if danger && selected {
-            palette.danger
-        } else {
-            palette.text
-        },
-    );
-    let desc_clip = ui.painter().with_clip_rect(eframe::egui::Rect::from_min_max(
-        eframe::egui::pos2(text_left, rect.top() + 34.0),
-        eframe::egui::pos2(rect.right() - 10.0, rect.bottom() - 4.0),
-    ));
-    let galley = ui.painter().layout(
-        desc.to_owned(),
-        FontId::proportional(11.5),
-        palette.muted,
-        (rect.right() - 10.0 - text_left).max(40.0),
-    );
-    desc_clip.galley(eframe::egui::pos2(text_left, rect.top() + 35.0), galley, palette.muted);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 fn modal_header(ui: &mut Ui, palette: &Palette, title: &str, close: &mut bool) {
     ui.horizontal(|ui| {
         ui.label(
@@ -2375,62 +2085,6 @@ fn field(ui: &mut Ui, palette: &Palette, label: &str, value: &mut String) {
             .desired_width(280.0)
             .text_color(palette.text),
     );
-}
-
-#[cfg(test)]
-mod r1_dialog_tests {
-    use super::*;
-
-    #[test]
-    fn modal_width_tiers_match_s_m_l_table_and_clamp_narrow_windows() {
-        let new_pl = Modal::NewPlaylist { name: String::new(), songs: Vec::new() };
-        let ren_q = Modal::RenameQueue { id: 1, name: String::new() };
-        let speed = Modal::Speed { value: 1.0 };
-        assert_eq!(modal_target_width(&new_pl, 1280.0), 420.0);
-        assert_eq!(modal_target_width(&ren_q, 1280.0), 420.0);
-        assert_eq!(modal_target_width(&speed, 1280.0), 420.0);
-
-        let add_pl = Modal::AddToPlaylist {
-            keys: Vec::new(),
-            selected: Vec::new(),
-            favorite: false,
-            new_name: String::new(),
-        };
-        let add_songs = Modal::AddSongsToPlaylist {
-            playlist_id: 1,
-            query: String::new(),
-            selected: Vec::new(),
-        };
-        let del = Modal::DeleteSong { key: "k".to_owned(), delete_file: false };
-        assert_eq!(modal_target_width(&add_pl, 1280.0), 560.0);
-        assert_eq!(modal_target_width(&add_songs, 1280.0), 560.0);
-        assert_eq!(modal_target_width(&del, 1280.0), 560.0);
-
-        let ls = Modal::LyricsSearch {
-            key: "k".to_owned(),
-            keyword: String::new(),
-            hits: Vec::new(),
-            statuses: Vec::new(),
-            selected: 0,
-            preview: String::new(),
-            preview_for: None,
-            preview_error: String::new(),
-            loading: false,
-            preview_loading: false,
-            auto_preview: false,
-            preview_tries: 0,
-            seq: 1,
-        };
-        assert_eq!(modal_target_width(&ls, 1280.0), 760.0);
-
-        // Narrow window clamp stays strictly below screen_w - 32.
-        for screen_w in [600.0_f32, 500.0, 420.0] {
-            let w = modal_target_width(&ls, screen_w);
-            assert!(w < screen_w - 32.0, "w={w} screen_w={screen_w}");
-        }
-        assert!(lyrics_search_two_col(620.0));
-        assert!(!lyrics_search_two_col(619.9));
-    }
 }
 
 fn apply_modal_action(app: &mut LiltApp, action: ModalAction) {

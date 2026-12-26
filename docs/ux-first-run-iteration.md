@@ -1,6 +1,6 @@
 # 首次启动与空曲库迭代记录
 
-对应主题：第一阶段 P0「首次启动、扫描与空曲库引导」（原始建议文档已归档清理；现行空态、权限页与规则入口可直接在 `prototypes/ui-lab/index.html` 中打开对应场景复现）。
+对应建议：`docs/用户体验优化建议.md` 第一阶段 P0「首次启动、扫描与空曲库引导」。
 
 ## 本轮交付
 
@@ -17,7 +17,8 @@
 - 桌面端：`cargo test --locked`，114 项通过，5 项联网 smoke test 按原配置跳过；`cargo build --locked` 通过。
 - Android：`testDebugUnitTest assembleDebug` 通过；新增的 `LibraryScanTest` 4 项在 `lilt35` 模拟器上通过。
 - Android 手动路径：首次启动 → 拒绝音频权限 → 查看恢复说明 → 重试 → 授权 → 扫描完成；空曲库与文件夹规则入口可见。
-- 历史手动截图（早期 `checks/ux-first-run` 目录）已随旧验证产物清理；现行可复现场景见 `prototypes/ui-lab/screen-matrix.md`：`permission-denied`、`empty-hidden-rules`、`empty-zero-songs`、`pc-home-folders` 及原生参考图。
+- 桌面端手动截图：`base/app/checks/ux-first-run/desktop-empty-light.png`、`desktop-failed-dark.png`。
+- Android 手动截图：`android-permission-denied.png`、`android-scan-complete.png`、`android-hidden-by-rules.png`。
 - 产品调整：已取消独立品牌开屏与启动动画，移除桌面启动包装器及 Android 自定义 SplashScreen、主题与专项计时代码；直接进入主界面或必要引导。此前 `ux-startup` 目录中的截图和测量仅为历史验证产物，不代表当前启动流程。
 - 移除后验证：桌面 116 项测试通过、5 项忽略，独立调试程序构建通过并检查主界面截图；Android 102 项单元测试和 `assembleDebug` 通过，API 35 模拟器冷启动成功进入首页。
 

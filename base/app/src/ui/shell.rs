@@ -2,9 +2,10 @@ use crate::app::LiltApp;
 use crate::icons::{self, Icon};
 use crate::model::*;
 use crate::theme::{display_font, mix, with_alpha, Palette};
+use crate::ui::common::{detail_parent, nav_page};
 use crate::widgets;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, Response, RichText, Sense, Stroke,
+    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke,
     StrokeKind, Ui, UiBuilder, Vec2,
 };
 
@@ -48,88 +49,55 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
                     .inner_margin(Margin::symmetric(16, 0)),
             )
             .show(ui, |ui| {
-                top_bar(app, &ctx, ui, &palette, compact);
+                top_bar(app, ui, &palette, compact);
                 let rect = ui.max_rect();
                 ui.painter().line_segment(
                     [
                         egui::pos2(rect.left(), rect.bottom()),
                         egui::pos2(rect.right(), rect.bottom()),
                     ],
-                    Stroke::new(1.0, palette.border),
+                    Stroke::new(1.0, mix(palette.bg, palette.text, 0.08)),
                 );
             });
 
-        // 82 px R1 bottom bar spans the full window width (like `.r1-bottom-bar`).
         egui::Panel::bottom("player_bar")
-            .exact_size(82.0)
+            .exact_size(64.0)
             .show_separator_line(false)
             .frame(
                 egui::Frame::NONE
                     .fill(chrome(palette.surface))
-                    .inner_margin(Margin::symmetric(0, 0)),
+                    // Horizontal padding only: the 4 px progress strip and the
+                    // 56 px transport row below it add up to the unchanged 64 px
+                    // bar, so the transport stays on the panel centre line.
+                    .inner_margin(Margin::symmetric(16, 0)),
             )
             .show(ui, |ui| {
-                player_bar(app, &ctx, ui, &palette);
-                let rect = ui.max_rect();
-                ui.painter().line_segment(
-                    [
-                        egui::pos2(rect.left(), rect.top()),
-                        egui::pos2(rect.right(), rect.top()),
-                    ],
-                    Stroke::new(1.0, palette.border),
-                );
+                player_bar(app, &ctx, ui, &palette, compact);
             });
 
-        // Left rail: 216 px expanded, 74 px compact.
-        let rail_compact = app.rail_compact || screen.width() < 760.0;
         egui::Panel::left("sidebar")
-            .exact_size(if rail_compact { 74.0 } else { 216.0 })
+            // Density changes spacing inside the page, but the navigation column
+            // stays put across theme packs so switching themes never shifts the
+            // content area sideways.
+            .exact_size(if compact { 68.0 } else { 208.0 })
             .resizable(false)
             .show_separator_line(false)
             .frame(
                 egui::Frame::NONE
                     .fill(chrome(palette.sidebar))
-                    .inner_margin(Margin::symmetric(
-                        if rail_compact { 9 } else { 12 },
-                        12,
-                    )),
+                    .inner_margin(Margin::symmetric(if compact { 8 } else { 10 }, 10)),
             )
             .show(ui, |ui| {
-                sidebar(app, ui, &palette, rail_compact);
+                sidebar(app, ui, &palette, compact);
                 let rect = ui.max_rect();
                 ui.painter().line_segment(
                     [
                         egui::pos2(rect.right(), rect.top()),
                         egui::pos2(rect.right(), rect.bottom()),
                     ],
-                    Stroke::new(1.0, palette.border),
+                    Stroke::new(1.0, mix(palette.sidebar, palette.text, 0.06)),
                 );
             });
-
-        let dock_rule_open = !matches!(app.page, Page::Settings | Page::Equalizer)
-            || app.context_dock_force_open;
-        if !app.now_playing && app.context_dock_open && dock_rule_open {
-            egui::Panel::right("r1_context_dock")
-                .exact_size(324.0)
-                .resizable(false)
-                .show_separator_line(false)
-                .frame(
-                    egui::Frame::NONE
-                        .fill(chrome(palette.surface))
-                        .inner_margin(Margin::symmetric(0, 0)),
-                )
-                .show(ui, |ui| {
-                    crate::ui::r1_dock::render(app, &ctx, ui, &palette);
-                    let rect = ui.max_rect();
-                    ui.painter().line_segment(
-                        [
-                            egui::pos2(rect.left(), rect.top()),
-                            egui::pos2(rect.left(), rect.bottom()),
-                        ],
-                        Stroke::new(1.0, palette.border),
-                    );
-                });
-        }
 
         if !app.now_playing {
             queue_overlay(app, &ctx, &palette, palette.surface, 62);
@@ -157,11 +125,11 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
                     .fill(crate::ui::skin::content_fill(&palette, has_wallpaper))
                     .inner_margin(Margin::symmetric(
                         if compact {
-                            16
+                            18
                         } else {
                             palette.density.content_pad.round() as i8
                         },
-                        12,
+                        16,
                     )),
             )
             .show(ui, |ui| {
@@ -178,8 +146,6 @@ pub fn render(app: &mut LiltApp, ui: &mut Ui) {
             full_player_volume(app, &ctx, &palette);
         }
     }
-    crate::ui::r1_popovers::r1_tools_popover(app, &ctx, &palette);
-    crate::ui::r1_popovers::r1_lyrics_offset_popover(app, &ctx, &palette);
     if app.modal.is_some() {
         crate::ui::dialogs::modals(app, &ctx);
     }
@@ -251,52 +217,28 @@ fn search_history_popup(app: &mut LiltApp, ctx: &egui::Context, palette: &Palett
     }
 }
 
-fn top_bar(app: &mut LiltApp, _ctx: &egui::Context, ui: &mut Ui, palette: &Palette, compact: bool) {
+fn top_bar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
     let height = ui.available_height();
     ui.allocate_ui_with_layout(
         Vec2::new(ui.available_width(), height),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            // Rail toggle (Icon::Menu) and Back.
-            if icons::icon_button(
-                ui,
-                Icon::Menu,
-                32.0,
-                palette.muted,
-                palette.accent_soft,
-                app.t("Toggle rail", "收起 / 展开侧栏"),
-            )
-            .clicked()
-            {
-                app.rail_compact = !app.rail_compact;
-            }
-            let can_back = app.can_go_back();
-            if icons::icon_button(
-                ui,
-                Icon::ChevronLeft,
-                30.0,
-                if can_back { palette.text } else { palette.faint },
-                palette.accent_soft,
-                app.t("Back", "返回"),
-            )
-            .clicked()
-                && can_back
-            {
-                app.go_back();
-            }
-
-            // Wide command search box (height 36, radius 12, Ctrl K badge).
-            let right_reserve = if compact { 196.0 } else { 396.0 };
-            let avail = ui.available_width();
-            let search_width = (avail - right_reserve)
-                .clamp(120.0, 580.0)
-                .min((avail * 0.66).max(120.0));
+            let right_reserve = (if compact { 236.0 } else { 330.0 }) + 38.0;
+            let search_width = (ui.available_width() - right_reserve).clamp(180.0, 396.0);
             let (field_rect, _) =
-                ui.allocate_exact_size(Vec2::new(search_width, 36.0), Sense::hover());
-            let radius = 12.0;
-            ui.painter().rect_filled(field_rect, radius, palette.surface);
-
+                ui.allocate_exact_size(Vec2::new(search_width, 38.0), Sense::hover());
+            let radius = 9.0;
+            ui.painter()
+                .rect_filled(field_rect, radius, mix(palette.bg, palette.text, 0.045));
+            ui.painter().rect_stroke(
+                field_rect,
+                radius,
+                Stroke::new(1.0, mix(palette.bg, palette.text, 0.09)),
+                StrokeKind::Inside,
+            );
+            // Icon, input and clear button share one centered row. The old
+            // layout positioned the icon with a manual pixel offset while the
+            // text edit sized itself, so the placeholder drifted off-centre.
             let inner_rect = field_rect.shrink2(Vec2::new(11.0, 0.0));
             let mut field = ui.new_child(
                 UiBuilder::new()
@@ -307,21 +249,21 @@ fn top_bar(app: &mut LiltApp, _ctx: &egui::Context, ui: &mut Ui, palette: &Palet
             let (icon_rect, _) = field.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
             icons::paint(field.painter(), icon_rect, Icon::Search, palette.muted, 1.5);
             field.add_space(8.0);
-            let clear_slot = if app.search.is_empty() { 46.0 } else { 24.0 };
-            let text_width = (inner_rect.width() - 15.0 - 8.0 - clear_slot).max(30.0);
-            let hint = app.t(
-                "Search songs, artists, pinyin…",
-                "搜索歌曲、艺术家、拼音…",
-            );
+            let clear_slot = 24.0;
+            let text_width = (inner_rect.width() - 15.0 - 8.0 - clear_slot).max(40.0);
+            let hint = app.t("Search your library", "搜索曲库");
             let response = field.add(
                 egui::TextEdit::singleline(&mut app.search)
                     .hint_text(hint)
                     .frame(egui::Frame::NONE)
                     .margin(Margin::symmetric(0, 0))
                     .desired_width(text_width)
+                    // TextEdit defaults to LEFT_TOP even when the surrounding
+                    // row is centered, which leaves the hint and caret near
+                    // the top of the field. Fill the field height and align
+                    // the text itself to the same centre line as the icon.
                     .min_size(Vec2::new(text_width, inner_rect.height()))
                     .align(Align2::LEFT_CENTER)
-                    .font(FontId::proportional(12.5))
                     .text_color(palette.text),
             );
             if response.changed() {
@@ -336,164 +278,82 @@ fn top_bar(app: &mut LiltApp, _ctx: &egui::Context, ui: &mut Ui, palette: &Palet
                 app.search_focus = false;
             }
             let search_focused = response.has_focus();
-            let (slot_rect, _) = field.allocate_exact_size(Vec2::new(clear_slot, 22.0), Sense::hover());
+            let search_rect = Some(field_rect);
             if app.search.is_empty() {
-                // Ctrl K kbd badge (`.r1-cmd-kbd`).
-                let badge_text = "Ctrl K";
-                let galley = field.painter().layout_no_wrap(
-                    badge_text.to_owned(),
-                    FontId::monospace(10.0),
-                    palette.faint,
-                );
-                let bw = galley.size().x + 10.0;
-                let br = Rect::from_center_size(slot_rect.center(), Vec2::new(bw, 18.0));
-                field
-                    .painter()
-                    .rect_filled(br, 5.0, palette.surface_hi);
-                field.painter().galley(br.center() - galley.size() * 0.5, galley, palette.faint);
-            } else if icons::icon_button(
-                &mut field,
-                Icon::Close,
-                22.0,
+                field.add_space(clear_slot);
+            } else if crate::widgets::text_button(&mut field, "×", palette, false).clicked() {
+                app.search.clear();
+            }
+            if search_focused && app.search.trim().is_empty() {
+                if let Some(anchor) = search_rect {
+                    search_history_popup(app, field.ctx(), palette, anchor);
+                }
+            }
+
+            ui.add_space(6.0);
+            if icons::icon_button(
+                ui,
+                Icon::Link,
+                30.0,
                 palette.muted,
                 palette.surface_hi,
-                app.t("Clear", "清除"),
+                app.t("Get Quark netdisk link", "获取夸克网盘链接"),
             )
             .clicked()
             {
-                app.search.clear();
-            }
-
-            ui.painter().rect_stroke(
-                field_rect,
-                radius,
-                Stroke::new(
-                    1.0,
-                    if search_focused {
-                        palette.accent
-                    } else {
-                        palette.border
-                    },
-                ),
-                StrokeKind::Inside,
-            );
-            if search_focused {
-                ui.painter().rect_stroke(
-                    field_rect.expand(2.5),
-                    14.0,
-                    Stroke::new(2.0, with_alpha(palette.accent, 32)),
-                    StrokeKind::Inside,
-                );
-            }
-            if search_focused && app.search.trim().is_empty() {
-                search_history_popup(app, ui, palette, field_rect);
+                app.open_quark_link_modal("");
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
-                let dock_visible = app.context_dock_open
-                    && (!matches!(app.page, Page::Settings | Page::Equalizer)
-                        || app.context_dock_force_open);
-                if icons::icon_button_toggle(
+                if icons::icon_button(
                     ui,
-                    Icon::PanelRight,
-                    32.0,
-                    if dock_visible { palette.accent } else { palette.muted },
-                    palette.accent_soft,
-                    app.t("Context dock", "右侧上下文停靠栏"),
-                    dock_visible,
+                    Icon::Settings,
+                    30.0,
+                    palette.muted,
+                    palette.surface_hi,
+                    app.t("Settings", "设置"),
                 )
                 .clicked()
                 {
-                    if matches!(app.page, Page::Settings | Page::Equalizer) {
-                        app.context_dock_force_open = !app.context_dock_force_open;
-                        if app.context_dock_force_open {
-                            app.context_dock_open = true;
-                        }
-                    } else {
-                        app.context_dock_open = !app.context_dock_open;
-                        if !app.context_dock_open {
-                            app.context_dock_force_open = false;
-                        }
-                    }
+                    app.navigate(Page::Settings);
                 }
-                if icons::icon_button_toggle(
-                    ui,
-                    Icon::MiniPlayer,
-                    32.0,
-                    if app.state.settings.mini_player {
-                        palette.accent
-                    } else {
-                        palette.muted
-                    },
-                    palette.accent_soft,
-                    app.t("Mini player", "迷你播放器"),
-                    app.state.settings.mini_player,
-                )
-                .clicked()
-                {
-                    app.toggle_mini_player();
-                }
-                if icons::icon_button_toggle(
-                    ui,
-                    Icon::DesktopLyrics,
-                    32.0,
-                    if app.state.settings.desktop_lyrics {
-                        palette.accent
-                    } else {
-                        palette.muted
-                    },
-                    palette.accent_soft,
-                    app.t("Desktop lyrics", "桌面歌词"),
-                    app.state.settings.desktop_lyrics,
-                )
-                .clicked()
-                {
-                    app.toggle_desktop_lyrics();
-                }
+                // Discoverable theme switcher: the button shows the active
+                // skin and opens every skin (plus the five Classic light/dark
+                // modes) instead of silently cycling only the Classic modes.
+                theme_menu(app, ui, palette, compact);
                 let language_label = match app.lang() {
-                    Language::En => "中",
+                    Language::En => "中文",
                     Language::Zh => "EN",
                 };
-                let lang_btn = egui::Button::new(
-                    RichText::new(language_label)
-                        .size(11.5)
-                        .color(palette.text),
-                )
-                .fill(palette.surface)
-                .stroke(Stroke::new(1.0, palette.border))
-                .corner_radius(8.0)
-                .min_size(Vec2::new(32.0, 30.0));
-                if ui
-                    .add(lang_btn)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
+                if crate::widgets::text_button(ui, language_label, palette, false).clicked() {
                     app.state.settings.language = match app.lang() {
                         Language::En => Language::Zh,
                         Language::Zh => Language::En,
                     };
                     app.mark_dirty();
                 }
-
-                theme_menu(app, ui, palette, compact);
-
                 if !compact {
-                    let (pill, _) = ui.allocate_exact_size(Vec2::new(58.0, 22.0), Sense::hover());
-                    ui.painter()
-                        .rect_filled(pill, 11.0, with_alpha(palette.good, 22));
-                    ui.painter().circle_filled(
-                        egui::pos2(pill.left() + 11.0, pill.center().y),
-                        2.5,
-                        palette.good,
-                    );
-                    ui.painter().text(
-                        egui::pos2(pill.left() + 20.0, pill.center().y),
-                        Align2::LEFT_CENTER,
-                        app.t("LOCAL", "本地"),
-                        FontId::proportional(10.0),
-                        palette.good,
-                    );
+                    ui.add_space(6.0);
+                    egui::Frame::NONE
+                        .fill(with_alpha(palette.good, 16))
+                        .corner_radius(10.0)
+                        .inner_margin(Margin::symmetric(8, 4))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.painter().circle_filled(
+                                    ui.cursor().min + Vec2::new(3.0, 8.0),
+                                    2.5,
+                                    palette.good,
+                                );
+                                ui.add_space(10.0);
+                                ui.label(
+                                    RichText::new(app.t("LOCAL", "本地"))
+                                        .size(8.5)
+                                        .color(palette.good)
+                                        .strong(),
+                                );
+                            });
+                        });
                 }
             });
         },
@@ -516,108 +376,64 @@ fn theme_mode_label(app: &LiltApp, mode: ThemeMode) -> &'static str {
 /// shared ComboBox keeps keyboard/mouse behaviour identical to the sort picker.
 fn theme_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
     let pack = app.state.settings.theme_pack;
-    let label = pack.label(app.lang()).to_owned();
-    let max_w = if compact { 118.0 } else { 184.0 };
-    let galley = ui.painter().layout_no_wrap(
-        label,
-        FontId::proportional(11.5),
-        palette.text,
-    );
-    let pill_w = (galley.size().x + 48.0).clamp(86.0, max_w).min(ui.available_width().max(80.0));
-    let (pill_rect, response) =
-        ui.allocate_exact_size(Vec2::new(pill_w, 30.0), Sense::click());
-    ui.painter().rect_filled(pill_rect, 15.0, palette.surface);
-    ui.painter().rect_stroke(
-        pill_rect,
-        15.0,
-        Stroke::new(1.0, palette.border),
-        StrokeKind::Inside,
-    );
-    ui.painter().circle_filled(
-        egui::pos2(pill_rect.left() + 14.0, pill_rect.center().y),
-        5.0,
-        palette.accent,
-    );
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(pill_rect.right() - 15.0, pill_rect.center().y),
-            Vec2::splat(12.0),
-        ),
-        Icon::ChevronDown,
-        palette.muted,
-        1.4,
-    );
-    let text_clip = ui.painter().with_clip_rect(Rect::from_min_max(
-        egui::pos2(pill_rect.left() + 24.0, pill_rect.top()),
-        egui::pos2(pill_rect.right() - 26.0, pill_rect.bottom()),
-    ));
-    text_clip.galley(
-        egui::pos2(
-            pill_rect.left() + 24.0,
-            pill_rect.center().y - galley.size().y * 0.5,
-        ),
-        galley,
-        palette.text,
-    );
-    let response = response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(app.t("Theme & skin", "主题与皮肤"));
-
-    let popup_id = ui.make_persistent_id("r1_theme_menu_popup");
+    let mut label = pack.label(app.lang()).to_owned();
+    if pack == ThemePack::Classic && !compact {
+        label.push_str("  ·  ");
+        label.push_str(theme_mode_label(app, app.state.settings.theme));
+    }
     let mut chosen_pack = None;
     let mut chosen_mode = None;
-    egui::Popup::from_response(&response)
-        .id(popup_id)
-        .open_memory(response.clicked().then_some(egui::SetOpenCommand::Toggle))
-        .align(egui::RectAlign::BOTTOM_END)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            egui::Frame::NONE
-                .fill(palette.surface)
-                .stroke(Stroke::new(1.0, palette.border_strong))
-                .corner_radius(12.0)
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.spacing_mut().interact_size.y = 25.0;
-                    ui.set_min_width(196.0);
-                    for candidate in ThemePack::ALL {
-                        let selected = app.state.settings.theme_pack == candidate;
-                        if ui
-                            .selectable_label(selected, candidate.label(app.lang()))
-                            .clicked()
-                        {
-                            chosen_pack = Some(candidate);
-                        }
-                    }
-                    ui.separator();
-                    ui.label(
-                        RichText::new(app.t("Classic light / dark", "原味明暗模式"))
-                            .size(10.0)
-                            .color(palette.faint),
-                    );
-                    for mode in [
-                        ThemeMode::Light,
-                        ThemeMode::Dark,
-                        ThemeMode::Black,
-                        ThemeMode::DayNight,
-                        ThemeMode::System,
-                    ] {
-                        let selected = app.state.settings.theme_pack == ThemePack::Classic
-                            && app.state.settings.theme == mode;
-                        if ui
-                            .selectable_label(selected, theme_mode_label(app, mode))
-                            .clicked()
-                        {
-                            chosen_mode = Some(mode);
-                        }
-                    }
-                });
+    egui::ComboBox::from_id_salt("top_bar_theme")
+        .selected_text(RichText::new(label).size(11.0).color(palette.muted))
+        .width(if compact { 104.0 } else { 196.0 })
+        // Tall enough for all six skins plus the five Classic light/dark
+        // modes without turning the picker into a scrolling list.
+        .height(420.0)
+        .show_ui(ui, |ui| {
+            // Denser rows than the default menu so the full skin + mode list
+            // fits a 720×540 window without scrolling.
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().interact_size.y = 24.0;
+            ui.set_min_width(196.0);
+            for candidate in ThemePack::ALL {
+                let selected = app.state.settings.theme_pack == candidate;
+                if ui
+                    .selectable_label(selected, candidate.label(app.lang()))
+                    .clicked()
+                {
+                    chosen_pack = Some(candidate);
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(app.t("Classic light / dark", "原味明暗模式"))
+                    .size(10.0)
+                    .color(palette.faint),
+            );
+            for mode in [
+                ThemeMode::Light,
+                ThemeMode::Dark,
+                ThemeMode::Black,
+                ThemeMode::DayNight,
+                ThemeMode::System,
+            ] {
+                let selected = app.state.settings.theme_pack == ThemePack::Classic
+                    && app.state.settings.theme == mode;
+                if ui
+                    .selectable_label(selected, theme_mode_label(app, mode))
+                    .clicked()
+                {
+                    chosen_mode = Some(mode);
+                }
+            }
         });
     #[cfg(debug_assertions)]
     if std::env::var_os("LILT_THEME_MENU").is_some() {
-        egui::Popup::open_id(ui.ctx(), popup_id);
+        // Screenshot automation: open the skin picker without a click. The
+        // ComboBox stores its id as an `IdSalt` and hashes that salt again
+        // when it creates the button id.
+        let button_id = ui.make_persistent_id(egui::IdSalt::new("top_bar_theme"));
+        egui::Popup::open_id(ui.ctx(), button_id.with("popup"));
     }
     if let Some(pack) = chosen_pack {
         app.state.settings.theme_pack = pack;
@@ -631,374 +447,431 @@ fn theme_menu(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) 
     }
 }
 
+fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
+    let current_page = match &app.detail {
+        Some(detail) => Some(detail_parent(detail)),
+        None => Some(app.page),
+    };
+    let nav_height = (ui.available_height() - if compact { 100.0 } else { 105.0 }).max(140.0);
+    egui::ScrollArea::vertical()
+        .id_salt("sidebar_scroll")
+        .max_height(nav_height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            if compact {
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Folder,
+                    "Folders",
+                    "文件夹",
+                    Page::Folders,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::List,
+                    "Playlists",
+                    "歌单",
+                    Page::Playlists,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Music,
+                    "Songs",
+                    "歌曲",
+                    Page::Songs,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Disc,
+                    "Albums",
+                    "专辑",
+                    Page::Albums,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Sparkle,
+                    "Artists",
+                    "艺术家",
+                    Page::Artists,
+                    current_page,
+                    true,
+                );
+                ui.add_space(8.0);
+                widgets::divider(ui, palette);
+                ui.add_space(8.0);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Heart,
+                    "Favorites",
+                    "我喜欢",
+                    Page::Favorites,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Gauge,
+                    "Leaderboard",
+                    "排行榜",
+                    Page::MostPlayed,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Clock,
+                    "Recently added",
+                    "最近添加",
+                    Page::Recent,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Refresh,
+                    "History",
+                    "历史",
+                    Page::History,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Bookmark,
+                    "Bookmarks",
+                    "书签",
+                    Page::Bookmarks,
+                    current_page,
+                    true,
+                );
+                ui.add_space(8.0);
+                widgets::divider(ui, palette);
+                ui.add_space(8.0);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Queue,
+                    "Queues",
+                    "队列",
+                    Page::Queues,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Gauge,
+                    "Equalizer",
+                    "均衡器",
+                    Page::Equalizer,
+                    current_page,
+                    true,
+                );
+            } else {
+                widgets::section_label(ui, app.t("Library", "曲库"), palette);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Folder,
+                    app.t("Folders", "文件夹"),
+                    app.t("Folders", "文件夹"),
+                    Page::Folders,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::List,
+                    app.t("Playlists", "歌单"),
+                    app.t("Playlists", "歌单"),
+                    Page::Playlists,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Music,
+                    app.t("Songs", "歌曲"),
+                    app.t("Songs", "歌曲"),
+                    Page::Songs,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Disc,
+                    app.t("Albums", "专辑"),
+                    app.t("Albums", "专辑"),
+                    Page::Albums,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Sparkle,
+                    app.t("Artists", "艺术家"),
+                    app.t("Artists", "艺术家"),
+                    Page::Artists,
+                    current_page,
+                    false,
+                );
+                ui.add_space(10.0);
+                widgets::section_label(ui, app.t("Collections", "收藏"), palette);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Heart,
+                    app.t("Favorites", "我喜欢"),
+                    app.t("Favorites", "我喜欢"),
+                    Page::Favorites,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Gauge,
+                    app.t("Leaderboard", "排行榜"),
+                    app.t("Leaderboard", "排行榜"),
+                    Page::MostPlayed,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Clock,
+                    app.t("Recently added", "最近添加"),
+                    app.t("Recently added", "最近添加"),
+                    Page::Recent,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Refresh,
+                    app.t("History", "播放历史"),
+                    app.t("History", "播放历史"),
+                    Page::History,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Bookmark,
+                    app.t("Bookmarks", "书签"),
+                    app.t("Bookmarks", "书签"),
+                    Page::Bookmarks,
+                    current_page,
+                    false,
+                );
+                ui.add_space(12.0);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Queue,
+                    app.t("Queues", "队列"),
+                    app.t("Queues", "队列"),
+                    Page::Queues,
+                    current_page,
+                    false,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Gauge,
+                    app.t("Equalizer", "均衡器"),
+                    app.t("Equalizer", "均衡器"),
+                    Page::Equalizer,
+                    current_page,
+                    false,
+                );
+            }
+        });
+
+    if compact {
+        ui.vertical_centered(|ui| {
+            if icons::icon_button(
+                ui,
+                Icon::Settings,
+                34.0,
+                palette.muted,
+                palette.surface_hi,
+                app.t("Settings", "设置"),
+            )
+            .clicked()
+            {
+                app.navigate(Page::Settings);
+            }
+            if icons::icon_button(
+                ui,
+                Icon::Refresh,
+                34.0,
+                if app.scanning && !app.scan_silent {
+                    palette.accent
+                } else {
+                    palette.muted
+                },
+                palette.surface_hi,
+                app.t("Rescan library", "重新扫描"),
+            )
+            .clicked()
+            {
+                app.start_scan();
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(app.songs.len().to_string())
+                    .size(10.0)
+                    .color(palette.faint),
+            );
+        });
+        return;
+    }
+
+    ui.vertical(|ui| {
+        egui::Frame::NONE
+            .fill(palette.surface)
+            .stroke(Stroke::new(1.0, palette.border))
+            .corner_radius(palette.radius_l as f32)
+            .inner_margin(Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(app.t("LIBRARY", "曲库"))
+                            .size(8.5)
+                            .color(palette.faint)
+                            .strong(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if icons::icon_button(
+                            ui,
+                            Icon::Refresh,
+                            24.0,
+                            if app.scanning && !app.scan_silent {
+                                palette.accent
+                            } else {
+                                palette.muted
+                            },
+                            palette.surface_hi,
+                            app.t("Rescan library", "重新扫描"),
+                        )
+                        .clicked()
+                        {
+                            app.start_scan();
+                        }
+                    });
+                });
+                ui.add_space(2.0);
+                let total: f64 = app.songs.iter().map(|s| s.duration).sum();
+                ui.label(
+                    RichText::new(format!(
+                        "{}  ·  {}",
+                        crate::i18n::tracks(app.lang(), app.songs.len()),
+                        crate::i18n::albums(app.lang(), app.albums.len())
+                    ))
+                    .font(display_font(13.5))
+                    .color(palette.text),
+                );
+                ui.label(
+                    RichText::new(match app.last_scan {
+                        Some(ts) => format!(
+                            "{}  ·  {}",
+                            crate::i18n::total_duration(app.lang(), total),
+                            crate::i18n::when(app.lang(), Some(ts))
+                        ),
+                        None => crate::i18n::total_duration(app.lang(), total),
+                    })
+                    .size(9.0)
+                    .color(palette.faint),
+                );
+                if app.scanning && !app.scan_silent {
+                    let response = ui.label(
+                        RichText::new(format!(
+                            "{} {}",
+                            app.t("Scanning", "正在扫描"),
+                            app.scan_seen
+                        ))
+                        .size(9.5)
+                        .color(palette.accent),
+                    );
+                    response.on_hover_text(&app.scan_path);
+                }
+            });
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
-fn r1_nav_btn(
+fn nav_item(
+    app: &mut LiltApp,
     ui: &mut Ui,
     palette: &Palette,
     icon: Icon,
     label: &str,
-    badge: Option<&str>,
-    selected: bool,
+    tooltip: &str,
+    page: Page,
+    current: Option<Page>,
     compact: bool,
-    id_tag: &str,
-) -> Response {
-    let full_w = ui.available_width();
-    let (row_rect, _) = ui.allocate_exact_size(Vec2::new(full_w, 38.0), Sense::hover());
-    let btn_w = if compact { 48.0 } else { full_w };
-    let rect = Rect::from_center_size(row_rect.center(), Vec2::new(btn_w, 38.0));
-    let response = ui.interact(
-        rect,
-        ui.scope_id().with("r1-nav-btn").with(id_tag),
-        Sense::click(),
-    );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    let hover = response.hovered();
-    if selected {
-        ui.painter().rect_filled(rect, 11.0, palette.accent_soft);
-    } else if hover {
-        ui.painter().rect_filled(rect, 11.0, palette.surface_hi);
-    }
-    let icon_color = if selected {
-        palette.accent
-    } else if hover {
-        palette.text
-    } else {
-        palette.muted
-    };
-    if compact {
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(rect.center(), Vec2::splat(18.0)),
-            icon,
-            icon_color,
-            1.5,
-        );
-    } else {
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(
-                egui::pos2(rect.left() + 12.0 + 9.0, rect.center().y),
-                Vec2::splat(18.0),
-            ),
-            icon,
-            icon_color,
-            1.5,
-        );
-        let badge_reserve = if badge.is_some() { 34.0 } else { 12.0 };
-        let clip = ui.painter().with_clip_rect(Rect::from_min_max(
-            egui::pos2(rect.left() + 38.0, rect.top()),
-            egui::pos2(rect.right() - badge_reserve, rect.bottom()),
-        ));
-        clip.text(
-            egui::pos2(rect.left() + 41.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            label,
-            FontId::proportional(12.5),
-            if selected { palette.text } else { palette.muted },
-        );
-        if let Some(badge) = badge {
-            ui.painter().text(
-                egui::pos2(rect.right() - 12.0, rect.center().y),
-                Align2::RIGHT_CENTER,
-                badge,
-                FontId::monospace(10.0),
-                palette.faint,
-            );
+) {
+    let selected = current == Some(nav_page(page));
+    if widgets::nav_item(ui, icon, label, selected, compact, palette)
+        .on_hover_text(tooltip)
+        .clicked()
+    {
+        app.navigate(page);
+        if page == Page::Folders {
+            app.folder_path = None;
         }
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            11.0,
-            Stroke::new(1.5, with_alpha(palette.accent, 180)),
-            StrokeKind::Inside,
-        );
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
-    ui.spacing_mut().item_spacing.y = 0.0;
-
-    // Brand mark + wordmark.
-    let (brand_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::hover());
-    let mark = Rect::from_center_size(
-        egui::pos2(
-            if compact {
-                brand_rect.center().x
-            } else {
-                brand_rect.left() + 6.0 + 15.0
-            },
-            brand_rect.center().y - 2.0,
-        ),
-        Vec2::splat(30.0),
-    );
-    ui.painter().rect_filled(mark, 10.0, palette.accent);
-    ui.painter().circle_filled(
-        egui::pos2(mark.left() + 8.0, mark.top() + 7.0),
-        9.0,
-        with_alpha(palette.accent_hi, 70),
-    );
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(mark.center(), Vec2::splat(18.0)),
-        Icon::Music,
-        palette.on_accent,
-        1.6,
-    );
-    if !compact {
-        ui.painter().text(
-            egui::pos2(mark.right() + 10.0, brand_rect.top() + 15.0),
-            Align2::LEFT_CENTER,
-            "Lilt 声场",
-            FontId::proportional(14.0),
-            palette.text,
-        );
-        ui.painter().text(
-            egui::pos2(mark.right() + 10.0, brand_rect.top() + 31.0),
-            Align2::LEFT_CENTER,
-            "SOUNDFIELD",
-            FontId::proportional(9.5),
-            palette.faint,
-        );
-    }
-
-    // Section caption ("音乐" or a tiny dot in compact rail).
-    let (sec_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
-    ui.painter().text(
-        egui::pos2(
-            if compact { sec_rect.center().x } else { sec_rect.left() + 10.0 },
-            sec_rect.center().y,
-        ),
-        if compact {
-            Align2::CENTER_CENTER
-        } else {
-            Align2::LEFT_CENTER
-        },
-        if compact { "•" } else { app.t("Music", "音乐") },
-        FontId::proportional(10.0),
-        palette.faint,
-    );
-
-    // 4 primary navigation destinations.
-    let home_sel = app.page == Page::Home && app.detail.is_none();
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::Home,
-        app.t("Home", "首页"),
-        None,
-        home_sel,
-        compact,
-        "home",
-    )
-    .on_hover_text(app.t("Home", "首页"))
-    .clicked()
-    {
-        app.navigate(Page::Home);
-    }
-    ui.add_space(3.0);
-
-    let lib_selected = match &app.detail {
-        Some(DetailPage::Album(_) | DetailPage::Artist(_)) => true,
-        Some(_) => false,
-        None => matches!(
-            app.page,
-            Page::Library
-                | Page::Folders
-                | Page::Songs
-                | Page::Favorites
-                | Page::Albums
-                | Page::Artists
-                | Page::MostPlayed
-                | Page::Recent
-                | Page::History
-                | Page::Bookmarks
-        ),
-    };
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::Library,
-        app.t("Library", "曲库"),
-        None,
-        lib_selected,
-        compact,
-        "library",
-    )
-    .on_hover_text(app.t("Library", "曲库"))
-    .clicked()
-    {
-        // Keeps `app.library_tab` (defaults to `Page::Songs`).
-        app.navigate(Page::Library);
-    }
-    ui.add_space(3.0);
-
-    let pl_badge = app.state.playlists.len().to_string();
-    let pl_selected = (app.page == Page::Playlists && app.detail.is_none())
-        || matches!(app.detail, Some(DetailPage::Playlist(_)));
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::List,
-        app.t("Playlists", "歌单"),
-        Some(&pl_badge),
-        pl_selected,
-        compact,
-        "playlists",
-    )
-    .on_hover_text(app.t("Playlists", "歌单"))
-    .clicked()
-    {
-        app.library_tab = Page::Playlists;
-        app.navigate(Page::Playlists);
-    }
-    ui.add_space(3.0);
-
-    let q_badge = app.state.queues.len().to_string();
-    let q_selected = (app.page == Page::Queues && app.detail.is_none())
-        || matches!(app.detail, Some(DetailPage::Queue(_)));
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::Queue,
-        app.t("Queues", "队列"),
-        Some(&q_badge),
-        q_selected,
-        compact,
-        "queues",
-    )
-    .on_hover_text(app.t("Queues", "队列"))
-    .clicked()
-    {
-        app.navigate(Page::Queues);
-    }
-
-    // Bottom group anchored by an explicit flexible spacer.
-    let bottom_reserve = if compact { 96.0 } else { 202.0 };
-    let spacer_h = (ui.available_height() - bottom_reserve - 12.0).max(8.0);
-    ui.add_space(spacer_h);
-
-    if !compact {
-        let card_w = (ui.available_width() - 8.0).max(100.0);
-        let card_h = 94.0;
-        let (outer, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), card_h + 10.0), Sense::hover());
-        let card_rect = Rect::from_center_size(
-            egui::pos2(outer.center().x, outer.top() + card_h * 0.5),
-            Vec2::new(card_w, card_h),
-        );
-        let card_resp = ui.interact(
-            card_rect,
-            ui.scope_id().with("r1-side-now-card"),
-            Sense::click(),
-        );
-        let song = app.current_song().cloned();
-        let queues_len = app.state.queues.len();
-        ui.painter().rect_filled(card_rect, 12.0, palette.surface);
-        ui.painter().rect_stroke(
-            card_rect,
-            12.0,
-            Stroke::new(
-                1.0,
-                if card_resp.hovered() {
-                    with_alpha(palette.accent, 90)
-                } else {
-                    palette.border
-                },
-            ),
-            StrokeKind::Inside,
-        );
-        ui.painter().text(
-            egui::pos2(card_rect.left() + 11.0, card_rect.top() + 16.0),
-            Align2::LEFT_CENTER,
-            app.t("Now listening", "正在聆听"),
-            FontId::proportional(11.0),
-            palette.muted,
-        );
-        ui.painter().text(
-            egui::pos2(card_rect.right() - 11.0, card_rect.top() + 16.0),
-            Align2::RIGHT_CENTER,
-            "↗",
-            FontId::proportional(11.0),
-            palette.accent,
-        );
-        let clip = ui.painter().with_clip_rect(Rect::from_min_max(
-            egui::pos2(card_rect.left() + 11.0, card_rect.top() + 28.0),
-            egui::pos2(card_rect.right() - 11.0, card_rect.bottom() - 4.0),
-        ));
-        clip.text(
-            egui::pos2(card_rect.left() + 11.0, card_rect.top() + 39.0),
-            Align2::LEFT_CENTER,
-            song.as_ref()
-                .map(|s| s.display_title())
-                .unwrap_or("—"),
-            FontId::proportional(12.0),
-            palette.text,
-        );
-        clip.text(
-            egui::pos2(card_rect.left() + 11.0, card_rect.top() + 72.0),
-            Align2::LEFT_CENTER,
-            format!(
-                "{queues_len}/20 {}",
-                app.t("named queues", "命名队列")
-            ),
-            FontId::proportional(10.0),
-            palette.faint,
-        );
-        let format_label = song
-            .as_ref()
-            .map(|s| s.format.to_uppercase())
-            .unwrap_or_default();
-        ui.painter().text(
-            egui::pos2(card_rect.right() - 11.0, card_rect.top() + 72.0),
-            Align2::RIGHT_CENTER,
-            format_label,
-            FontId::monospace(10.0),
-            palette.faint,
-        );
-        if card_resp
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(app.t("Open Listening Room", "打开 Listening Room"))
-            .clicked()
-        {
-            app.open_listening_room();
-        }
-        ui.add_space(4.0);
-    }
-
-    let eq_sel = app.page == Page::Equalizer && app.detail.is_none();
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::Sliders,
-        app.t("Equalizer", "均衡器"),
-        None,
-        eq_sel,
-        compact,
-        "equalizer",
-    )
-    .on_hover_text(app.t("Equalizer", "均衡器"))
-    .clicked()
-    {
-        app.navigate(Page::Equalizer);
-    }
-    ui.add_space(3.0);
-
-    let set_sel = app.page == Page::Settings && app.detail.is_none();
-    if r1_nav_btn(
-        ui,
-        palette,
-        Icon::Settings,
-        app.t("Settings", "设置"),
-        None,
-        set_sel,
-        compact,
-        "settings",
-    )
-    .on_hover_text(app.t("Settings", "设置"))
-    .clicked()
-    {
-        app.navigate(Page::Settings);
     }
 }
 
@@ -1051,12 +924,16 @@ fn player_bar_seek(app: &mut LiltApp, ctx: &egui::Context, ui: &mut Ui, palette:
     }
     let shown = preview.unwrap_or(progress);
 
-    let rail_h = 3.0_f32;
+    let rail_h = if hovered || dragged { 3.0 } else { 2.0 };
     let rail = Rect::from_min_max(
-        egui::pos2(strip.left(), strip.top()),
-        egui::pos2(strip.right(), strip.top() + rail_h),
+        egui::pos2(strip.left(), strip.center().y - rail_h * 0.5),
+        egui::pos2(strip.right(), strip.center().y + rail_h * 0.5),
     );
-    ui.painter().rect_filled(rail, 0.0, palette.surface_hi);
+    ui.painter().rect_filled(
+        rail,
+        rail_h * 0.5,
+        with_alpha(palette.text, if hovered || dragged { 48 } else { 26 }),
+    );
     let fill = Rect::from_min_size(
         rail.min,
         Vec2::new(rail.width() * shown as f32, rail.height()),
@@ -1236,604 +1113,306 @@ fn full_player_volume(app: &mut LiltApp, ctx: &egui::Context, palette: &Palette)
         });
 }
 
-/// Three-column `minmax(0,1fr) auto minmax(0,1fr)` geometry for the 82 px R1
-/// player bar: equal-width left/right columns, centred middle column (so the
-/// play button's geometric centre equals the bar content centre) and 16 px
-/// gaps on each side of the centre column.
-pub fn bottom_bar_column_rects(
-    content: Rect,
-    center_w: f32,
-) -> (Rect, Rect, Rect) {
-    let width = content.width().max(0.0);
-    let cw = center_w.clamp(0.0, (width - 32.0).max(0.0));
-    let side_w = (((width - cw) * 0.5) - 16.0).max(0.0);
-    let left = Rect::from_min_size(
-        egui::pos2(content.center().x - cw * 0.5 - 16.0 - side_w, content.top()),
-        Vec2::new(side_w, content.height()),
-    );
-    let center = Rect::from_min_size(
-        egui::pos2(content.center().x - cw * 0.5, content.top()),
-        Vec2::new(cw, content.height()),
-    );
-    let right = Rect::from_min_size(
-        egui::pos2(center.right() + 16.0, content.top()),
-        Vec2::new(side_w, content.height()),
-    );
-    (left, center, right)
-}
-
-/// Fixed vertical geometry for centre status badges + transport inside an 82 px
-/// player bar. Returns `(transport_rect, badges_rect)` where `transport_rect` has
-/// exact `widgets::centered_transport` row height `max(play, side) + 4`, and the
-/// whole badge+transport block is vertically centred inside `area` so neither
-/// badges nor play circle can extend outside the bar.
-fn bottom_bar_center_blocks(
-    area: Rect,
-    has_badges: bool,
-    play_size: f32,
-    side_size: f32,
-) -> (Rect, Option<Rect>) {
-    let row_h = play_size.max(side_size) + 4.0;
-    let badge_h = 18.0;
-    let block_h = row_h + if has_badges { badge_h + 2.0 } else { 0.0 };
-    let block_top = area.center().y - block_h * 0.5;
-    let tp_top = if has_badges { block_top + badge_h + 2.0 } else { block_top };
-    let transport = Rect::from_min_size(
-        egui::pos2(area.left(), tp_top),
-        Vec2::new(area.width(), row_h),
-    );
-    let badges = has_badges.then(|| {
-        Rect::from_min_size(
-            egui::pos2(area.left(), block_top),
-            Vec2::new(area.width(), badge_h),
-        )
-    });
-    (transport, badges)
-}
-
-/// Horizontally centred equal-height chip rects with 5 px gaps inside `area`.
-fn pb_badge_chip_rects(widths: &[f32], area: Rect) -> Vec<Rect> {
-    let gap = 5.0;
-    let total: f32 = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32;
-    let mut x = area.center().x - total * 0.5;
-    widths
-        .iter()
-        .map(|w| {
-            let cw = w.max(1.0);
-            let r = Rect::from_min_max(
-                egui::pos2(x, area.top()),
-                egui::pos2(x + cw, area.bottom()),
-            );
-            x += cw + gap;
-            r
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod r1_shell_tests {
-    use super::*;
-
-    #[test]
-    fn bottom_bar_column_rects_symmetric_and_centred() {
-        for (w, h, cw) in [
-            (1200.0_f32, 70.0_f32, 300.0_f32),
-            (704.0, 70.0, 281.6),
-            (360.0, 66.0, 300.0),
-            (40.0, 60.0, 300.0),
-        ] {
-            let content = Rect::from_min_size(egui::pos2(32.0, 90.0), Vec2::new(w, h));
-            let (left, center, right) = bottom_bar_column_rects(content, cw);
-            assert!(
-                (left.width() - right.width()).abs() < 1e-4,
-                "left {} != right {}",
-                left.width(),
-                right.width()
-            );
-            assert!((center.center().x - content.center().x).abs() < 0.001);
-            assert!(left.right() <= center.left());
-            assert!(center.right() <= right.left());
-            assert!((left.left() - content.left()).abs() < 0.01);
-            assert!((right.right() - content.right()).abs() < 0.01);
-            assert!((left.top() - content.top()).abs() < 0.01);
-        }
-    }
-
-    #[test]
-    fn transport_play_rect_aligns_with_bottom_bar_centre() {
-        let content = Rect::from_min_size(egui::pos2(240.0, 800.0), Vec2::new(1024.0, 70.0));
-        let (_, center, _) = bottom_bar_column_rects(content, 300.0);
-        let rects = widgets::centered_transport_rects(
-            center,
-            46.0,
-            38.0,
-            38.0,
-            38.0,
-            4.0,
-        );
-        assert!((rects[2].center().x - content.center().x).abs() < 0.01);
-    }
-
-    /// Renders `centered_transport` inside the fixed centre block `player_bar`
-    /// uses and verifies BOTH horizontal centring and full vertical containment
-    /// inside the 82 px bar (with and without status badges like EQ on).
-    #[test]
-    fn painted_play_circle_centered_and_inside_bar_with_and_without_badges() {
-        let palette = Palette::for_pack(
-            ThemePack::Classic,
-            ThemeMode::Dark,
-            crate::model::Accent::Ember,
-            false,
-            true,
-        );
-        let labels = ["Mode", "Prev", "Play", "Next", "Fav"];
-        for (bar_w, cw) in [(1180.0_f32, 300.0_f32), (900.0, 280.0), (720.0, 180.0)] {
-            for has_badges in [false, true] {
-                let bar_rect = Rect::from_min_size(egui::pos2(0.0, 600.0), Vec2::new(bar_w, 82.0));
-                let content = Rect::from_min_max(
-                    egui::pos2(bar_rect.left() + 18.0, bar_rect.top() + 9.0),
-                    egui::pos2(bar_rect.right() - 18.0, bar_rect.bottom() - 9.0),
-                );
-                let (_, center_col, _) = bottom_bar_column_rects(content, cw);
-                let (tp_area, badge_area) = bottom_bar_center_blocks(
-                    bar_rect,
-                    has_badges,
-                    46.0,
-                    38.0,
-                );
-                let transport_rect = Rect::from_min_max(
-                    egui::pos2(center_col.center().x - tp_area.width() * 0.5, tp_area.top()),
-                    egui::pos2(center_col.center().x + tp_area.width() * 0.5, tp_area.bottom()),
-                );
-                assert!(transport_rect.top() >= bar_rect.top());
-                assert!(transport_rect.bottom() <= bar_rect.bottom());
-                if let Some(ba) = badge_area {
-                    assert!(ba.top() >= bar_rect.top());
-                    assert!(ba.bottom() <= transport_rect.top());
-                    assert!(ba.bottom() <= bar_rect.bottom());
-                }
-                // Cover rect centred in left column stays inside bar
-                let (left_col, _, _) = bottom_bar_column_rects(content, cw);
-                let cover = Rect::from_center_size(
-                    egui::pos2(left_col.left() + 26.0, left_col.center().y),
-                    Vec2::splat(52.0),
-                );
-                assert!(cover.top() >= bar_rect.top() && cover.bottom() <= bar_rect.bottom());
-
-                let mut output = ctx_default_run(&labels, &palette, transport_rect, bar_w);
-                output.textures_delta.clear();
-                let mut found_center = None;
-                for clipped in &output.shapes {
-                    if let egui::Shape::Circle(c) = &clipped.shape {
-                        if (c.radius - 23.0).abs() < 0.6 {
-                            found_center = Some(c.center);
-                            break;
-                        }
-                    }
-                }
-                let center = found_center.expect("play button base circle painted");
-                assert!(
-                    (center.x - bar_rect.center().x).abs() < 0.05,
-                    "painted play circle x {} != bar centre x {}",
-                    center.x,
-                    bar_rect.center().x
-                );
-                assert!(
-                    center.y - 23.0 >= bar_rect.top() && center.y + 23.0 <= bar_rect.bottom(),
-                    "play circle y={} r=23 outside bar {bar_rect:?} (badges={has_badges})",
-                    center.y
-                );
-            }
-        }
-    }
-
-    fn ctx_default_run(
-        labels: &[&str; 5],
-        palette: &Palette,
-        transport_rect: Rect,
-        bar_w: f32,
-    ) -> egui::FullOutput {
-        let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| {
-                    ui.set_width(bar_w);
-                    ui.set_min_height(700.0);
-                    let mut child = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(transport_rect)
-                            .layout(Layout::top_down(Align::Center)),
-                    );
-                    child.set_clip_rect(transport_rect);
-                    widgets::centered_transport(
-                        &mut child,
-                        250.0,
-                        false,
-                        PlaybackMode::Sequential,
-                        false,
-                        palette,
-                        46.0,
-                        38.0,
-                        22.0,
-                        false,
-                        *labels,
-                    );
-                });
-        })
-    }
-}
-
 fn player_bar(
     app: &mut LiltApp,
     ctx: &egui::Context,
     ui: &mut Ui,
     palette: &Palette,
+    compact: bool,
 ) {
-    // Fixed 82px bar geometry computed BEFORE any cursor allocation. CSS
-    // `.r1-bottom-bar` is an 82px grid (`align-items:center; padding:0 18px`) and
-    // `.r1-pb-progress` is `position:absolute; top:0; height:3px` (zero flow height).
-    let bar_rect = ui.available_rect_before_wrap();
-    let seek_rect = Rect::from_min_max(
-        bar_rect.min,
-        egui::pos2(bar_rect.right(), bar_rect.top() + 4.0),
-    );
-    let mut seek_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(seek_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    player_bar_seek(app, ctx, &mut seek_ui, palette);
-
-    // Content band centred on bar midpoint (T+41), top >= seek hit bottom (T+9).
-    let content = Rect::from_min_max(
-        egui::pos2(bar_rect.left() + 18.0, bar_rect.top() + 9.0),
-        egui::pos2(bar_rect.right() - 18.0, bar_rect.bottom() - 9.0),
-    );
-    let center_w = 300.0_f32.min(content.width() * 0.4);
-    let (left_rect, center_rect, right_rect) = bottom_bar_column_rects(content, center_w);
-
+    // A 4 px strip along the very top of the bar carries the progress line and
+    // its enlarged hit area. It is allocated before the 56 px row so the bar
+    // keeps its 64 px height and the transport keeps the panel centre.
+    player_bar_seek(app, ctx, ui, palette);
     let current = app.current_song().cloned();
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let center_w = 330.0;
+    let side_w = ((width - center_w - gap * 2.0) / 2.0).max(120.0);
     let mode = PlaybackMode::from_settings(app.shuffle, app.repeat);
     let favorite = current.as_ref().is_some_and(|song| song.favorite);
-    let speed = app.state.settings.playback_speed;
-    let ab_loop = app.ab_loop;
-    let sleep_secs = app.sleep_remaining();
-    let sleep_songs = app.sleep_songs_left;
-    let eq_on = app.state.settings.eq_enabled;
-
-    // ---- Left: 52 px cover + title + artist/format subtitle (opens room) ----
-    let left_resp = ui.interact(
-        left_rect,
-        ui.make_persistent_id("r1_pb_left_open"),
-        Sense::click(),
-    );
-    if left_resp.hovered() {
-        ui.painter().rect_filled(left_rect, 12.0, with_alpha(palette.accent, 8));
-    }
-    let cover_rect = Rect::from_center_size(
-        egui::pos2(left_rect.left() + 26.0, left_rect.center().y),
-        Vec2::splat(52.0),
-    );
-    let texture = current
-        .as_ref()
-        .and_then(|song| app.load_cover_texture(ctx, song));
-    if let Some(tex) = &texture {
-        ui.put(
-            cover_rect,
-            egui::Image::new(tex)
-                .fit_to_exact_size(cover_rect.size())
-                .corner_radius(12.0),
-        );
-    } else {
-        widgets::draw_cover(
-            ui.painter(),
-            cover_rect,
-            current.as_ref().map(|s| s.album.as_str()).unwrap_or("Lilt"),
-            palette,
-        );
-    }
-    let tx = cover_rect.right() + 12.0;
-    let text_clip = ui.painter().with_clip_rect(Rect::from_min_max(
-        egui::pos2(tx, left_rect.top()),
-        egui::pos2(left_rect.right() - 4.0, left_rect.bottom()),
-    ));
-    let title = current
-        .as_ref()
-        .map(|s| s.display_title().to_owned())
-        .unwrap_or_else(|| app.t("Nothing playing", "暂无播放").to_owned());
-    let subtitle = current
-        .as_ref()
-        .map(|s| format!("{} · {}", s.display_artist(), s.format.to_uppercase()))
-        .unwrap_or_else(|| app.t("Your local library", "你的本地曲库").to_owned());
-    text_clip.text(
-        egui::pos2(tx, left_rect.center().y - 10.0),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::proportional(13.0),
-        palette.text,
-    );
-    text_clip.text(
-        egui::pos2(tx, left_rect.center().y + 11.0),
-        Align2::LEFT_CENTER,
-        subtitle,
-        FontId::proportional(11.5),
-        palette.muted,
-    );
-    if left_resp
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(app.t("Open Listening Room", "打开 Listening Room"))
-        .clicked()
-    {
-        app.open_listening_room();
-    }
-
-    // ---- Centre: optional status badges + R1 centred transport ----
     let favorite_label = if favorite {
         app.t("Remove favorite", "取消收藏")
     } else {
         app.t("Favorite", "收藏")
     };
-    let labels = [
-        app.t("Playback mode", "播放模式"),
-        app.t("Previous", "上一首"),
-        app.t("Play / pause", "播放 / 暂停"),
-        app.t("Next", "下一首"),
-        favorite_label,
-    ];
-    let mut goto_eq = false;
-    let mut open_speed_modal = false;
-    let mut open_sleep_modal = false;
-    let mut ab_chip_clicked = false;
-    let mut ab_chip_rect = None;
-    let has_badges = (speed - 1.0).abs() > 0.001
-        || ab_loop.is_some()
-        || sleep_secs.is_some()
-        || sleep_songs.is_some()
-        || eq_on;
-
-    // Fixed centre band across full 82px bar height (transport + optional badges
-    // block centred on bar midpoint — badges never push transport out of bar).
-    let center_band = Rect::from_min_max(
-        egui::pos2(center_rect.left(), bar_rect.top()),
-        egui::pos2(center_rect.right(), bar_rect.bottom()),
-    );
-    let (tp_rect, badge_area) = bottom_bar_center_blocks(center_band, has_badges, 46.0, 38.0);
-
-    if let Some(ba) = badge_area {
-        // Compact CSS-style pill chips: exact 18px height, hugging label width.
-        let mut items: Vec<(u8, String)> = Vec::new();
-        if (speed - 1.0).abs() > 0.001 {
-            items.push((0, format!("{speed:.2}×")));
-        }
-        if let Some(ab) = ab_loop {
-            let label = match ab.b {
-                Some(b) => format!("A-B {}–{}", format_duration(ab.a), format_duration(b)),
-                None => format!("A {}", format_duration(ab.a)),
-            };
-            items.push((1, label));
-        }
-        if sleep_secs.is_some() || sleep_songs.is_some() {
-            let label = if let Some(s) = sleep_secs {
-                format!("{}m", (s + 59) / 60)
-            } else {
-                format!("{} {}", sleep_songs.unwrap_or(1), app.t("songs", "首"))
-            };
-            items.push((2, label));
-        }
-        if eq_on {
-            items.push((3, "EQ".to_owned()));
-        }
-        let widths: Vec<f32> = items
-            .iter()
-            .map(|(_, label)| {
-                ui.painter()
-                    .layout_no_wrap(label.clone(), FontId::proportional(10.0), palette.accent)
-                    .size()
-                    .x
-                    + 16.0
-            })
-            .collect();
-        for ((tag, label), r) in items.into_iter().zip(pb_badge_chip_rects(&widths, ba)) {
-            let resp = ui.interact(r, ui.make_persistent_id(("r1_pb_badge", tag)), Sense::click());
-            ui.painter().rect_filled(
-                r,
-                9.0,
-                if resp.hovered() { palette.surface_hi } else { palette.accent_soft },
-            );
-            ui.painter().text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                label,
-                FontId::proportional(10.0),
-                palette.accent,
-            );
-            if resp.clicked() {
-                match tag {
-                    0 => open_speed_modal = true,
-                    1 => {
-                        ab_chip_clicked = true;
-                        ab_chip_rect = Some(r);
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 56.0),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            // Left: artwork + title. A fixed-width column keeps the centre
+            // transport independent of the title/artist length.
+            ui.allocate_ui_with_layout(
+                Vec2::new(side_w, 56.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_width(side_w);
+                    let cover_size = 40.0;
+                    let texture = current
+                        .as_ref()
+                        .and_then(|song| app.load_cover_texture(ctx, song));
+                    let (cover_rect, cover_response) =
+                        ui.allocate_exact_size(Vec2::splat(cover_size), Sense::click());
+                    if let Some(texture) = &texture {
+                        ui.put(
+                            cover_rect,
+                            egui::Image::new(texture)
+                                .fit_to_exact_size(cover_rect.size())
+                                .corner_radius(7.0),
+                        );
+                    } else {
+                        widgets::draw_cover(
+                            ui.painter(),
+                            cover_rect,
+                            current.as_ref().map(|s| s.album.as_str()).unwrap_or("Lilt"),
+                            palette,
+                        );
                     }
-                    2 => open_sleep_modal = true,
-                    _ => goto_eq = true,
+                    if cover_response.hovered() {
+                        // A bare picture silently doubling as a button: give it
+                        // a ring, the hand cursor and a tooltip.
+                        ui.painter().rect_stroke(
+                            cover_rect,
+                            7.0,
+                            Stroke::new(1.0, with_alpha(palette.accent, 150)),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    let cover_response = cover_response
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(app.t("Open player", "打开播放页"));
+                    if cover_response.clicked() {
+                        app.now_playing = true;
+                    }
+                    ui.add_space(10.0);
+                    let text_width = (side_w - 80.0).max(90.0);
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(text_width, 42.0),
+                        Layout::top_down(Align::LEFT),
+                        |ui| {
+                            ui.add_space(2.0);
+                            let title = current
+                                .as_ref()
+                                .map(|s| s.display_title().to_owned())
+                                .unwrap_or_else(|| app.t("Choose a song", "选择一首歌").to_owned());
+                            let title_response = ui.add(
+                                egui::Label::new(
+                                    RichText::new(title.clone())
+                                        .size(12.0)
+                                        .color(palette.text)
+                                        .strong(),
+                                )
+                                .truncate()
+                                .sense(Sense::click()),
+                            );
+                            if title_response.hovered() {
+                                ui.painter().line_segment(
+                                    [
+                                        egui::pos2(
+                                            title_response.rect.left(),
+                                            title_response.rect.bottom() + 1.0,
+                                        ),
+                                        egui::pos2(
+                                            title_response.rect.right(),
+                                            title_response.rect.bottom() + 1.0,
+                                        ),
+                                    ],
+                                    Stroke::new(1.0, with_alpha(palette.accent, 180)),
+                                );
+                            }
+                            let title_response = title_response
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text(app.t("Open player", "打开播放页"));
+                            if title_response.clicked() {
+                                app.now_playing = true;
+                            }
+                            let subtitle = current
+                                .as_ref()
+                                .map(|s| s.display_artist().to_owned())
+                                .unwrap_or_else(|| {
+                                    app.t("Your local library", "你的本地曲库").to_owned()
+                                });
+                            ui.label(RichText::new(subtitle).size(10.0).color(palette.faint));
+                        },
+                    );
+                },
+            );
+
+            // Center: the same shared transport component as the full player.
+            let actions = ui
+                .allocate_ui_with_layout(
+                    Vec2::new(center_w, 56.0),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        ui.set_width(center_w);
+                        widgets::transport_controls(
+                            ui,
+                            app.playing,
+                            mode,
+                            Some(favorite),
+                            palette,
+                            44.0,
+                            [
+                                app.t("Playback mode", "播放模式"),
+                                app.t("Previous", "上一首"),
+                                app.t("Play / pause", "播放 / 暂停"),
+                                app.t("Next", "下一首"),
+                                favorite_label,
+                            ],
+                            0.0,
+                        )
+                    },
+                )
+                .inner;
+            if actions.cycle_mode {
+                app.cycle_playback_mode();
+            }
+            if actions.previous {
+                app.prev_track();
+            }
+            if actions.play_pause {
+                app.toggle_play();
+            }
+            if actions.next {
+                app.next_track(false);
+            }
+            if actions.favorite {
+                if let Some(key) = app.current_key.clone() {
+                    app.toggle_favorite(&key);
                 }
             }
-        }
-    }
 
-    let mut center_child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(tp_rect)
-            .layout(Layout::top_down(Align::Center)),
-    );
-    center_child.set_clip_rect(bar_rect);
-    center_child.spacing_mut().item_spacing = Vec2::ZERO;
-    let actions = widgets::centered_transport(
-        &mut center_child,
-        250.0,
-        app.playing,
-        mode,
-        favorite,
-        palette,
-        46.0,
-        38.0,
-        22.0,
-        false,
-        labels,
-    );
-
-    if actions.cycle_mode {
-        app.cycle_playback_mode();
-    }
-    if actions.previous {
-        app.prev_track();
-    }
-    if actions.play_pause {
-        app.toggle_play();
-    }
-    if actions.next {
-        app.next_track(false);
-    }
-    if actions.favorite {
-        if let Some(key) = app.current_key.clone() {
-            app.toggle_favorite(&key);
-        }
-    }
-    if open_speed_modal {
-        app.modal = Some(crate::app::Modal::Speed { value: speed });
-    }
-    if open_sleep_modal {
-        app.open_sleep_timer();
-    }
-    if goto_eq {
-        app.navigate(Page::Equalizer);
-    }
-    if ab_chip_clicked {
-        app.tools_pop = !app.tools_pop;
-        app.tools_pop_anchor_rect = ab_chip_rect;
-        if !app.tools_pop {
-            app.tools_pop_rect = None;
-        }
-    }
-
-    // ---- Right: volume, Sound & tools, expand to Listening Room ----
-    let narrow_vol = ctx.content_rect().width() <= 960.0 || right_rect.width() < 285.0;
-    let mut tools_anchor_rect = None;
-    let mut toggle_tools = false;
-    let right_band = Rect::from_center_size(
-        egui::pos2(right_rect.center().x, bar_rect.center().y),
-        Vec2::new(right_rect.width(), 42.0),
-    );
-    let mut right_child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(right_band)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
-    right_child.set_clip_rect(right_rect);
-    right_child.spacing_mut().item_spacing.x = 6.0;
-
-    if icons::icon_button(
-        &mut right_child,
-        Icon::ChevronUp,
-        34.0,
-        palette.text,
-        palette.accent_soft,
-        app.t("Listening Room", "全窗聆听室"),
-    )
-    .clicked()
-    {
-        app.open_listening_room();
-    }
-
-    let non_default_tools = (speed - 1.0).abs() > 0.001
-        || ab_loop.is_some()
-        || sleep_secs.is_some()
-        || sleep_songs.is_some()
-        || app.stop_after_current
-        || eq_on;
-    if right_rect.width() >= 235.0 {
-        let tools_resp = widgets::ghost_button(
-            &mut right_child,
-            app.t("Tools", "音效与工具"),
-            Some(Icon::Sliders),
-            palette,
-        );
-        if non_default_tools {
-            right_child.painter().circle_filled(
-                egui::pos2(tools_resp.rect.right() - 7.0, tools_resp.rect.top() + 7.0),
-                2.5,
-                palette.accent,
+            // Right: volume, sleep, queue, expand
+            ui.allocate_ui_with_layout(
+                Vec2::new(side_w, 56.0),
+                Layout::right_to_left(Align::Center),
+                |ui| {
+                    ui.set_width(side_w);
+                    if icons::icon_button(
+                        ui,
+                        Icon::Expand,
+                        26.0,
+                        palette.muted,
+                        palette.surface_hi,
+                        app.t("Open player", "打开播放页"),
+                    )
+                    .clicked()
+                    {
+                        app.now_playing = true;
+                    }
+                    if icons::icon_button_toggle(
+                        ui,
+                        Icon::MiniPlayer,
+                        26.0,
+                        if app.state.settings.mini_player {
+                            palette.accent
+                        } else {
+                            palette.muted
+                        },
+                        palette.surface_hi,
+                        app.t("Mini player", "迷你播放器"),
+                        app.state.settings.mini_player,
+                    )
+                    .clicked()
+                    {
+                        app.toggle_mini_player();
+                    }
+                    let queue_count = app.active_queue().map(|q| q.songs.len()).unwrap_or(0);
+                    let queue_response = icons::icon_button_toggle(
+                        ui,
+                        Icon::Queue,
+                        26.0,
+                        if app.queue_drawer {
+                            palette.accent
+                        } else {
+                            palette.muted
+                        },
+                        palette.surface_hi,
+                        app.t("Queue", "队列"),
+                        app.queue_drawer,
+                    );
+                    if queue_count > 0 {
+                        let badge = Rect::from_center_size(
+                            queue_response.rect.right_top() + Vec2::new(-3.0, 5.0),
+                            Vec2::splat(13.0),
+                        );
+                        ui.painter()
+                            .circle_filled(badge.center(), 6.5, palette.accent);
+                        ui.painter().text(
+                            badge.center(),
+                            Align2::CENTER_CENTER,
+                            queue_count.to_string(),
+                            FontId::monospace(8.0),
+                            palette.on_accent,
+                        );
+                    }
+                    if queue_response.clicked() {
+                        app.toggle_queue_drawer();
+                    }
+                    if let Some(remaining) = app.sleep_remaining() {
+                        let minutes = (remaining + 59) / 60;
+                        if icons::icon_button(
+                            ui,
+                            Icon::Clock,
+                            26.0,
+                            palette.accent,
+                            palette.surface_hi,
+                            app.t("Sleep timer", "睡眠定时"),
+                        )
+                        .clicked()
+                        {
+                            app.open_sleep_timer();
+                        }
+                        if !compact {
+                            ui.label(
+                                RichText::new(format!("{minutes}m"))
+                                    .size(9.5)
+                                    .color(palette.accent),
+                            );
+                        }
+                    } else if icons::icon_button(
+                        ui,
+                        Icon::Clock,
+                        26.0,
+                        palette.muted,
+                        palette.surface_hi,
+                        app.t("Sleep timer", "睡眠定时"),
+                    )
+                    .clicked()
+                    {
+                        app.open_sleep_timer();
+                    }
+                    // The threshold is the window width, not the inner row
+                    // width, so a 980 px window gets the compact entry and a
+                    // 981 px window keeps the inline slider.
+                    let narrow = ctx.content_rect().width() <= 980.0;
+                    if !narrow {
+                        ui.add_space(4.0);
+                        let volume = app.state.settings.volume;
+                        let response = ui.allocate_ui_with_layout(
+                            Vec2::new(104.0, 18.0),
+                            Layout::left_to_right(Align::Center),
+                            |ui| widgets::volume_slider(ui, volume, palette),
+                        );
+                        if let Some(value) = response.inner {
+                            app.set_volume(value);
+                        }
+                    } else {
+                        // Narrow windows keep a working volume entry: the icon
+                        // opens a small popup slider instead of the inline one.
+                        volume_popup_button(
+                            ui,
+                            app,
+                            palette,
+                            "player_bar_volume",
+                            palette.muted,
+                            palette.surface_hi,
+                        );
+                    }
+                },
             );
-        }
-        tools_anchor_rect = Some(tools_resp.rect);
-        if tools_resp.clicked() {
-            toggle_tools = true;
-        }
-    } else if icons::icon_button_toggle(
-        &mut right_child,
-        Icon::Sliders,
-        32.0,
-        if app.tools_pop || non_default_tools {
-            palette.accent
-        } else {
-            palette.muted
         },
-        palette.accent_soft,
-        app.t("Sound & tools", "音效与工具"),
-        app.tools_pop,
-    )
-    .clicked()
-    {
-        tools_anchor_rect = Some(Rect::from_center_size(
-            egui::pos2(right_rect.right() - 40.0, right_rect.center().y),
-            Vec2::splat(32.0),
-        ));
-        toggle_tools = true;
-    }
-
-    if narrow_vol {
-        volume_popup_button(
-            &mut right_child,
-            app,
-            palette,
-            "player_bar_volume",
-            palette.muted,
-            palette.surface_hi,
-        );
-    } else {
-        let vol = app.state.settings.volume;
-        let icon = if vol <= 0.001 { Icon::VolumeMute } else { Icon::Volume };
-        if icons::icon_button(
-            &mut right_child,
-            icon,
-            26.0,
-            palette.muted,
-            palette.accent_soft,
-            app.t("Mute / unmute", "静音 / 取消静音"),
-        )
-        .clicked()
-        {
-            app.set_volume(if vol <= 0.001 { 0.8 } else { 0.0 });
-        }
-        let slider_w = (right_rect.width() - 190.0).clamp(48.0, 104.0);
-        let response = right_child.allocate_ui_with_layout(
-            Vec2::new(slider_w, 20.0),
-            Layout::left_to_right(Align::Center),
-            |ui| widgets::volume_slider(ui, vol, palette),
-        );
-        if let Some(value) = response.inner {
-            app.set_volume(value);
-        }
-    }
-
-    if toggle_tools {
-        app.tools_pop = !app.tools_pop;
-        app.tools_pop_anchor_rect = tools_anchor_rect;
-        if !app.tools_pop {
-            app.tools_pop_rect = None;
-        }
-    }
+    );
 }
 
 /// Shared right-side queue drawer for the main window and the now-playing

@@ -297,29 +297,26 @@ impl SongTable {
                     .rect_filled(rect, 7.0, mix(palette.bg, palette.text, 0.045));
             }
 
-            if app.selection_mode {
-                let check_rect = Rect::from_center_size(
-                    egui::pos2(rect.left() + 16.0, rect.center().y),
-                    Vec2::splat(16.0),
+            let check_rect = Rect::from_center_size(
+                egui::pos2(rect.left() + 16.0, rect.center().y),
+                Vec2::splat(15.0),
+            );
+            if selected {
+                ui.painter()
+                    .circle_filled(check_rect.center(), 7.0, palette.accent);
+                icons::paint(
+                    ui.painter(),
+                    check_rect.shrink(3.5),
+                    Icon::Check,
+                    palette.on_accent,
+                    1.6,
                 );
-                if selected {
-                    ui.painter()
-                        .rect_filled(check_rect, 5.0, palette.accent);
-                    icons::paint(
-                        ui.painter(),
-                        check_rect.shrink(3.5),
-                        Icon::Check,
-                        palette.on_accent,
-                        1.8,
-                    );
-                } else {
-                    ui.painter().rect_stroke(
-                        check_rect,
-                        5.0,
-                        Stroke::new(1.3, palette.border_strong),
-                        StrokeKind::Inside,
-                    );
-                }
+            } else {
+                ui.painter().circle_stroke(
+                    check_rect.center(),
+                    6.5,
+                    Stroke::new(1.0, with_alpha(palette.text, 40)),
+                );
             }
 
             let cover_rect = Rect::from_center_size(
@@ -381,6 +378,19 @@ impl SongTable {
                 FontId::proportional(10.0),
                 palette.faint,
             );
+            if song.favorite {
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(
+                        egui::pos2(rect.left() + self.title_x - 12.0, rect.center().y),
+                        Vec2::splat(10.0),
+                    ),
+                    Icon::Heart,
+                    FAVORITE_RED,
+                    1.2,
+                );
+            }
+
             if self.show_album {
                 let album_rect = Rect::from_min_max(
                     egui::pos2(rect.left() + self.album_x, rect.top() + 6.0),
@@ -418,51 +428,46 @@ impl SongTable {
                 palette.faint,
             );
 
-            // R1 row tail: heart (FAVORITE_RED when liked) in the former quick
-            // slot, then `···` more menu. Row-click exclusion below covers both.
-            if !app.selection_mode {
-                let heart_rect = Rect::from_center_size(
+            // Kugou-style quick add to queue, hidden on queue detail pages
+            // where the row is already part of a queue.
+            if queue_id.is_none() {
+                let quick_rect = Rect::from_center_size(
                     egui::pos2(
-                        rect.right() - self.more_w - self.quick_w * 0.5,
+                        rect.right() - self.more_w - self.quick_w + 13.0,
                         rect.center().y,
                     ),
-                    Vec2::splat(28.0),
+                    Vec2::splat(26.0),
                 );
-                let heart_id = ui
-                    .scope_id()
-                    .with("r1-row-heart")
-                    .with(&song.key);
-                let heart_response = ui.interact(heart_rect, heart_id, Sense::click());
-                if heart_response.hovered() {
-                    ui.painter().circle_filled(
-                        heart_rect.center(),
-                        14.0,
-                        with_alpha(palette.accent, 22),
-                    );
-                }
-                let heart_color = if song.favorite {
-                    FAVORITE_RED
-                } else if heart_response.hovered() {
-                    palette.text
-                } else {
-                    palette.muted
-                };
-                widgets::paint_heart(
-                    ui.painter(),
-                    Rect::from_center_size(heart_rect.center(), Vec2::splat(17.0)),
-                    song.favorite,
-                    heart_color,
-                );
-                let heart_tip = if song.favorite {
-                    app.t("Remove favorite", "取消收藏")
-                } else {
-                    app.t("Favorite", "收藏")
-                };
-                let heart_response = heart_response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(heart_tip);
-                if heart_response.clicked() {
-                    pending_actions.push(MenuAction::Favorite(song.key.clone()));
+                let queue_tooltip = app.t("Add to queue", "加入队列");
+                let quick_response = ui
+                    .scope_builder(egui::UiBuilder::new().max_rect(quick_rect), |ui| {
+                        let response = ui.interact(
+                            quick_rect,
+                            ui.id().with("queue-quick").with(&song.key),
+                            Sense::click(),
+                        );
+                        if response.hovered() {
+                            ui.painter()
+                                .rect_filled(quick_rect, 6.0, with_alpha(palette.text, 14));
+                        }
+                        icons::paint(
+                            ui.painter(),
+                            Rect::from_center_size(quick_rect.center(), Vec2::splat(13.0)),
+                            Icon::Queue,
+                            if response.hovered() {
+                                palette.accent
+                            } else {
+                                palette.muted
+                            },
+                            1.3,
+                        );
+                        response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(queue_tooltip)
+                    })
+                    .inner;
+                if quick_response.clicked() {
+                    pending_actions.push(MenuAction::Queue(song.key.clone()));
                 }
             }
 
@@ -575,7 +580,7 @@ impl SongTable {
             }
             if response.clicked() {
                 if let Some(pos) = response.interact_pointer_pos() {
-                    if app.selection_mode {
+                    if app.selection_mode || pos.x <= rect.left() + 34.0 {
                         pending_actions.push(MenuAction::ToggleSelect(song.key.clone()));
                     } else if pos.x > rect.right() - self.more_w - self.quick_w {
                         // Queue quick button and the more menu are handled above.
@@ -1185,89 +1190,71 @@ pub fn album_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &st
         );
     });
     if back {
-        app.go_back();
+        app.detail = None;
+        app.page = Page::Albums;
         return;
     }
-    ui.add_space(4.0);
-    let first_song = album
-        .songs
-        .first()
-        .and_then(|i| app.songs.get(*i))
-        .cloned();
-    let cover_tex = first_song
-        .as_ref()
-        .and_then(|song| app.load_cover_texture(ui.ctx(), song));
-    let size = (ui.available_width() * 0.18).clamp(96.0, 136.0);
-    r1_hero_container(ui, palette, &album.name, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let (cover_rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-            if let Some(texture) = &cover_tex {
-                ui.put(
-                    cover_rect,
-                    egui::Image::new(texture)
-                        .fit_to_exact_size(cover_rect.size())
-                        .corner_radius(palette.radius_cover),
-                );
-            } else {
-                widgets::draw_cover(ui.painter(), cover_rect, &album.name, palette);
-            }
+    let size = (ui.available_width() * 0.24).clamp(150.0, 220.0);
+    ui.horizontal(|ui| {
+        widgets::draw_cover(
+            ui.painter(),
+            Rect::from_min_size(ui.cursor().min, Vec2::splat(size)),
+            &album.name,
+            palette,
+        );
+        ui.allocate_space(Vec2::splat(size));
+        ui.add_space(22.0);
+        ui.vertical(|ui| {
+            ui.label(
+                RichText::new(app.t("ALBUM", "专辑"))
+                    .size(9.5)
+                    .color(palette.faint)
+                    .strong(),
+            );
+            ui.add_space(2.0);
+            ui.label(
+                RichText::new(&album.name)
+                    .font(display_font(32.0))
+                    .color(palette.text),
+            );
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "{}  ·  {}  ·  {}",
+                    album.artist,
+                    tracks(app.lang(), album.songs.len()),
+                    crate::i18n::total_duration(app.lang(), album.duration)
+                ))
+                .size(12.0)
+                .color(palette.muted),
+            );
             ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.set_min_width((ui.available_width() - 30.0).min(360.0).max(200.0));
-                ui.label(
-                    RichText::new(app.t("ALBUM", "专辑"))
-                        .size(10.5)
-                        .color(palette.accent)
-                        .strong(),
-                );
-                ui.add_space(2.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&album.name)
-                            .font(display_font(28.0))
-                            .color(palette.text)
-                            .strong(),
-                    )
-                    .truncate(),
-                );
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{}  ·  {}  ·  {}",
-                        album.artist,
-                        tracks(app.lang(), album.songs.len()),
-                        crate::i18n::total_duration(app.lang(), album.duration)
-                    ))
-                    .size(12.5)
-                    .color(palette.muted),
-                );
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    if primary_button(
-                        ui,
-                        app.t("Play album", "播放专辑"),
-                        Some(Icon::Play),
-                        palette,
-                    )
+            ui.horizontal(|ui| {
+                if primary_button(
+                    ui,
+                    app.t("Play album", "播放专辑"),
+                    Some(Icon::Play),
+                    palette,
+                )
+                .clicked()
+                {
+                    let name = album.name.clone();
+                    app.play_context(keys.clone(), 0, &name);
+                }
+                if ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
                     .clicked()
-                    {
-                        let name = album.name.clone();
-                        app.play_context(keys.clone(), 0, &name);
-                    }
-                    if ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
-                        .clicked()
-                    {
-                        let name = album.name.clone();
-                        app.play_shuffled_context(keys.clone(), &name);
-                    }
-                    if ghost_button(ui, app.t("Queue", "队列"), Some(Icon::Queue), palette).clicked()
-                    {
-                        app.add_to_active_queue(keys.clone());
-                    }
-                });
+                {
+                    let name = album.name.clone();
+                    app.play_shuffled_context(keys.clone(), &name);
+                }
+                if ghost_button(ui, app.t("Queue", "队列"), Some(Icon::Queue), palette).clicked()
+                {
+                    app.add_to_active_queue(keys.clone());
+                }
             });
         });
     });
+    ui.add_space(18.0);
     if keys.is_empty() {
         widgets::empty_state(
             ui,
@@ -1412,77 +1399,58 @@ pub fn artist_detail(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, name: &s
         );
     });
     if back {
-        app.go_back();
+        app.detail = None;
+        app.page = Page::Artists;
         return;
     }
-    ui.add_space(4.0);
-    r1_hero_container(ui, palette, &artist.name, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
-            ui.painter()
-                .circle_filled(rect.center(), 48.0, palette.accent_soft);
-            ui.painter().circle_stroke(
-                rect.center(),
-                48.0,
-                Stroke::new(1.5, with_alpha(palette.accent, 110)),
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), 48.0, with_alpha(palette.accent, 24));
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            initials(&artist.name),
+            display_font(32.0),
+            palette.accent,
+        );
+        ui.add_space(20.0);
+        ui.vertical(|ui| {
+            ui.label(
+                RichText::new(app.t("ARTIST", "艺术家"))
+                    .size(9.5)
+                    .color(palette.faint),
             );
-            ui.painter().text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                initials(&artist.name),
-                display_font(32.0),
-                palette.accent,
+            ui.label(
+                RichText::new(&artist.name)
+                    .font(display_font(30.0))
+                    .color(palette.text),
             );
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.set_min_width((ui.available_width() - 30.0).min(360.0).max(200.0));
-                ui.label(
-                    RichText::new(app.t("ARTIST", "艺术家"))
-                        .size(10.5)
-                        .color(palette.accent)
-                        .strong(),
-                );
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&artist.name)
-                            .font(display_font(28.0))
-                            .color(palette.text)
-                            .strong(),
-                    )
-                    .truncate(),
-                );
-                ui.label(
-                    RichText::new(format!(
-                        "{}  ·  {}",
-                        crate::i18n::albums(app.lang(), artist.album_count),
-                        tracks(app.lang(), artist.songs.len())
-                    ))
-                    .size(12.5)
-                    .color(palette.muted),
-                );
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    if primary_button(
-                        ui,
-                        app.t("Play artist", "播放艺术家"),
-                        Some(Icon::Play),
-                        palette,
-                    )
-                    .clicked()
-                    {
-                        let name = artist.name.clone();
-                        app.play_context(keys.clone(), 0, &name);
-                    }
-                    if ghost_button(ui, app.t("Shuffle", "随机"), Some(Icon::Shuffle), palette)
-                        .clicked()
-                    {
-                        let name = artist.name.clone();
-                        app.play_shuffled_context(keys.clone(), &name);
-                    }
-                });
-            });
+            ui.label(
+                RichText::new(format!(
+                    "{}  ·  {}",
+                    crate::i18n::albums(app.lang(), artist.album_count),
+                    tracks(app.lang(), artist.songs.len())
+                ))
+                .size(12.0)
+                .color(palette.muted),
+            );
+            ui.add_space(8.0);
+            if primary_button(
+                ui,
+                app.t("Play artist", "播放艺术家"),
+                Some(Icon::Play),
+                palette,
+            )
+            .clicked()
+            {
+                let name = artist.name.clone();
+                app.play_context(keys.clone(), 0, &name);
+            }
         });
     });
+    ui.add_space(16.0);
     let album_names: Vec<String> = {
         let mut names: Vec<String> = Vec::new();
         for index in &artist.songs {
@@ -1761,10 +1729,7 @@ pub fn segmented(ui: &mut Ui, palette: &Palette, labels: &[(&str, bool)]) -> Opt
         .corner_radius(10.0)
         .inner_margin(egui::Margin::symmetric(4, 3))
         .show(ui, |ui| {
-            // Force left-to-right placement: callers inside `right_to_left` control
-            // slots must still render segments in declared order (leftmost first).
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
                 for (index, (label, selected)) in labels.iter().enumerate() {
                     // The selected segment keeps its plate; the others use the
                     // shared text button so they finally answer hover.
@@ -1817,93 +1782,6 @@ pub fn card_frame(palette: &Palette) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(16, 14))
 }
 
-/// Paints a rounded horizontal gradient with per-vertex interpolated colours
-/// over a rounded-rectangle fan (no square corners poking past the radius, no
-/// blur shaders).
-pub fn paint_rounded_hgradient(
-    painter: &egui::Painter,
-    rect: Rect,
-    left_color: Color32,
-    right_color: Color32,
-    radius: f32,
-) {
-    if rect.width() <= 1.0 || rect.height() <= 1.0 {
-        return;
-    }
-    let r = radius.clamp(0.0, rect.width().min(rect.height()) * 0.5);
-    let mut outline = Vec::with_capacity(40);
-    let corners = [
-        (egui::pos2(rect.right() - r, rect.top() + r), -std::f32::consts::FRAC_PI_2),
-        (egui::pos2(rect.right() - r, rect.bottom() - r), 0.0),
-        (egui::pos2(rect.left() + r, rect.bottom() - r), std::f32::consts::FRAC_PI_2),
-        (egui::pos2(rect.left() + r, rect.top() + r), std::f32::consts::PI),
-    ];
-    let steps = 8usize;
-    for (center, start_angle) in corners {
-        for i in 0..=steps {
-            let a = start_angle + (i as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
-            outline.push(egui::pos2(center.x + a.cos() * r, center.y + a.sin() * r));
-        }
-    }
-    let mut mesh = egui::Mesh::default();
-    let n = outline.len();
-    mesh.reserve_vertices(n + 1);
-    mesh.reserve_triangles(n);
-    let color_at = |x: f32| {
-        let t = ((x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
-        mix(left_color, right_color, t)
-    };
-    mesh.colored_vertex(rect.center(), color_at(rect.center().x));
-    for p in &outline {
-        mesh.colored_vertex(*p, color_at(p.x));
-    }
-    for i in 0..n {
-        let next = (i + 1) % n;
-        mesh.add_triangle(0, (i + 1) as u32, (next + 1) as u32);
-    }
-    painter.add(egui::Shape::mesh(mesh));
-}
-
-/// R1 detail Hero container: cover-tinted rounded gradient that keeps
-/// `palette.text` / `palette.muted` contrast high on both dark and light packs.
-pub fn r1_hero_container(
-    ui: &mut Ui,
-    palette: &Palette,
-    seed: &str,
-    add_contents: impl FnOnce(&mut Ui),
-) {
-    let cover = crate::theme::cover_palette(seed, palette.accent, palette.dark);
-    let (c_left, c_right) = if palette.dark {
-        (
-            mix(cover.base, palette.bg, 0.22),
-            mix(cover.deep, palette.bg, 0.42),
-        )
-    } else {
-        (
-            mix(cover.tint, palette.surface, 0.38),
-            mix(cover.base, palette.surface, 0.80),
-        )
-    };
-    let pad_x = 22.0_f32;
-    let pad_y = 20.0_f32;
-    let radius = 22.0_f32.max(f32::from(palette.radius_l) - 2.0);
-    egui::Frame::NONE
-        .fill(c_left)
-        .stroke(Stroke::new(1.0, with_alpha(palette.accent, 38)))
-        .corner_radius(radius)
-        .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8))
-        .show(ui, |ui| {
-            let inner = ui.max_rect();
-            let outer = Rect::from_min_max(
-                inner.min - Vec2::new(pad_x - 1.0, pad_y - 1.0),
-                inner.max + Vec2::new(pad_x - 1.0, pad_y - 1.0),
-            );
-            paint_rounded_hgradient(ui.painter(), outer, c_left, c_right, radius);
-            add_contents(ui);
-        });
-    ui.add_space(14.0);
-}
-
 pub fn section_title(ui: &mut Ui, palette: &Palette, title: &str, subtitle: &str) {
     ui.label(
         RichText::new(title)
@@ -1917,8 +1795,6 @@ pub fn section_title(ui: &mut Ui, palette: &Palette, title: &str, subtitle: &str
 
 pub fn nav_page(page: Page) -> Page {
     match page {
-        Page::Home => Page::Home,
-        Page::Library => Page::Library,
         Page::Folders => Page::Folders,
         Page::Playlists => Page::Playlists,
         Page::Songs => Page::Songs,
@@ -1946,8 +1822,6 @@ pub fn detail_parent(detail: &DetailPage) -> Page {
 
 pub fn title_for_page(app: &LiltApp, page: Page) -> String {
     match page {
-        Page::Home => app.t("Home", "首页").to_owned(),
-        Page::Library => app.t("Library", "曲库").to_owned(),
         Page::Folders => app.t("Folders", "文件夹").to_owned(),
         Page::Playlists => app.t("Playlists", "歌单").to_owned(),
         Page::Songs => app.t("Songs", "歌曲").to_owned(),

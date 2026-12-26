@@ -511,19 +511,30 @@ fn handle_close(
 }
 
 fn draw_card(ui: &Ui, rect: Rect, palette: &Palette) {
-    // R1 card surface & radius tokens (borderless native mini window card).
-    let radius = f32::from(palette.radius_card);
+    let radius = 18.0;
     ui.painter().rect_filled(
-        rect.translate(Vec2::new(0.0, 2.0)),
+        rect.translate(Vec2::new(0.0, 3.0)),
         radius,
-        with_alpha(Color32::BLACK, 36),
+        Color32::from_rgba_unmultiplied(0, 0, 0, 110),
     );
-    ui.painter().rect_filled(rect, radius, palette.surface);
+    ui.painter().rect_filled(
+        rect,
+        radius,
+        Color32::from_rgba_unmultiplied(13, 11, 10, 255),
+    );
     ui.painter().rect_stroke(
         rect,
         radius,
-        Stroke::new(1.0, palette.border),
+        Stroke::new(1.0, with_alpha(palette.accent, 46)),
         StrokeKind::Inside,
+    );
+    let highlight = Rect::from_min_max(
+        rect.left_top() + Vec2::new(18.0, 1.0),
+        egui::pos2(rect.right() - 18.0, rect.top() + 2.0),
+    );
+    ui.painter().line_segment(
+        [highlight.left_center(), highlight.right_center()],
+        Stroke::new(1.0, with_alpha(Color32::WHITE, 18)),
     );
 }
 
@@ -548,16 +559,26 @@ fn draw_cover(ui: &mut Ui, snapshot: &CompanionSnapshot, size: f32, palette: &Pa
 /// translucent on screen while the text and toolbar stay readable. Locked
 /// lyrics skip this card entirely and use the colour-key transparency.
 fn draw_lyrics_card(ui: &Ui, rect: Rect, palette: &Palette, scale: f32) {
-    let radius = (f32::from(palette.radius_card) * scale)
+    let radius = (18.0 * scale)
         .min(rect.width() * 0.5)
         .min(rect.height() * 0.5);
     let width = (1.0 * scale).max(0.5);
-    ui.painter().rect_filled(rect, radius, palette.surface);
+    ui.painter()
+        .rect_filled(rect, radius, Color32::from_rgb(13, 11, 10));
     ui.painter().rect_stroke(
         rect,
         radius,
-        Stroke::new(width, palette.border),
+        Stroke::new(width, with_alpha(palette.accent, 70)),
         StrokeKind::Inside,
+    );
+    let inset = (18.0 * scale).min(rect.width() * 0.45);
+    let highlight = Rect::from_min_max(
+        rect.left_top() + Vec2::new(inset, 1.0 * scale),
+        egui::pos2(rect.right() - inset, rect.top() + 2.0 * scale),
+    );
+    ui.painter().line_segment(
+        [highlight.left_center(), highlight.right_center()],
+        Stroke::new(width, with_alpha(Color32::WHITE, 14)),
     );
 }
 
@@ -1059,7 +1080,7 @@ fn render_lyrics(
             } else {
                 active_size * 0.85
             };
-            let mut sub_base = (active_size * 0.82).max(12.0);
+            let mut sub_base = (active_size * 0.88).max(12.0);
             let mut main = lyric_galley(
                 ui,
                 &main_line,
@@ -1463,22 +1484,16 @@ fn render_mini(
                     } else {
                         snapshot.t("Favorite", "添加到我喜欢")
                     };
-                    let (heart_rect, heart_resp) =
-                        ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                    if heart_resp.hovered() {
-                        ui.painter()
-                            .circle_filled(heart_rect.center(), 11.0, palette.accent_soft);
-                    }
-                    widgets::paint_heart(
-                        ui.painter(),
-                        Rect::from_center_size(heart_rect.center(), Vec2::splat(16.0)),
-                        snapshot.favorite,
+                    if icons::icon_button_toggle(
+                        ui,
+                        Icon::Heart,
+                        24.0,
                         heart_color,
-                    );
-                    if heart_resp
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text(heart_label)
-                        .clicked()
+                        palette.surface_hi,
+                        heart_label,
+                        snapshot.favorite,
+                    )
+                    .clicked()
                         && snapshot.has_song
                     {
                         push_action(actions, main_window, CompanionAction::ToggleFavorite);

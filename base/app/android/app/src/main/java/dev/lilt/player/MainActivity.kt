@@ -30,6 +30,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -88,20 +89,18 @@ import dev.lilt.player.ui.LiltTheme
 import dev.lilt.player.ui.LiltThemeBackground
 import dev.lilt.player.ui.LyricsScreen
 import dev.lilt.player.ui.LyricsPlayerScreen
-import dev.lilt.player.ui.LocalR1Colors
 import dev.lilt.player.ui.MissingFilesScreen
 import dev.lilt.player.ui.PlayerScreen
 import dev.lilt.player.ui.PlaylistScreen
 import dev.lilt.player.ui.QueueDetailScreen
+import dev.lilt.player.ui.QueuesScreen
 import dev.lilt.player.ui.QuarkFinderScreen
-import dev.lilt.player.ui.R1AppShell
-import dev.lilt.player.ui.R1LibraryScreen
-import dev.lilt.player.ui.R1QueuesHubScreen
 import dev.lilt.player.ui.RulesScreen
 import dev.lilt.player.ui.SearchScreen
 import dev.lilt.player.ui.SettingsScreen
 import dev.lilt.player.ui.TagEditorScreen
 import dev.lilt.player.ui.t
+import dev.lilt.player.ui.themePackById
 import dev.lilt.player.data.ScanState
 import dev.lilt.player.data.SongEntity
 
@@ -116,6 +115,16 @@ class MainActivity : ComponentActivity() {
             val themePack by vm.themePack.collectAsStateWithLifecycle()
             val customThemeImage by vm.customThemeImage.collectAsStateWithLifecycle()
             val language by vm.language.collectAsStateWithLifecycle()
+            val pack = themePackById(themePack)
+            val darkPack = pack.fixedDark
+                ?: (theme == "dark" || theme == "black" ||
+                    (theme == "system" && isSystemInDarkTheme()))
+            LaunchedEffect(theme, themePack) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkPack
+                    isAppearanceLightNavigationBars = !darkPack
+                }
+            }
             LiltTheme(
                 theme = theme,
                 accentId = accent,
@@ -123,13 +132,6 @@ class MainActivity : ComponentActivity() {
                 themePack = themePack,
                 customWallpaper = customThemeImage,
             ) {
-                val resolvedDark = LocalR1Colors.current.dark
-                LaunchedEffect(resolvedDark) {
-                    WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = !resolvedDark
-                        isAppearanceLightNavigationBars = !resolvedDark
-                    }
-                }
                 LiltThemeBackground {
                     LiltRoot(vm)
                 }
@@ -413,16 +415,8 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
             if (suppressFloatingLyrics) vm.setLyricsScreenVisible(false)
         }
     }
-    R1AppShell(nav = nav, vm = vm, route = route) { shellModifier ->
-        LiltNavHostGraph(vm = vm, nav = nav, modifier = shellModifier)
-    }
-}
-
-@Composable
-private fun LiltNavHostGraph(vm: LiltViewModel, nav: NavHostController, modifier: Modifier) {
     NavHost(
         navController = nav,
-        modifier = modifier,
         startDestination = "home",
         enterTransition = {
             fadeIn(tween(220, easing = LiltMotion.EaseOut)) +
@@ -438,48 +432,9 @@ private fun LiltNavHostGraph(vm: LiltViewModel, nav: NavHostController, modifier
             HomeScreen(
                 vm = vm,
                 onOpenPlayer = { nav.navigate("player") },
-                onOpenQueues = { nav.navigate("queues") { launchSingleTop = true } },
+                onOpenQueues = { nav.navigate("queues") },
                 onOpenSettings = { nav.navigate("settings") },
-                onOpenSearch = { nav.navigate("search") { launchSingleTop = true } },
-                onOpenRules = { nav.navigate("rules") },
-                onOpenPlaylist = { nav.navigate("playlist/$it") },
-                onOpenAlbum = { name, albumId -> nav.navigate("album/${Uri.encode(name)}/$albumId") },
-                onOpenArtist = { nav.navigate("artist/${Uri.encode(it)}") },
-                onEditTags = { nav.navigate("tags/$it") },
-                onOpenLibraryTab = { tab ->
-                    nav.navigate("library/$tab") {
-                        popUpTo("home") { inclusive = false }
-                        launchSingleTop = true
-                    }
-                },
-                onOpenEqualizer = { nav.navigate("equalizer") },
-                onOpenQuarkFinder = { nav.navigate("quark-finder") },
-                onOpenQueue = { queueId -> nav.navigate("queue/$queueId") },
-            )
-        }
-        composable("library") {
-            R1LibraryScreen(
-                vm = vm,
-                initialTab = "songs",
-                onOpenPlayer = { nav.navigate("player") },
-                onOpenQueues = { nav.navigate("queues") { launchSingleTop = true } },
-                onOpenSettings = { nav.navigate("settings") },
-                onOpenSearch = { nav.navigate("search") { launchSingleTop = true } },
-                onOpenRules = { nav.navigate("rules") },
-                onOpenPlaylist = { nav.navigate("playlist/$it") },
-                onOpenAlbum = { name, albumId -> nav.navigate("album/${Uri.encode(name)}/$albumId") },
-                onOpenArtist = { nav.navigate("artist/${Uri.encode(it)}") },
-                onEditTags = { nav.navigate("tags/$it") },
-            )
-        }
-        composable("library/{tab}") { entry ->
-            R1LibraryScreen(
-                vm = vm,
-                initialTab = entry.arguments?.getString("tab") ?: "songs",
-                onOpenPlayer = { nav.navigate("player") },
-                onOpenQueues = { nav.navigate("queues") { launchSingleTop = true } },
-                onOpenSettings = { nav.navigate("settings") },
-                onOpenSearch = { nav.navigate("search") { launchSingleTop = true } },
+                onOpenSearch = { nav.navigate("search") },
                 onOpenRules = { nav.navigate("rules") },
                 onOpenPlaylist = { nav.navigate("playlist/$it") },
                 onOpenAlbum = { name, albumId -> nav.navigate("album/${Uri.encode(name)}/$albumId") },
@@ -507,7 +462,6 @@ private fun LiltNavHostGraph(vm: LiltViewModel, nav: NavHostController, modifier
                 onOpenLyrics = { nav.navigate("lyrics/$it") },
                 onOpenLyricsView = { nav.navigate("lyrics-view/$it") },
                 onEditTags = { nav.navigate("tags/$it") },
-                onOpenQuarkFinder = { nav.navigate("quark-finder") },
             )
         }
         composable("lyrics/{id}") { entry ->
@@ -536,16 +490,9 @@ private fun LiltNavHostGraph(vm: LiltViewModel, nav: NavHostController, modifier
             TagEditorScreen(vm = vm, mediaId = id, onBack = { nav.popBackStack() })
         }
         composable("queues") {
-            R1QueuesHubScreen(
-                vm = vm,
-                onBack = null,
-                onOpenQueue = { nav.navigate("queue/$it") },
-            )
-        }
-        composable("queues-hub") {
-            R1QueuesHubScreen(
-                vm = vm,
-                onBack = null,
+            QueuesScreen(
+                vm,
+                onBack = { nav.popBackStack() },
                 onOpenQueue = { nav.navigate("queue/$it") },
             )
         }

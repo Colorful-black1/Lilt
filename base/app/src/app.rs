@@ -379,25 +379,6 @@ pub struct LiltApp {
     /// into view once, without fighting the user's own scrolling afterwards.
     pub queue_scroll_to_current: bool,
     pub lyrics_open: bool,
-    // R1 ephemeral shell/UI state (never written to state.json).
-    pub rail_compact: bool,
-    pub context_dock_open: bool,
-    pub context_dock_force_open: bool,
-    pub context_dock_tab: ContextDockTab,
-    pub library_tab: Page,
-    pub settings_search: String,
-    pub last_non_player_page: Page,
-    pub tools_pop: bool,
-    pub tools_pop_rect: Option<egui::Rect>,
-    pub tools_pop_anchor_rect: Option<egui::Rect>,
-    pub lyrics_offset_pop: bool,
-    pub room_view: RoomView,
-    pub room_right_rect: Option<egui::Rect>,
-    pub room_top_ctrls_rect: Option<egui::Rect>,
-    pub room_bottom_controls_rect: Option<egui::Rect>,
-    pub room_queue_scroll_to_current: bool,
-    pub lyrics_offset_pop_anchor: Option<egui::Rect>,
-    pub lyrics_offset_pop_rect: Option<egui::Rect>,
     pub update_status: crate::update::UpdateStatus,
     pub update_rx: Option<Receiver<crate::update::UpdateStatus>>,
     pub modal: Option<Modal>,
@@ -548,11 +529,26 @@ impl LiltApp {
             system_dark,
             daylight,
         );
-        let initial_page =
-            parse_initial_page_env(&std::env::var("LILT_PAGE").unwrap_or_default());
-        let initial_settings_tab = parse_settings_tab_env(
-            &std::env::var("LILT_SETTINGS_TAB").unwrap_or_default(),
-        );
+        let initial_page = match std::env::var("LILT_PAGE").unwrap_or_default().as_str() {
+            "settings" => Page::Settings,
+            "equalizer" => Page::Equalizer,
+            "queues" => Page::Queues,
+            "playlists" => Page::Playlists,
+            "songs" => Page::Songs,
+            "favorites" => Page::Favorites,
+            _ => Page::Folders,
+        };
+        let initial_settings_tab = match std::env::var("LILT_SETTINGS_TAB")
+            .unwrap_or_default()
+            .as_str()
+        {
+            "library" => SettingsTab::Library,
+            "lyrics" => SettingsTab::Lyrics,
+            "desktop" => SettingsTab::Desktop,
+            "data" => SettingsTab::Data,
+            "about" => SettingsTab::About,
+            _ => SettingsTab::General,
+        };
 
         let saved_shuffle = state.settings.shuffle;
         let saved_repeat = state.settings.repeat;
@@ -625,24 +621,6 @@ impl LiltApp {
             queue_drawer: false,
             queue_scroll_to_current: false,
             lyrics_open: true,
-            rail_compact: false,
-            context_dock_open: true,
-            context_dock_force_open: false,
-            context_dock_tab: ContextDockTab::Now,
-            library_tab: Page::Songs,
-            settings_search: String::new(),
-            last_non_player_page: Page::Home,
-            tools_pop: false,
-            tools_pop_rect: None,
-            tools_pop_anchor_rect: None,
-            lyrics_offset_pop: false,
-            room_view: RoomView::Lyrics,
-            room_right_rect: None,
-            room_top_ctrls_rect: None,
-            room_bottom_controls_rect: None,
-            room_queue_scroll_to_current: false,
-            lyrics_offset_pop_anchor: None,
-            lyrics_offset_pop_rect: None,
             update_status: crate::update::UpdateStatus::Idle,
             update_rx: None,
             modal: None,
@@ -720,94 +698,26 @@ impl LiltApp {
             app.current_key = None;
         }
         if let Ok(start) = std::env::var("LILT_START_PAGE") {
-            app.page = parse_initial_page_env(&start);
+            app.page = match start.as_str() {
+                "songs" => Page::Songs,
+                "favorites" => Page::Favorites,
+                "albums" => Page::Albums,
+                "artists" => Page::Artists,
+                "playlists" => Page::Playlists,
+                "queues" => Page::Queues,
+                "equalizer" => Page::Equalizer,
+                "settings" => Page::Settings,
+                "bookmarks" => Page::Bookmarks,
+                "most" => Page::MostPlayed,
+                "history" => Page::History,
+                "recent" => Page::Recent,
+                _ => Page::Folders,
+            };
             if start == "now" {
                 app.now_playing = true;
             }
         }
-        #[cfg(debug_assertions)]
-        app.apply_r1_debug_env_hooks();
         app
-    }
-
-    /// Debug-only screenshot hooks for the R1 library hub and context dock.
-    #[cfg(debug_assertions)]
-    fn apply_r1_debug_env_hooks(&mut self) {
-        if let Ok(tab) = std::env::var("LILT_LIBRARY_TAB") {
-            let mapped = match tab.as_str() {
-                "songs" => Some(Page::Songs),
-                "albums" => Some(Page::Albums),
-                "artists" => Some(Page::Artists),
-                "favorites" => Some(Page::Favorites),
-                "playlists" => Some(Page::Playlists),
-                "folders" => Some(Page::Folders),
-                "recent" => Some(Page::Recent),
-                "leaderboard" | "most" => Some(Page::MostPlayed),
-                "history" => Some(Page::History),
-                "bookmarks" => Some(Page::Bookmarks),
-                _ => None,
-            };
-            if let Some(mapped) = mapped {
-                self.library_tab = mapped;
-                self.page = if mapped == Page::Playlists {
-                    Page::Playlists
-                } else {
-                    Page::Library
-                };
-                self.detail = None;
-                self.folder_path = None;
-                self.search.clear();
-            }
-        }
-        if let Ok(dock) = std::env::var("LILT_CONTEXT_DOCK") {
-            match dock.as_str() {
-                "off" => {
-                    self.context_dock_open = false;
-                    self.context_dock_force_open = false;
-                }
-                "now" => {
-                    self.context_dock_open = true;
-                    self.context_dock_tab = ContextDockTab::Now;
-                }
-                "queue" => {
-                    self.context_dock_open = true;
-                    self.context_dock_tab = ContextDockTab::Queue;
-                }
-                "details" => {
-                    self.context_dock_open = true;
-                    self.context_dock_tab = ContextDockTab::Details;
-                }
-                _ => {}
-            }
-        }
-        if std::env::var_os("LILT_PLAYER_DETAILS").is_some() {
-            self.room_view = RoomView::Details;
-        }
-        if let Ok(view) = std::env::var("LILT_ROOM_VIEW") {
-            match view.as_str() {
-                "lyrics" => self.room_view = RoomView::Lyrics,
-                "queue" => self.room_view = RoomView::Queue,
-                "details" => self.room_view = RoomView::Details,
-                _ => {}
-            }
-        }
-        if std::env::var("LILT_TOOLS_POP").as_deref() == Ok("1") {
-            self.tools_pop = true;
-            self.tools_pop_rect = None;
-        }
-        if std::env::var("LILT_LYRICS_OFFSET_POP").as_deref() == Ok("1") {
-            self.lyrics_offset_pop = true;
-            self.lyrics_offset_pop_rect = None;
-        }
-        if std::env::var("LILT_RAIL_COMPACT").as_deref() == Ok("1") {
-            self.rail_compact = true;
-        }
-        if let Ok(search) = std::env::var("LILT_SETTINGS_SEARCH") {
-            if !search.is_empty() {
-                self.settings_search = search;
-                self.page = Page::Settings;
-            }
-        }
     }
 
     pub fn start_update_check(&mut self) {
@@ -1302,53 +1212,6 @@ impl LiltApp {
                 "shortcuts" => self.modal = Some(Modal::Shortcuts),
                 "missing" => self.open_missing_files(),
                 "duplicates" => self.open_duplicates(),
-                "delete_song" => {
-                    if let Some(key) = self
-                        .current_key
-                        .clone()
-                        .or_else(|| self.songs.first().map(|s| s.key.clone()))
-                    {
-                        self.modal = Some(Modal::DeleteSong {
-                            key,
-                            delete_file: false,
-                        });
-                    }
-                }
-                "new_queue" => {
-                    let songs = self
-                        .active_queue()
-                        .map(|q| q.songs.clone())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| {
-                            self.songs.iter().map(|s| s.key.clone()).collect()
-                        });
-                    self.modal = Some(Modal::NewQueue {
-                        name: String::new(),
-                        songs,
-                    });
-                }
-                "lyrics_search_cached" => {
-                    let chosen = self
-                        .current_key
-                        .clone()
-                        .filter(|k| {
-                            self.song_by_key(k).is_some_and(|s| {
-                                !s.lyrics_override.as_deref().unwrap_or("").is_empty()
-                                    || library::load_lyrics(s).is_some()
-                            })
-                        })
-                        .or_else(|| {
-                            self.songs
-                                .iter()
-                                .find(|s| library::load_lyrics(s).is_some())
-                                .map(|s| s.key.clone())
-                        })
-                        .or_else(|| self.current_key.clone())
-                        .or_else(|| self.songs.first().map(|s| s.key.clone()));
-                    if let Some(key) = chosen {
-                        self.open_lyrics_search_cached_offline(&key);
-                    }
-                }
                 _ => {}
             }
         }
@@ -4034,64 +3897,6 @@ impl LiltApp {
         });
     }
 
-    /// Opens the lyrics search dialog with already-available local lyrics as
-    /// an immediately previewable candidate, without requiring a network
-    /// round trip first (used by debug screenshot hooks and cached lookups).
-    pub fn open_lyrics_search_cached_offline(&mut self, key: &str) {
-        self.open_lyrics_search_cached(key);
-        let network_pending = matches!(
-            self.modal,
-            Some(Modal::LyricsSearch { loading: true, .. })
-        ) || matches!(
-            self.modal,
-            Some(Modal::LyricsSearch { ref hits, .. }) if hits.is_empty()
-        );
-        if !network_pending {
-            return;
-        }
-        let Some(song) = self.song_by_key(key).cloned() else {
-            return;
-        };
-        let Some(raw) = library::load_lyrics(&song) else {
-            return;
-        };
-        let parsed = library::parse_lrc(&raw);
-        let synced = parsed.iter().any(|(t, _)| *t > 0.0);
-        if raw.trim().is_empty() {
-            return;
-        }
-        let seq = self.lyrics_search_seq.wrapping_add(1);
-        self.lyrics_search_seq = seq;
-        let hit = crate::lyrics_fetch::LyricsSearchHit {
-            provider: "local".to_owned(),
-            fetch_id: "local-file".to_owned(),
-            track_name: song.display_title().to_owned(),
-            artist_name: song.display_artist().to_owned(),
-            album_name: song.display_album().to_owned(),
-            duration: song.duration,
-            instrumental: false,
-            synced: Some(synced),
-            text: Some(raw.clone()),
-        };
-        let hits = vec![hit];
-        self.lyrics_search_hits.insert(key.to_owned(), hits.clone());
-        self.modal = Some(Modal::LyricsSearch {
-            key: key.to_owned(),
-            keyword: Self::default_lyrics_keyword(&song),
-            hits,
-            statuses: Vec::new(),
-            selected: 0,
-            preview: raw,
-            preview_for: Some(0),
-            preview_error: String::new(),
-            loading: false,
-            preview_loading: false,
-            auto_preview: false,
-            preview_tries: 0,
-            seq,
-        });
-    }
-
     /// Runs the search again with the keyword currently in the dialog.
     pub fn search_lyrics_again(&mut self, key: &str, keyword: &str) {
         let Some(song) = self.song_by_key(key).cloned() else {
@@ -5319,53 +5124,15 @@ impl LiltApp {
     }
 
     pub fn navigate(&mut self, page: Page) {
-        if self.now_playing {
-            self.last_non_player_page = page;
-        }
         self.page = page;
         self.detail = None;
         self.folder_path = None;
         self.selected.clear();
         self.search.clear();
         self.now_playing = false;
-        self.room_view = RoomView::Lyrics;
         self.queue_drawer = false;
         self.queue_scroll_to_current = false;
         self.scroll_to_current = false;
-        self.context_dock_force_open = false;
-        self.tools_pop = false;
-        self.lyrics_offset_pop = false;
-    }
-
-    /// Opens the full-window Listening Room, remembering the page to return to.
-    pub fn open_listening_room(&mut self) {
-        if !self.now_playing {
-            self.last_non_player_page = self.page;
-        }
-        self.now_playing = true;
-        self.room_view = RoomView::Lyrics;
-        self.queue_drawer = false;
-        self.tools_pop = false;
-        self.lyrics_offset_pop = false;
-        // Kept for the intermediate now_playing.rs surface until Slice 3.
-        self.lyrics_open = true;
-    }
-
-    /// Closes the Listening Room back to the last non-player library page.
-    pub fn close_listening_room(&mut self) {
-        self.now_playing = false;
-        self.room_view = RoomView::Lyrics;
-        self.tools_pop = false;
-        self.lyrics_offset_pop = false;
-        self.lyrics_open = true;
-        self.page = self.last_non_player_page;
-    }
-
-    pub fn can_go_back(&self) -> bool {
-        self.detail.is_some()
-            || self.folder_path.is_some()
-            || !self.search.trim().is_empty()
-            || self.page != Page::Home
     }
 
     /// Toggles the queue drawer. Opening always asks the list to reveal the
@@ -5412,8 +5179,7 @@ impl LiltApp {
     }
 
     pub fn open_folder(&mut self, path: PathBuf) {
-        self.page = Page::Library;
-        self.library_tab = Page::Folders;
+        self.page = Page::Folders;
         self.detail = None;
         self.folder_path = Some(path);
         self.selected.clear();
@@ -5443,10 +5209,6 @@ impl LiltApp {
             } else {
                 self.folder_path = None;
             }
-        } else if !self.search.trim().is_empty() {
-            self.search.clear();
-        } else if self.page != Page::Home {
-            self.navigate(Page::Home);
         }
     }
 
@@ -6025,15 +5787,10 @@ impl LiltApp {
         if escape {
             if self.modal.is_some() {
                 self.modal = None;
-            } else if self.tools_pop || self.lyrics_offset_pop {
-                self.tools_pop = false;
-                self.lyrics_offset_pop = false;
             } else if self.queue_drawer {
                 self.queue_drawer = false;
             } else if self.now_playing {
-                self.close_listening_room();
-            } else if self.page == Page::Settings && !self.settings_search.is_empty() {
-                self.settings_search.clear();
+                self.now_playing = false;
             } else if !self.search.is_empty() {
                 self.search.clear();
             }
@@ -6051,10 +5808,7 @@ impl LiltApp {
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::ArrowLeft)) {
             self.prev_track();
         }
-        if ctx.input(|i| {
-            i.modifiers.command
-                && (i.key_pressed(egui::Key::F) || i.key_pressed(egui::Key::K))
-        }) {
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
             self.search_focus = true;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::ArrowRight)) && self.now_playing {
@@ -6103,8 +5857,6 @@ impl LiltApp {
                         self.now_playing = true;
                     } else {
                         let page = match name.as_str() {
-                            "home" => Some(Page::Home),
-                            "library" => Some(Page::Library),
                             "songs" => Some(Page::Songs),
                             "favorites" => Some(Page::Favorites),
                             "albums" => Some(Page::Albums),
@@ -6118,6 +5870,15 @@ impl LiltApp {
                         }
                     }
                 }
+                if std::env::var_os("LILT_ADD_TO_PLAYLIST").is_some() {
+                    if let Some(key) = self.current_key.clone() {
+                        self.open_add_to_playlist(vec![key]);
+                    }
+                }
+                if std::env::var_os("LILT_QUEUE_DRAWER").is_some() {
+                    self.queue_drawer = true;
+                    self.queue_scroll_to_current = true;
+                }
                 // Screenshot automation for the virtualised song table: reveal
                 // the playing row, or jump to an A-Z rail letter.
                 if std::env::var_os("LILT_LOCATE").is_some() {
@@ -6127,10 +5888,11 @@ impl LiltApp {
                         self.jump_letter = Some(letter);
                     }
                 }
-            }
-            // Modal / drawer screenshot hooks open at frame 10 (not frame 119) so
-            // egui Modal/Area entrance fade completes long before frame 120 capture.
-            if self.frame_count == 10 {
+                if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
+                    if let Some(key) = self.current_key.clone() {
+                        self.open_lyrics_search(&key);
+                    }
+                }
                 if let Some(id) = std::env::var("LILT_OPEN_PLAYLIST")
                     .ok()
                     .and_then(|value| value.parse::<u64>().ok())
@@ -6138,11 +5900,6 @@ impl LiltApp {
                     if self.state.playlist_by_id(id).is_some() {
                         self.page = Page::Playlists;
                         self.open_playlist(id);
-                    }
-                }
-                if std::env::var_os("LILT_ADD_TO_PLAYLIST").is_some() {
-                    if let Some(key) = self.current_key.clone() {
-                        self.open_add_to_playlist(vec![key]);
                     }
                 }
                 if let Some(id) = std::env::var("LILT_ADD_SONGS_TO_PLAYLIST")
@@ -6154,15 +5911,6 @@ impl LiltApp {
                         self.open_playlist(id);
                         self.open_add_songs_to_playlist(id);
                     }
-                }
-                if std::env::var_os("LILT_LYRICS_VERSIONS").is_some() {
-                    if let Some(key) = self.current_key.clone() {
-                        self.open_lyrics_search(&key);
-                    }
-                }
-                if std::env::var_os("LILT_QUEUE_DRAWER").is_some() {
-                    self.queue_drawer = true;
-                    self.queue_scroll_to_current = true;
                 }
             }
         }
@@ -6206,41 +5954,6 @@ impl LiltApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ctx.request_repaint_after(Duration::from_millis(16));
-    }
-}
-
-/// Maps `LILT_PAGE` / `LILT_START_PAGE` names to a page (`Page::Home` default).
-pub fn parse_initial_page_env(value: &str) -> Page {
-    match value {
-        "settings" => Page::Settings,
-        "equalizer" => Page::Equalizer,
-        "queues" => Page::Queues,
-        "playlists" => Page::Playlists,
-        "songs" => Page::Songs,
-        "favorites" => Page::Favorites,
-        "albums" => Page::Albums,
-        "artists" => Page::Artists,
-        "bookmarks" => Page::Bookmarks,
-        "folders" => Page::Folders,
-        "library" => Page::Library,
-        "most" => Page::MostPlayed,
-        "history" => Page::History,
-        "recent" => Page::Recent,
-        _ => Page::Home,
-    }
-}
-
-/// Maps `LILT_SETTINGS_TAB` (new R1 ids plus legacy aliases) to a settings tab.
-pub fn parse_settings_tab_env(value: &str) -> SettingsTab {
-    match value {
-        "appearance" | "general" => SettingsTab::Appearance,
-        "playback-audio" | "playback_audio" => SettingsTab::PlaybackAudio,
-        "library-scan" | "library_scan" | "library" => SettingsTab::LibraryScan,
-        "lyrics" => SettingsTab::Lyrics,
-        "system" | "desktop" => SettingsTab::System,
-        "data" => SettingsTab::Data,
-        "about" => SettingsTab::About,
-        _ => SettingsTab::default(),
     }
 }
 
@@ -7332,38 +7045,6 @@ mod tests {
     #[test]
     fn max_queue_matches_target() {
         assert_eq!(MAX_QUEUES, 20);
-    }
-
-    #[test]
-    fn r1_settings_tab_env_accepts_new_ids_and_legacy_aliases() {
-        assert_eq!(parse_settings_tab_env(""), SettingsTab::Appearance);
-        assert_eq!(parse_settings_tab_env("appearance"), SettingsTab::Appearance);
-        assert_eq!(parse_settings_tab_env("general"), SettingsTab::Appearance);
-        assert_eq!(
-            parse_settings_tab_env("playback-audio"),
-            SettingsTab::PlaybackAudio
-        );
-        assert_eq!(
-            parse_settings_tab_env("library-scan"),
-            SettingsTab::LibraryScan
-        );
-        assert_eq!(parse_settings_tab_env("library"), SettingsTab::LibraryScan);
-        assert_eq!(parse_settings_tab_env("lyrics"), SettingsTab::Lyrics);
-        assert_eq!(parse_settings_tab_env("system"), SettingsTab::System);
-        assert_eq!(parse_settings_tab_env("desktop"), SettingsTab::System);
-        assert_eq!(parse_settings_tab_env("data"), SettingsTab::Data);
-        assert_eq!(parse_settings_tab_env("about"), SettingsTab::About);
-    }
-
-    #[test]
-    fn r1_initial_page_defaults_to_home_and_parses_home_library() {
-        assert_eq!(parse_initial_page_env(""), Page::Home);
-        assert_eq!(parse_initial_page_env("unknown"), Page::Home);
-        assert_eq!(parse_initial_page_env("home"), Page::Home);
-        assert_eq!(parse_initial_page_env("library"), Page::Library);
-        assert_eq!(parse_initial_page_env("playlists"), Page::Playlists);
-        assert_eq!(parse_initial_page_env("settings"), Page::Settings);
-        assert_eq!(parse_initial_page_env("equalizer"), Page::Equalizer);
     }
 
     #[test]

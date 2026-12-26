@@ -551,12 +551,9 @@ These are stated so the rebuild does not claim more than it has:
 - `cargo test` passes 9 tests, including the exact target preset tables, 10-band frequencies,
   Q 1.0 and the target defaults (Black theme, 30 % play count, Replace queue conflict, jump to
   the next queue, gapless on, sleep history 1:30/0:15 and 10/5).
-- Equalizer and sleep-dialog UI (five profile chips, 22 preset chips, three preamp modes,
-  balance control, 31.5 Hz band label, Day/Night theme option, sleep dialog time/song modes and
-  two checkboxes) can be inspected on demand in the live Baseline HTML prototype
-  (`prototypes/ui-lab/screen-matrix.md`, scenes `equalizer`, `modal-sleep`) and in the native
-  release reference capture `base/app/checks/ui-html-lab/reference/pc/18-equalizer.png`
-  (local gitignored evidence; early `app/checks/round-*` screenshots were cleaned up).
+- Screenshots in `app/checks/round-2/` show the five profile chips, the 22 preset chips, the
+  three preamp modes, the balance control, the precise 31.5 Hz label, the Day/Night theme
+  option, and the new sleep dialog with time/song modes and the two checkboxes.
 - `rebuild_check` is run after this file and the build are in place.
 
 Limits: static reading never shows that code ran. Android's DSP curves are device-defined, and
@@ -763,10 +760,9 @@ suspended for longer than the fade, the elapsed clock finishes the fade on the n
 - `cargo test` passes **11 tests**, including `fade_curves_match_the_target_threads`:
   fade-in `0 → 25% → 100%`, fade-out `100% → 84% at 100 ms → 36% at 500 ms → 0`,
   the odd-duration 300 ms first step, and `queue_names_are_case_sensitive`.
-- The **Fade in on play** / **Fade out on pause** sliders in Settings are reproduced live in
-  the HTML Baseline scenes `settings-general` (PC Settings → General → Playback, via
-  `LILT_PAGE=settings` natively) and `settings-playback` (Android Settings → Playback);
-  see `prototypes/ui-lab/screen-matrix.md` for exact routes and reference images.
+- `checks/round-2/settings-fades-playback.png` shows the new **Fade in on play** /
+  **Fade out on pause** sliders at `0 ms` in Settings → Playback (with
+  `LILT_PAGE=settings LILT_SETTINGS_SCROLL=1050`).
 
 ### 10.11 Evidence for round 3
 

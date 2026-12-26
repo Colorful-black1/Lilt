@@ -40,6 +40,6 @@
 - API 35 模拟器以真实 MediaController / MediaSession 和本地 30 秒 WAV 验证：默认在第 2 首 15 秒处重播、暂停后恢复；运行时切换“总是上一首”后返回第 1 首；默认 5 秒处返回第 1 首；偏好可由新 SettingsStore 实例读取，备份恢复生效。
 - Android 15 后台音频焦点限制会阻止测试恢复播放；仪器测试将 Activity 置于前台以模拟实际操作，未修改应用的音频焦点策略。
 - 系统通知/耳机的实体按键、随机循环矩阵、蓝牙设备及不同厂商媒体控件仍需后续设备验收；本轮没有将这些场景声明为全部实测。
-- API 35 设置页实际检查：两项按钮均可见，点选“总是上一首”后偏好文件保存 `previous_always=true`（早期临时截图已清理；现行对应界面见 `prototypes/ui-lab/` 的 `settings-playback` / `settings-general` 场景）。
+- API 35 设置页实际检查：两项按钮均可见，点选“总是上一首”后偏好文件保存 `previous_always=true`。本地截图：`base/app/checks/ux-alignment/previous-default.png` 与 `previous-always.png`（忽略的验收产物）。
 
 下一步可优先评估 Android 定时昼夜主题；跨平台备份仍需版本、引用匹配和恢复预览的独立设计。

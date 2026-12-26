@@ -97,7 +97,7 @@ providers.
 LRCLIB asks clients to identify themselves. Lilt sends:
 
 ```text
-User-Agent: Lilt/0.3.0 (https://github.com/Colorful-black1/Lilt)
+User-Agent: Lilt/0.2.6 (https://github.com/Colorful-black1/Lilt)
 ```
 
 Requests are serialized on desktop and spaced by at least 500 ms (350 ms inside the

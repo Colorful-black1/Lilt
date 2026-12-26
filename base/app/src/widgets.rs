@@ -544,260 +544,6 @@ pub fn transport_controls(
     action
 }
 
-/// Pure geometry for the R1 centred transport (`transportCentered`).
-///
-/// Returns `[mode_rect, prev_rect, play_rect, next_rect, heart_rect]`. The
-/// `prev`/`play`/`next` trio is dead-centre at `area.center().x`; the mode and
-/// heart live in the equal-width leading and trailing slots, 8 px inside the
-/// gap next to the trio.
-pub fn centered_transport_rects(
-    area: Rect,
-    play_size: f32,
-    side_size: f32,
-    mode_w: f32,
-    heart_w: f32,
-    gap: f32,
-) -> [Rect; 5] {
-    let cy = area.center().y;
-    let trio_w = side_size * 2.0 + play_size + gap * 2.0;
-    let prev_left = area.center().x - trio_w * 0.5;
-
-    let prev_rect = Rect::from_min_size(
-        egui::pos2(prev_left, cy - side_size * 0.5),
-        Vec2::new(side_size, side_size),
-    );
-    let play_left = prev_rect.right() + gap;
-    let play_rect = Rect::from_min_size(
-        egui::pos2(play_left, cy - play_size * 0.5),
-        Vec2::splat(play_size),
-    );
-    let next_left = play_rect.right() + gap;
-    let next_rect = Rect::from_min_size(
-        egui::pos2(next_left, cy - side_size * 0.5),
-        Vec2::new(side_size, side_size),
-    );
-
-    let mode_right = prev_rect.left() - 8.0;
-    let mode_rect = Rect::from_min_size(
-        egui::pos2(mode_right - mode_w, cy - side_size * 0.5),
-        Vec2::new(mode_w, side_size),
-    );
-    let heart_left = next_rect.right() + 8.0;
-    let heart_rect = Rect::from_min_size(
-        egui::pos2(heart_left, cy - side_size * 0.5),
-        Vec2::new(heart_w, side_size),
-    );
-
-    [mode_rect, prev_rect, play_rect, next_rect, heart_rect]
-}
-
-#[allow(clippy::too_many_arguments)]
-fn r1_transport_icon_button(
-    ui: &mut Ui,
-    rect: Rect,
-    id: egui::Id,
-    icon: Icon,
-    icon_px: f32,
-    color: Color32,
-    hover_plate: Color32,
-    corner_radius: u8,
-    tooltip: &str,
-    label: Option<&str>,
-) -> Response {
-    let response = ui.interact(rect, id, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tooltip));
-    if response.hovered() || response.has_focus() {
-        ui.painter()
-            .rect_filled(rect, corner_radius, hover_plate);
-    }
-    let press = ui.ctx().animate_bool_with_time(
-        response.id.with("r1-icon-press"),
-        response.is_pointer_button_down_on(),
-        crate::ui::motion::PRESS_SECONDS,
-    );
-    let scale = 1.0 - press * 0.12;
-    let (icon_cy, draw_px) = if label.is_some() {
-        (rect.center().y - rect.height() * 0.14, icon_px.min(rect.height() * 0.44))
-    } else {
-        (rect.center().y, icon_px)
-    };
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(rect.center().x, icon_cy),
-            Vec2::splat((draw_px * scale).max(1.0)),
-        ),
-        icon,
-        color,
-        1.6,
-    );
-    if let Some(text) = label {
-        if !text.is_empty() {
-            ui.painter().text(
-                egui::pos2(rect.center().x, rect.center().y + rect.height() * 0.28),
-                Align2::CENTER_CENTER,
-                text,
-                FontId::proportional(10.0),
-                color,
-            );
-        }
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            f32::from(corner_radius),
-            Stroke::new(1.5, color),
-            StrokeKind::Inside,
-        );
-    }
-    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if tooltip.is_empty() {
-        response
-    } else {
-        response.on_hover_text(tooltip)
-    }
-}
-
-/// R1 centred transport row (`transportCentered`): mode on the leading side,
-/// `prev` / `play` / `next` dead-centred, heart on the trailing side.
-///
-/// `labels` are `[mode, prev, play, next, heart]`; `labels[0]` is also drawn as
-/// a 10 px caption under the mode icon when `show_mode_label` is set.
-#[allow(clippy::too_many_arguments)]
-pub fn centered_transport(
-    ui: &mut Ui,
-    width: f32,
-    playing: bool,
-    mode: PlaybackMode,
-    favorite: bool,
-    palette: &Palette,
-    play_size: f32,
-    side_size: f32,
-    icon_size: f32,
-    show_mode_label: bool,
-    labels: [&str; 5],
-) -> TransportAction {
-    let mut action = TransportAction::default();
-    let avail = ui.available_width();
-    let w = width.min(avail).max(1.0);
-    let row_h = side_size.max(play_size) + 4.0;
-    let (outer, _) = ui.allocate_exact_size(Vec2::new(avail, row_h), Sense::hover());
-    let area = Rect::from_center_size(outer.center(), Vec2::new(w, row_h));
-
-    let gap = 4.0;
-    let mode_w = if show_mode_label {
-        (side_size + 12.0).max(54.0)
-    } else {
-        side_size.max(38.0)
-    };
-    let heart_w = side_size.max(32.0);
-    let [mode_rect, prev_rect, play_rect, next_rect, heart_rect] =
-        centered_transport_rects(area, play_size, side_size, mode_w, heart_w, gap);
-
-    let base_id = ui.next_auto_id();
-    let (mode_icon, mode_color) = match mode {
-        PlaybackMode::Sequential => (Icon::PlaylistPlay, palette.muted),
-        PlaybackMode::LoopAll => (Icon::Repeat, palette.accent),
-        PlaybackMode::RepeatOne => (Icon::RepeatOne, palette.accent),
-        PlaybackMode::Shuffle => (Icon::Shuffle, palette.accent),
-    };
-    if r1_transport_icon_button(
-        ui,
-        mode_rect,
-        base_id.with("r1-mode"),
-        mode_icon,
-        icon_size,
-        mode_color,
-        palette.accent_soft,
-        palette.radius_m,
-        labels[0],
-        if show_mode_label { Some(labels[0]) } else { None },
-    )
-    .clicked()
-    {
-        action.cycle_mode = true;
-    }
-
-    if r1_transport_icon_button(
-        ui,
-        prev_rect,
-        base_id.with("r1-prev"),
-        Icon::Prev,
-        icon_size,
-        palette.text,
-        palette.surface_hi,
-        palette.radius_m,
-        labels[1],
-        None,
-    )
-    .clicked()
-    {
-        action.previous = true;
-    }
-
-    let mut play_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(play_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    play_ui.spacing_mut().item_spacing = Vec2::ZERO;
-    let play_resp = play_button(&mut play_ui, play_size, playing, palette);
-    if play_resp
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(labels[2])
-        .clicked()
-    {
-        action.play_pause = true;
-    }
-
-    if r1_transport_icon_button(
-        ui,
-        next_rect,
-        base_id.with("r1-next"),
-        Icon::Next,
-        icon_size,
-        palette.text,
-        palette.surface_hi,
-        palette.radius_m,
-        labels[3],
-        None,
-    )
-    .clicked()
-    {
-        action.next = true;
-    }
-
-    let heart_resp = ui.interact(heart_rect, base_id.with("r1-heart"), Sense::click());
-    if heart_resp.hovered() || heart_resp.has_focus() {
-        ui.painter()
-            .rect_filled(heart_rect, palette.radius_m, palette.accent_soft);
-    }
-    let heart_color = if favorite {
-        FAVORITE_RED
-    } else if heart_resp.hovered() {
-        palette.text
-    } else {
-        palette.muted
-    };
-    paint_heart(
-        ui.painter(),
-        Rect::from_center_size(heart_rect.center(), Vec2::splat(icon_size)),
-        favorite,
-        heart_color,
-    );
-    let heart_resp = heart_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    let heart_resp = if labels[4].is_empty() {
-        heart_resp
-    } else {
-        heart_resp.on_hover_text(labels[4])
-    };
-    if heart_resp.clicked() {
-        action.favorite = true;
-    }
-
-    action
-}
-
 /// A compact, low-cost spectrum strip. Values come from the audio source tap,
 /// so a paused player leaves the last snapshot visible instead of animating.
 pub fn spectrum_bars(
@@ -852,63 +598,6 @@ pub fn cover_widget(ui: &mut Ui, size: f32, seed: &str, palette: &Palette) -> Re
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     draw_cover(ui.painter(), rect, seed, palette);
     response
-}
-
-/// R1 favourite heart: solid fill when liked, stroked outline when not.
-/// Built from the parametric heart curve with a centre fan so the top notch
-/// stays crisp and concave (unlike a convex hull).
-pub fn paint_heart(painter: &egui::Painter, rect: Rect, filled: bool, color: Color32) {
-    let c = rect.center();
-    let s = rect.width().min(rect.height());
-    let scale = s * 0.5 * 0.95 / 17.0;
-    let n = 48usize;
-    let heart_pt = |i: usize, sc: f32| {
-        let t = i as f32 / n as f32 * std::f32::consts::TAU;
-        let x = 16.0 * t.sin().powi(3);
-        let y = -(13.0 * t.cos()
-            - 5.0 * (2.0 * t).cos()
-            - 2.0 * (3.0 * t).cos()
-            - (4.0 * t).cos());
-        egui::pos2(c.x + x * sc, c.y + y * sc)
-    };
-    let pts: Vec<egui::Pos2> = (0..n).map(|i| heart_pt(i, scale)).collect();
-    if filled {
-        let mut mesh = egui::Mesh::default();
-        mesh.reserve_vertices(n + 1);
-        mesh.reserve_triangles(n);
-        mesh.colored_vertex(c, color);
-        for p in &pts {
-            mesh.colored_vertex(*p, color);
-        }
-        for i in 0..n {
-            let next = (i + 1) % n;
-            mesh.add_triangle(0, (i + 1) as u32, (next + 1) as u32);
-        }
-        painter.add(Shape::mesh(mesh));
-    } else {
-        // Ring quad-strip mesh between outer and inner heart loops. Never uses
-        // PathStroke miter joins: the parametric heart has a stationary cusp at
-        // t=0 (notch) that produces huge vertical miter spikes in line tessellation.
-        let inner_scale = scale * 0.78;
-        let inner: Vec<egui::Pos2> = (0..n).map(|i| heart_pt(i, inner_scale)).collect();
-        let mut mesh = egui::Mesh::default();
-        mesh.reserve_vertices(n * 2);
-        mesh.reserve_triangles(n * 2);
-        for i in 0..n {
-            let out_i = pts[i];
-            let in_i = inner[i];
-            let out_next = pts[(i + 1) % n];
-            let in_next = inner[(i + 1) % n];
-            let base = (mesh.vertices.len()) as u32;
-            mesh.colored_vertex(out_i, color);
-            mesh.colored_vertex(in_i, color);
-            mesh.colored_vertex(out_next, color);
-            mesh.colored_vertex(in_next, color);
-            mesh.add_triangle(base, base + 1, base + 2);
-            mesh.add_triangle(base + 1, base + 3, base + 2);
-        }
-        painter.add(Shape::mesh(mesh));
-    }
 }
 
 pub fn draw_cover(painter: &egui::Painter, rect: Rect, seed: &str, palette: &Palette) {
@@ -1338,48 +1027,6 @@ pub fn vertical_fader(ui: &mut Ui, value: &mut f32, palette: &Palette, height: f
     changed
 }
 
-/// Uniform Catmull-Rom interpolation through `p1` → `p2` (`t` in `0..=1`).
-fn catmull_rom_point(
-    p0: egui::Pos2,
-    p1: egui::Pos2,
-    p2: egui::Pos2,
-    p3: egui::Pos2,
-    t: f32,
-) -> egui::Pos2 {
-    let axis = |a: f32, b: f32, c: f32, d: f32| {
-        0.5 * ((2.0 * b)
-            + (-a + c) * t
-            + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
-            + (-a + 3.0 * b - 3.0 * c + d) * t * t * t)
-    };
-    egui::pos2(
-        axis(p0.x, p1.x, p2.x, p3.x),
-        axis(p0.y, p1.y, p2.y, p3.y),
-    )
-}
-
-/// Smooth curve through every band point with `subdiv` subdivisions per
-/// segment: `(n - 1) * subdiv + 1` samples (73 for 10 bands at 8 steps).
-fn eq_spline_points(band_points: &[egui::Pos2], subdiv: usize) -> Vec<egui::Pos2> {
-    if band_points.len() < 2 || subdiv == 0 {
-        return band_points.to_vec();
-    }
-    let segments = band_points.len() - 1;
-    let mut out = Vec::with_capacity(segments * subdiv + 1);
-    for i in 0..segments {
-        let p0 = band_points[i.saturating_sub(1)];
-        let p1 = band_points[i];
-        let p2 = band_points[i + 1];
-        let p3 = band_points[(i + 2).min(segments)];
-        for step in 0..subdiv {
-            let t = step as f32 / subdiv as f32;
-            out.push(catmull_rom_point(p0, p1, p2, p3, t));
-        }
-    }
-    out.push(*band_points.last().unwrap());
-    out
-}
-
 pub fn eq_curve(
     ui: &mut Ui,
     gains: &[f32],
@@ -1389,61 +1036,43 @@ pub fn eq_curve(
 ) -> Response {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-    let bg = rect;
-    ui.painter()
-        .rect_filled(bg, palette.radius(palette.radius_m), palette.surface_hi);
+    let bg = Rect::from_min_size(rect.min, rect.size());
+    ui.painter().rect_filled(bg, 12.0, palette.surface_hi);
     let clip = ui.painter().with_clip_rect(bg);
-
-    let pad_x = 12.0;
-    let pad_y = 10.0;
-    let left = rect.left() + pad_x;
-    let right = rect.right() - pad_x;
-    let inner_top = rect.top() + pad_y;
-    let inner_bottom = (rect.bottom() - pad_y).max(inner_top);
+    for i in 0..=4 {
+        let y = rect.top() + rect.height() * i as f32 / 4.0;
+        clip.line_segment(
+            [
+                egui::pos2(rect.left() + 16.0, y),
+                egui::pos2(rect.right() - 16.0, y),
+            ],
+            Stroke::new(1.0, with_alpha(palette.text, 14)),
+        );
+    }
     let zero_y = rect.center().y;
-
-    // Faint 0 dB reference line across the padded plot area.
     clip.line_segment(
-        [egui::pos2(left, zero_y), egui::pos2(right, zero_y)],
+        [
+            egui::pos2(rect.left() + 16.0, zero_y),
+            egui::pos2(rect.right() - 16.0, zero_y),
+        ],
         Stroke::new(1.0, with_alpha(palette.text, 34)),
     );
-
-    if gains.len() >= 2 && right > left {
-        let half_h = (inner_bottom - inner_top) * 0.5;
-        let mut band_points = Vec::with_capacity(gains.len());
+    let inner = rect.shrink2(Vec2::new(20.0, 16.0));
+    if gains.len() >= 2 {
+        let mut points = Vec::new();
         for (index, gain) in gains.iter().enumerate() {
-            let x = left + (right - left) * index as f32 / (gains.len() - 1) as f32;
-            let db = gain.clamp(-15.0, 15.0);
-            let y = (zero_y - (db / 15.0) * half_h).clamp(inner_top, inner_bottom);
-            band_points.push(egui::pos2(x, y));
+            let x = inner.left() + inner.width() * index as f32 / (gains.len() - 1) as f32;
+            let y = inner.center().y - (gain / 15.0) * inner.height() * 0.48;
+            points.push(egui::pos2(x, y));
         }
-        let points = eq_spline_points(&band_points, 8);
         let color = if enabled {
             palette.accent
         } else {
-            palette.muted
+            palette.faint
         };
-        let fill_color = with_alpha(palette.accent, if enabled { 22 } else { 12 });
-
-        // Soft area fill below the curve, down to the inner floor, as one mesh.
-        let n = points.len();
-        let mut mesh = egui::Mesh::default();
-        mesh.reserve_vertices(n * 2);
-        mesh.reserve_triangles((n - 1) * 2);
-        for point in &points {
-            mesh.colored_vertex(*point, fill_color);
-            mesh.colored_vertex(egui::pos2(point.x, inner_bottom), fill_color);
-        }
-        for i in 0..n - 1 {
-            let a = (i * 2) as u32;
-            mesh.add_triangle(a, a + 1, a + 2);
-            mesh.add_triangle(a + 1, a + 3, a + 2);
-        }
-        clip.add(Shape::mesh(mesh));
-
-        clip.add(Shape::line(points, Stroke::new(2.0, color)));
-        for point in &band_points {
-            clip.circle_filled(*point, 2.5, color);
+        clip.add(Shape::line(points.clone(), Stroke::new(2.0, color)));
+        for (index, point) in points.iter().enumerate() {
+            clip.circle_filled(*point, if index % 2 == 0 { 3.0 } else { 2.0 }, color);
         }
     }
     response
@@ -1536,231 +1165,4 @@ pub fn vertical_gradient(painter: &egui::Painter, rect: Rect, top: Color32, bott
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
     painter.add(egui::Shape::mesh(mesh));
-}
-
-#[cfg(test)]
-mod r1_widgets_tests {
-    use super::*;
-    use crate::model::{Accent, ThemeMode, ThemePack};
-
-    #[test]
-    fn paint_heart_outline_ring_mesh_has_no_cusp_spikes() {
-        let ctx = egui::Context::default();
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let r = Rect::from_center_size(egui::pos2(50.0, 50.0), Vec2::splat(17.0));
-            paint_heart(ui.painter(), r, false, Color32::WHITE);
-        });
-        output.textures_delta.clear();
-        let prims = ctx.tessellate(output.shapes.clone(), 1.0);
-        let mut vertex_count = 0usize;
-        for prim in &prims {
-            if let egui::epaint::Primitive::Mesh(mesh) = &prim.primitive {
-                for v in &mesh.vertices {
-                    vertex_count += 1;
-                    assert!(
-                        v.pos.x >= 41.0 && v.pos.x <= 59.0 && v.pos.y >= 43.0 && v.pos.y <= 59.5,
-                        "outline heart vertex {:?} escaped heart bounds (cusp spike!)",
-                        v.pos
-                    );
-                }
-            }
-        }
-        assert!(vertex_count >= 96, "outline heart ring mesh emitted");
-    }
-
-    fn test_palette() -> Palette {
-        Palette::for_pack(ThemePack::Classic, ThemeMode::Dark, Accent::Ember, false, false)
-    }
-
-    fn assert_inside(outer: Rect, inner: Rect) {
-        assert!(
-            inner.left() >= outer.left() - 1e-4
-                && inner.right() <= outer.right() + 1e-4
-                && inner.top() >= outer.top() - 1e-4
-                && inner.bottom() <= outer.bottom() + 1e-4,
-            "inner {inner:?} must lie inside outer {outer:?}"
-        );
-    }
-
-    #[test]
-    fn centered_transport_rects_centers_play_and_orders_slots() {
-        for (area_w, play_size, side_size, mode_w, heart_w, gap) in [
-            (600.0_f32, 56.0_f32, 44.0_f32, 52.0_f32, 44.0_f32, 10.0_f32),
-            (480.0, 46.0, 38.0, 38.0, 38.0, 4.0),
-            (360.0, 68.0, 48.0, 56.0, 48.0, 6.0),
-        ] {
-            let area = Rect::from_min_size(egui::pos2(37.0, 19.0), Vec2::new(area_w, 110.0));
-            let [mode, prev, play, next, heart] =
-                centered_transport_rects(area, play_size, side_size, mode_w, heart_w, gap);
-
-            assert!(
-                (play.center().x - area.center().x).abs() < 0.01,
-                "play centre x {} != area centre x {}",
-                play.center().x,
-                area.center().x
-            );
-            for rect in [mode, prev, play, next, heart] {
-                assert!((rect.center().y - area.center().y).abs() < 0.01);
-                assert_inside(area, rect);
-            }
-            assert!(mode.right() <= prev.left());
-            assert!(prev.right() <= play.left());
-            assert!(play.right() <= next.left());
-            assert!(next.right() <= heart.left());
-            assert!((prev.left() - mode.right() - 8.0).abs() < 0.01);
-            assert!((heart.left() - next.right() - 8.0).abs() < 0.01);
-            assert!((prev.right() - (play.left() - gap)).abs() < 0.01);
-
-            let left_slot_w = prev.left() - area.left();
-            let right_slot_w = area.right() - next.right();
-            assert!(
-                (left_slot_w - right_slot_w).abs() < 0.01,
-                "slot widths {left_slot_w} vs {right_slot_w} must be symmetric"
-            );
-            assert!((prev.width() - side_size).abs() < 0.01);
-            assert!((play.width() - play_size).abs() < 0.01);
-            assert!((mode.width() - mode_w).abs() < 0.01);
-            assert!((heart.width() - heart_w).abs() < 0.01);
-        }
-    }
-
-    #[test]
-    fn centered_transport_buttons_fire_expected_actions() {
-        let palette = test_palette();
-        let play_size = 46.0_f32;
-        let side_size = 38.0_f32;
-        let icon_size = 23.0_f32;
-        let row_h = side_size.max(play_size) + 4.0;
-        // Mirrors `centered_transport`'s geometry inside the frameless panel
-        // of 640 px width with the top-left origin at (0, 0).
-        let area = Rect::from_center_size(
-            egui::pos2(320.0, row_h * 0.5),
-            Vec2::new(480.0, row_h),
-        );
-        let rects = centered_transport_rects(
-            area,
-            play_size,
-            side_size,
-            side_size.max(38.0),
-            side_size.max(32.0),
-            4.0,
-        );
-        let labels = ["Seq", "Prev", "Play", "Next", "Fav"];
-
-        for target in 0..5 {
-            let ctx = egui::Context::default();
-            let pos = rects[target].center();
-            let mut last_flags = (false, false, false, false, false);
-            for stage in 0..3 {
-                let mut events = vec![egui::Event::PointerMoved(pos)];
-                if stage == 1 {
-                    events.push(egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed: true,
-                        modifiers: egui::Modifiers::NONE,
-                    });
-                } else if stage == 2 {
-                    events.push(egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed: false,
-                        modifiers: egui::Modifiers::NONE,
-                    });
-                }
-                let input = egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        Vec2::new(640.0, 200.0),
-                    )),
-                    events,
-                    ..Default::default()
-                };
-                let mut output = ctx.run_ui(input, |ui| {
-                    egui::CentralPanel::default()
-                        .frame(egui::Frame::NONE)
-                        .show(ui, |ui| {
-                            let action = centered_transport(
-                                ui,
-                                480.0,
-                                false,
-                                PlaybackMode::Sequential,
-                                false,
-                                &palette,
-                                play_size,
-                                side_size,
-                                icon_size,
-                                false,
-                                labels,
-                            );
-                            last_flags = (
-                                action.cycle_mode,
-                                action.previous,
-                                action.play_pause,
-                                action.next,
-                                action.favorite,
-                            );
-                        });
-                });
-                output.textures_delta.clear();
-            }
-            for flag_idx in 0..5 {
-                let value = match flag_idx {
-                    0 => last_flags.0,
-                    1 => last_flags.1,
-                    2 => last_flags.2,
-                    3 => last_flags.3,
-                    _ => last_flags.4,
-                };
-                assert_eq!(
-                    value,
-                    flag_idx == target,
-                    "clicking button {target} gave flags {last_flags:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn eq_spline_interpolates_every_band_point() {
-        let gains = [-12.0_f32, 9.0, -4.0, 14.0, 0.0, -15.0, 6.0, 3.0, -8.0, 11.0];
-        let band_points: Vec<egui::Pos2> = gains
-            .iter()
-            .enumerate()
-            .map(|(i, g)| egui::pos2(12.0 + i as f32 * 40.0, 50.0 - g * 2.0))
-            .collect();
-        let spline = eq_spline_points(&band_points, 8);
-        assert_eq!(spline.len(), 73);
-        assert!((spline[0].x - band_points[0].x).abs() < 1e-4);
-        assert!((spline.last().unwrap().x - band_points[9].x).abs() < 1e-4);
-        for (i, band) in band_points.iter().enumerate() {
-            let sample = spline[i * 8];
-            assert!(
-                (sample.x - band.x).abs() < 1e-3 && (sample.y - band.y).abs() < 1e-3,
-                "band {i} not interpolated: {sample:?} vs {band:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn eq_curve_paints_fill_mesh_and_dots_without_panic() {
-        let palette = test_palette();
-        let gains = [6.0_f32, 6.0, 4.5, 2.3, 0.7, -3.0, -2.4, -1.5, -1.5, -1.5];
-        for enabled in [true, false] {
-            let ctx = egui::Context::default();
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    ui.set_width(420.0);
-                    eq_curve(ui, &gains, enabled, &palette, 90.0);
-                });
-            });
-            output.textures_delta.clear();
-            let mesh_count = output
-                .shapes
-                .iter()
-                .filter(|clipped| matches!(clipped.shape, Shape::Mesh(_)))
-                .count();
-            assert!(mesh_count >= 1, "expected soft area fill mesh");
-        }
-    }
 }

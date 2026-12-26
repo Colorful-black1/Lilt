@@ -117,7 +117,7 @@ fun QuarkFinderScreen(
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    // Bottom mini player chrome is owned by R1AppShell in MainActivity.
+    val player by vm.player.collectAsStateWithLifecycle()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -324,7 +324,14 @@ fun QuarkFinderScreen(
                 },
             )
         },
-        bottomBar = {},
+        bottomBar = {
+            PlayerQueueBar(
+                vm = vm,
+                state = player,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
+            )
+        },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             OutlinedTextField(

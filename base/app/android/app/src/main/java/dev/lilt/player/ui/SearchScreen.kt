@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -62,7 +60,6 @@ import dev.lilt.player.data.SongEntity
 import dev.lilt.player.library.SearchResults
 import dev.lilt.player.library.searchLibrary
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SearchScreen(
     vm: LiltViewModel,
@@ -109,11 +106,6 @@ fun SearchScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-        containerColor = if (LocalR1Colors.current.pack == "custom") {
-            Color.Transparent
-        } else {
-            MaterialTheme.colorScheme.background
-        },
         topBar = {
             AppBar(
                 title = t("Search", "搜索"),
@@ -128,7 +120,14 @@ fun SearchScreen(
                 },
             )
         },
-        bottomBar = {},
+        bottomBar = {
+            PlayerQueueBar(
+                vm = vm,
+                state = player,
+                onOpenPlayer = onOpenPlayer,
+                onOpenQueues = onOpenQueues,
+            )
+        },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             OutlinedTextField(
@@ -307,10 +306,7 @@ private fun SearchResultList(
             }
         }
         key(query, selected) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 12.dp),
-            ) {
+            LazyColumn(Modifier.fillMaxSize()) {
 
                 if (results.songs.isNotEmpty() && (selected == 0 || selected == 1)) {
                     item { ResultHeader(t("Songs", "歌曲"), results.songs.size, selected == 0 && results.songs.size > 5) { selected = 1 } }

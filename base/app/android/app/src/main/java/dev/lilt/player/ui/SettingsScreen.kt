@@ -105,10 +105,7 @@ import dev.lilt.player.library.DEFAULT_FLOATING_UNPLAYED_COLOR
 import dev.lilt.player.library.FLOATING_WIDTH_MAX_DP
 import dev.lilt.player.library.FLOATING_WIDTH_MIN_DP
 import dev.lilt.player.library.R1_SETTINGS_CAT_IDS
-import dev.lilt.player.library.computeR1Palette
 import dev.lilt.player.library.normalizeR1SettingsCat
-import dev.lilt.player.library.onAccentArgb
-import dev.lilt.player.library.r1AccentHex
 import dev.lilt.player.library.r1SettingsCatTitle
 import dev.lilt.player.library.settingsTextMatches
 import dev.lilt.player.widget.LiltWidgetProvider
@@ -350,7 +347,7 @@ fun SettingsScreen(
     val appVersionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.3.0" }
+        }.getOrNull().orEmpty().ifBlank { "0.3.1" }
     }
 
     val snapshot = R1SettingsSnapshot(
@@ -562,7 +559,7 @@ fun SettingsScreen(
                     .padding(bottom = 20.dp),
             ) {
                 if (renderableGroups.isEmpty()) {
-                    R1Card(
+                    SettingsCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -590,7 +587,7 @@ fun SettingsScreen(
                 } else {
                     renderableGroups.forEach { group ->
                         key(group.id) {
-                            R1Card(
+                            SettingsCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -793,22 +790,18 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                 key(pack.id) {
                                     val selected = s.themePack == pack.id
                                     val previewMode = if (pack.fixedDark == false) "light" else "dark"
-                                    val pal = remember(pack.id, previewMode, s.accent) {
-                                        computeR1Palette(
-                                            pack = pack.id,
-                                            mode = previewMode,
-                                            accentId = s.accent,
-                                        ).toCompose()
+                                    val preview = remember(pack.id, previewMode, s.accent) {
+                                        previewColorScheme(pack, previewMode, s.accent)
                                     }
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(pal.surfaceLow)
+                                            .background(preview.surface)
                                             .border(
                                                 border = BorderStroke(
                                                     width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) pal.accent else colorScheme.outline,
+                                                    color = if (selected) preview.primary else colorScheme.outline,
                                                 ),
                                                 shape = RoundedCornerShape(12.dp),
                                             )
@@ -823,7 +816,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(56.dp)
-                                                .background(pal.bg),
+                                                .background(preview.background),
                                         ) {
                                             Column(
                                                 modifier = Modifier
@@ -835,7 +828,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                                         .width(56.dp)
                                                         .height(8.dp)
                                                         .clip(RoundedCornerShape(4.dp))
-                                                        .background(pal.surfaceHi),
+                                                        .background(preview.surfaceVariant),
                                                 )
                                                 Spacer(Modifier.height(5.dp))
                                                 Box(
@@ -843,7 +836,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                                         .width(40.dp)
                                                         .height(6.dp)
                                                         .clip(RoundedCornerShape(4.dp))
-                                                        .background(pal.accent.copy(alpha = 0.85f)),
+                                                        .background(preview.primary.copy(alpha = 0.85f)),
                                                 )
                                             }
                                             Box(
@@ -853,7 +846,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                                     .width(28.dp)
                                                     .height(6.dp)
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(pal.accent),
+                                                    .background(preview.primary),
                                             )
                                         }
                                         Row(
@@ -866,7 +859,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                                 text = if (s.language == "zh") pack.zh else pack.en,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = pal.text,
+                                                color = preview.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
@@ -875,7 +868,7 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
                                                 Icon(
                                                     Icons.Rounded.Check,
                                                     contentDescription = null,
-                                                    tint = pal.accent,
+                                                    tint = preview.primary,
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                             }
@@ -924,8 +917,8 @@ private fun appearanceGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1S
 
         val accentTitle = t("Accent", "强调色")
         val accentSub = t(
-            "6 unified accents on both ends (Gold + Violet)",
-            "两端统一 6 色（保留 PC 琥珀金与 Android 暮紫）",
+            "6 accent colours (including Gold and Violet)",
+            "6 种强调色（含琥珀金与暮紫）",
         )
         items.add(
             R1SettingItemSpec(
@@ -2469,7 +2462,6 @@ private fun R1AccentRow(
     onSelect: (String) -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val dark = LocalR1Colors.current.dark
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2490,8 +2482,7 @@ private fun R1AccentRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             accents.forEach { choice ->
-                val hex = r1AccentHex(choice.id, dark)
-                val col = Color(hex)
+                val col = choice.color
                 val isSelected = selectedAccent == choice.id
                 Box(
                     modifier = Modifier
@@ -2510,7 +2501,7 @@ private fun R1AccentRow(
                         Icon(
                             Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = Color(onAccentArgb(hex)),
+                            tint = colorScheme.onPrimary,
                             modifier = Modifier.size(15.dp),
                         )
                     }

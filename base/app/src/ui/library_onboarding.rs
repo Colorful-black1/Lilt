@@ -111,7 +111,7 @@ pub fn empty_library(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         });
         if widgets::ghost_button(ui, app.t("Check scan rules", "检查扫描规则"), Some(Icon::Settings), palette).clicked() {
             app.navigate(Page::Settings);
-            app.settings_tab = SettingsTab::LibraryScan;
+            app.settings_tab = SettingsTab::Library;
         }
         if !app.state.library_roots.is_empty() {
             ui.add_space(16.0);

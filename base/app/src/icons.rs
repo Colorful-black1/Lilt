@@ -54,9 +54,6 @@ pub enum Icon {
     Link,
     MiniPlayer,
     DesktopLyrics,
-    Menu,
-    PanelRight,
-    Sliders,
 }
 
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thickness: f32) {
@@ -592,38 +589,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, thicknes
             line((-0.30, 0.12), (0.30, 0.12));
             line((-0.20, 0.28), (0.20, 0.28));
             line((-0.20, -0.16), (0.20, -0.16));
-        }
-        Icon::Menu => {
-            line((-0.56, -0.36), (0.56, -0.36));
-            line((-0.56, 0.0), (0.56, 0.0));
-            line((-0.56, 0.36), (0.56, 0.36));
-        }
-        Icon::PanelRight => {
-            painter.rect_stroke(
-                Rect::from_min_max(
-                    Pos2::new(c.x - 0.52 * h, c.y - 0.42 * h),
-                    Pos2::new(c.x + 0.52 * h, c.y + 0.42 * h),
-                ),
-                3.0,
-                stroke,
-                StrokeKind::Inside,
-            );
-            line((0.16, -0.42), (0.16, 0.42));
-        }
-        Icon::Sliders => {
-            line((-0.38, -0.52), (-0.38, 0.52));
-            line((0.0, -0.52), (0.0, 0.52));
-            line((0.38, -0.52), (0.38, 0.52));
-            for (x, y) in [(-0.38, -0.18), (0.0, 0.22), (0.38, -0.08)] {
-                painter.rect_filled(
-                    Rect::from_center_size(
-                        Pos2::new(c.x + x * h, c.y + y * h),
-                        Vec2::splat(h * 0.28),
-                    ),
-                    1.5,
-                    color,
-                );
-            }
         }
     }
 }

@@ -19,8 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,13 +36,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -68,18 +65,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -92,9 +82,6 @@ import androidx.compose.ui.unit.sp
 import dev.lilt.player.LockScreenState
 import dev.lilt.player.data.LyricsEntity
 import dev.lilt.player.library.activeLrcLine
-import dev.lilt.player.library.lockAxisAbortedVertical
-import dev.lilt.player.library.lockAxisHorizontal
-import dev.lilt.player.library.lockSwipeUnlockTriggered
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.parseLrc
 import java.time.LocalDateTime
@@ -102,7 +89,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
@@ -124,16 +110,8 @@ fun LockScreenScreen(
     var dragDistance by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val unlockThreshold = with(LocalDensity.current) { 104.dp.toPx() }
-    val touchSlopPx = with(LocalDensity.current) { 8.dp.toPx() }
-    val exclusionPadPx = with(LocalDensity.current) { 4.dp.toPx() }
-    // Window-space bounds of the interactive rows; touches starting inside
-    // them are left entirely to SeekBar and the transport/hint buttons.
-    var rootWinRect by remember { mutableStateOf(Rect.Zero) }
-    var seekWinRect by remember { mutableStateOf(Rect.Zero) }
-    var transportWinRect by remember { mutableStateOf(Rect.Zero) }
-    var hintWinRect by remember { mutableStateOf(Rect.Zero) }
-    // Feedback for the swipe: the whole lock surface follows the finger
-    // horizontally and springs back when the drag stops short.
+    // Feedback for the swipe: the whole lock surface follows the finger and
+    // springs back when the drag stops short, so the gesture never feels dead.
     val contentOffset by animateFloatAsState(
         targetValue = dragDistance,
         animationSpec = if (dragging) {
@@ -148,64 +126,29 @@ fun LockScreenScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .onGloballyPositioned { rootWinRect = it.boundsInWindow() }
-            .pointerInput(unlockThreshold, touchSlopPx, exclusionPadPx) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val downWin = down.position + rootWinRect.topLeft
-                    if (
-                        seekWinRect.containsPadded(downWin, exclusionPadPx) ||
-                        transportWinRect.containsPadded(downWin, exclusionPadPx) ||
-                        hintWinRect.containsPadded(downWin, exclusionPadPx)
-                    ) {
-                        return@awaitEachGesture
-                    }
-
-                    var locked = false
-                    var cancelled = false
-                    dragDistance = 0f
-                    dragging = false
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                // Normal finger-up arrives as Release; system cancellation does not.
-                                if (event.type != PointerEventType.Release) cancelled = true
-                                break
-                            }
-                            val dx = change.position.x - down.position.x
-                            val dy = change.position.y - down.position.y
-                            if (!locked) {
-                                when {
-                                    lockAxisAbortedVertical(dx, dy, touchSlopPx) -> {
-                                        cancelled = true
-                                        break
-                                    }
-                                    lockAxisHorizontal(dx, dy, touchSlopPx) -> {
-                                        locked = true
-                                        dragging = true
-                                    }
-                                }
-                            }
-                            if (locked) {
-                                dragDistance = dx.coerceIn(-unlockThreshold * 1.6f, unlockThreshold * 1.6f)
-                                change.consume()
-                            }
-                        }
-                    } catch (ce: CancellationException) {
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        dragDistance = 0f
+                        dragging = true
+                    },
+                    onVerticalDrag = { change, amount ->
+                        change.consume()
+                        // Only upward drags count, with a hard stop a little
+                        // past the threshold so the surface cannot fly away.
+                        dragDistance = (dragDistance + amount)
+                            .coerceIn(-unlockThreshold * 1.6f, 0f)
+                    },
+                    onDragEnd = {
+                        dragging = false
+                        if (dragDistance <= -unlockThreshold) onUnlock()
+                        dragDistance = 0f
+                    },
+                    onDragCancel = {
                         dragging = false
                         dragDistance = 0f
-                        throw ce
-                    }
-                    dragging = false
-                    val finalOffset = if (cancelled) 0f else dragDistance
-                    if (!cancelled && lockSwipeUnlockTriggered(finalOffset, unlockThreshold)) {
-                        onUnlock()
-                    } else {
-                        dragDistance = 0f
-                    }
-                }
+                    },
+                )
             },
     ) {
         AlbumArt(
@@ -230,7 +173,7 @@ fun LockScreenScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationX = contentOffset }
+                .graphicsLayer { translationY = contentOffset }
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 26.dp),
@@ -312,46 +255,28 @@ fun LockScreenScreen(
                         .weight(1f),
                 )
                 Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { seekWinRect = it.boundsInWindow() },
-                ) {
-                    LockScreenProgress(
-                        state = state,
-                        playhead = playhead,
-                        onSeek = onSeek,
-                        compact = compact,
-                    )
-                }
+                LockScreenProgress(
+                    state = state,
+                    playhead = playhead,
+                    onSeek = onSeek,
+                    compact = compact,
+                )
                 Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { transportWinRect = it.boundsInWindow() },
-                ) {
-                    LockScreenTransport(
-                        state = state,
-                        compact = compact,
-                        playSize = playSize,
-                        sideSize = sideSize,
-                        transportIcon = transportIcon,
-                        isFavorite = isFavorite,
-                        onPlayPause = onPlayPause,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onCyclePlaybackMode = onCyclePlaybackMode,
-                        onToggleFavorite = onToggleFavorite,
-                    )
-                }
+                LockScreenTransport(
+                    state = state,
+                    compact = compact,
+                    playSize = playSize,
+                    sideSize = sideSize,
+                    transportIcon = transportIcon,
+                    isFavorite = isFavorite,
+                    onPlayPause = onPlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onCyclePlaybackMode = onCyclePlaybackMode,
+                    onToggleFavorite = onToggleFavorite,
+                )
                 Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { hintWinRect = it.boundsInWindow() },
-                ) {
-                    UnlockHint(onUnlock = onUnlock)
-                }
+                UnlockHint(onUnlock = onUnlock)
                 Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
             }
         }
@@ -687,67 +612,36 @@ private fun LockScreenTransport(
     }
 }
 
-private fun Rect.containsPadded(point: Offset, padPx: Float): Boolean =
-    width > 0f && height > 0f &&
-        point.x >= left - padPx && point.x <= right + padPx &&
-        point.y >= top - padPx && point.y <= bottom + padPx
-
 @Composable
 private fun UnlockHint(onUnlock: () -> Unit) {
     val reduceMotion = LocalReduceMotion.current
     val alphaState = rememberUnlockPulseAlpha(reduceMotion)
-    val ariaLabel = t("Swipe left or right to unlock", "左右滑动解锁")
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onUnlock)
-            .semantics(mergeDescendants = true) { contentDescription = ariaLabel }
-            .padding(vertical = 8.dp, horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
             modifier = Modifier.graphicsLayer { alpha = alphaState.value },
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                Icons.Rounded.KeyboardArrowLeft,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(16.dp).offset(x = 2.dp),
-            )
-            Icon(
-                Icons.Rounded.KeyboardArrowLeft,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.58f),
-                modifier = Modifier.size(16.dp).offset(x = (-2).dp),
-            )
+            repeat(3) { index ->
+                Icon(
+                    Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.58f + index * 0.15f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        Spacer(Modifier.width(10.dp))
         Text(
-            t("Swipe left or right to unlock", "滑动解锁"),
-            color = Color.White.copy(alpha = 0.86f),
+            t("Swipe up to unlock", "滑动解锁"),
+            color = Color.White.copy(alpha = 0.82f),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.width(10.dp))
-        Row(
-            modifier = Modifier.graphicsLayer { alpha = alphaState.value },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.58f),
-                modifier = Modifier.size(16.dp).offset(x = 2.dp),
-            )
-            Icon(
-                Icons.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(16.dp).offset(x = (-2).dp),
-            )
-        }
     }
 }
 

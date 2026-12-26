@@ -16,23 +16,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import dev.lilt.player.library.R1PaletteSpec
-import dev.lilt.player.library.computeR1Palette
-import dev.lilt.player.library.compositeOver
-import dev.lilt.player.library.ensureContrastArgb
 import dev.lilt.player.library.isDaylightMinutes
-import dev.lilt.player.library.normalizeR1Accent
-import dev.lilt.player.library.onAccentArgb
-import dev.lilt.player.library.r1AccentHex
-import java.util.Calendar
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 
 val LocalLanguage = staticCompositionLocalOf { "en" }
 
@@ -50,23 +42,28 @@ fun t(en: String, zh: String): String =
 
 data class AccentChoice(val id: String, val name: String, val color: Color)
 
-/** The six unified R1 accents (dark swatch variant for settings circles). */
 val accents = listOf(
-    AccentChoice("ember", "Ember", Color(r1AccentHex("ember", true))),
-    AccentChoice("sage", "Sage", Color(r1AccentHex("sage", true))),
-    AccentChoice("cobalt", "Cobalt", Color(r1AccentHex("cobalt", true))),
-    AccentChoice("rose", "Rose", Color(r1AccentHex("rose", true))),
-    AccentChoice("gold", "Gold", Color(r1AccentHex("gold", true))),
-    AccentChoice("violet", "Violet", Color(r1AccentHex("violet", true))),
+    AccentChoice("ember", "Ember", Color(0xFFEAA574)),
+    AccentChoice("sage", "Sage", Color(0xFF8ECDB4)),
+    AccentChoice("cobalt", "Cobalt", Color(0xFF86ABEE)),
+    AccentChoice("rose", "Rose", Color(0xFFE795A3)),
+    AccentChoice("gold", "Gold", Color(0xFFDEBB6E)),
+    AccentChoice("violet", "Violet", Color(0xFFB4A4F4)),
 )
 
-fun accentColor(id: String): Color = Color(r1AccentHex(normalizeR1Accent(id), dark = true))
+fun accentColor(id: String): Color = accents.firstOrNull { it.id == id }?.color ?: accents[0].color
 
-@Composable
-fun r1AccentColor(id: String): Color = Color(r1AccentHex(id, LocalR1Colors.current.dark))
-
-@Composable
-fun currentR1AccentColor(): Color = LocalR1Colors.current.accent
+/** Actual pre-R1 scheme for a pack, used by theme-pack previews in Settings. */
+fun previewColorScheme(pack: ThemePack, mode: String, accentId: String): ColorScheme {
+    val accent = accentColor(accentId)
+    val isDark = pack.fixedDark ?: (mode != "light")
+    val chosen = if (isDark) {
+        if (mode == "black") "black" else "dark"
+    } else {
+        "light"
+    }
+    return packColorScheme(pack, accent) ?: scheme(chosen, accent)
+}
 
 /**
  * The one colour the favourite heart uses when a song is liked. It is
@@ -76,138 +73,46 @@ fun currentR1AccentColor(): Color = LocalR1Colors.current.accent
  */
 val FavoriteRed = Color(0xFFE8323C)
 
-/** Converts a Compose [Color] into a 32-bit ARGB [Long] via channel floats (never touches packed ULong bits). */
-fun colorToArgbLong(c: Color): Long {
-    val a = (c.alpha * 255f).roundToInt().coerceIn(0, 255).toLong()
-    val r = (c.red * 255f).roundToInt().coerceIn(0, 255).toLong()
-    val g = (c.green * 255f).roundToInt().coerceIn(0, 255).toLong()
-    val b = (c.blue * 255f).roundToInt().coerceIn(0, 255).toLong()
-    return (a shl 24) or (r shl 16) or (g shl 8) or b
-}
-
-/** Compose mirror of [R1PaletteSpec] for R1 screens and the shared R1 component kit. */
-data class R1Colors(
-    val dark: Boolean,
-    val pack: String,
-    val mode: String,
-    val accent: Color,
-    val accentHi: Color,
-    val accentLo: Color,
-    val onAccent: Color,
-    val secondary: Color,
-    val bg: Color,
-    val bgAlt: Color,
-    val sidebar: Color,
-    val surface: Color,
-    val surfaceHi: Color,
-    val surfaceLow: Color,
-    val surfaceHighest: Color,
-    val border: Color,
-    val borderStrong: Color,
-    val text: Color,
-    val muted: Color,
-    val faint: Color,
-    val accentSoft: Color,
-    val accentDim: Color,
-    val primaryContainer: Color,
-    val onPrimaryContainer: Color,
-    val good: Color,
-    val warn: Color,
-    val danger: Color,
-    val radiusCover: Dp,
-    val radiusCard: Dp,
-    val radiusPanel: Dp,
-    val radiusS: Dp,
-    val radiusM: Dp,
-    val radiusL: Dp,
-    val contentPad: Dp,
-    val itemGap: Dp = 10.dp,
-)
-
-fun R1PaletteSpec.toCompose(): R1Colors = R1Colors(
-    dark = dark,
-    pack = pack,
-    mode = mode,
-    accent = Color(accent),
-    accentHi = Color(accentHi),
-    accentLo = Color(accentLo),
-    onAccent = Color(onAccent),
-    secondary = Color(secondary),
-    bg = Color(bg),
-    bgAlt = Color(bgAlt),
-    sidebar = Color(sidebar),
-    surface = Color(surface),
-    surfaceHi = Color(surfaceHi),
-    surfaceLow = Color(surfaceLow),
-    surfaceHighest = Color(surfaceHighest),
-    border = Color(border),
-    borderStrong = Color(borderStrong),
-    text = Color(text),
-    muted = Color(muted),
-    faint = Color(faint),
-    accentSoft = Color(accentSoft),
-    accentDim = Color(accentDim),
-    primaryContainer = Color(primaryContainer),
-    onPrimaryContainer = Color(onPrimaryContainer),
-    good = Color(good),
-    warn = Color(warn),
-    danger = Color(danger),
-    radiusCover = radiusCover.dp,
-    radiusCard = radiusCard.dp,
-    radiusPanel = radiusPanel.dp,
-    radiusS = radiusS.dp,
-    radiusM = radiusM.dp,
-    radiusL = radiusL.dp,
-    contentPad = contentPad.dp,
-    itemGap = itemGap.dp,
-)
-
-val LocalR1Colors = staticCompositionLocalOf<R1Colors> { computeR1Palette().toCompose() }
-
-/**
- * Maps an R1 palette onto Material 3 so un-migrated screens pick up R1 surfaces too.
- * Container backgrounds are solid opaque blends over `surface` so tonal elevation does not stack alpha.
- */
-fun r1MaterialScheme(spec: R1PaletteSpec): ColorScheme {
-    val base = if (spec.dark) darkColorScheme() else lightColorScheme()
-    val primaryContainerSolid = compositeOver(spec.primaryContainer, spec.surface)
-    val accentSoftSolid = compositeOver(spec.accentSoft, spec.surface)
-    return base.copy(
-        primary = Color(spec.accent),
-        onPrimary = Color(spec.onAccent),
-        primaryContainer = Color(primaryContainerSolid),
-        onPrimaryContainer = Color(spec.onPrimaryContainer),
-        inversePrimary = Color(spec.accentHi),
-        secondary = Color(spec.secondary),
-        onSecondary = Color(onAccentArgb(spec.secondary)),
-        secondaryContainer = Color(accentSoftSolid),
-        onSecondaryContainer = Color(ensureContrastArgb(spec.accent, accentSoftSolid, 4.5)),
-        background = Color(spec.bg),
-        onBackground = Color(spec.text),
-        surface = Color(spec.surface),
-        onSurface = Color(spec.text),
-        surfaceVariant = Color(spec.surfaceHi),
-        onSurfaceVariant = Color(spec.muted),
-        surfaceTint = Color.Transparent,
-        surfaceContainerLowest = Color(spec.bgAlt),
-        surfaceContainerLow = Color(spec.surfaceLow),
-        surfaceContainer = Color(spec.surface),
-        surfaceContainerHigh = Color(spec.surfaceHi),
-        surfaceContainerHighest = Color(spec.surfaceHighest),
-        surfaceBright = Color(spec.surfaceHighest),
-        surfaceDim = Color(spec.bgAlt),
-        inverseSurface = Color(spec.text),
-        inverseOnSurface = Color(spec.bg),
-        outline = Color(spec.border),
-        outlineVariant = Color(spec.border),
-        error = Color(spec.danger),
-        onError = Color(onAccentArgb(spec.danger)),
+private fun scheme(theme: String, accent: Color) = when (theme) {
+    "light" -> lightColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF1C1410),
+        secondary = accent,
+        background = Color(0xFFF6F2EA),
+        onBackground = Color(0xFF1E1A16),
+        surface = Color(0xFFFBF8F2),
+        onSurface = Color(0xFF1E1A16),
+        surfaceVariant = Color(0xFFEFE9DE),
+        onSurfaceVariant = Color(0xFF6F665C),
+        outline = Color(0xFFDCD3C4),
+        surfaceContainerHighest = Color(0xFFEFE9DE),
     )
-}
-
-private fun currentMinuteOfDay(): Int {
-    val cal = Calendar.getInstance()
-    return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    "dark" -> darkColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF1C1410),
+        secondary = accent,
+        background = Color(0xFF0B0A09),
+        onBackground = Color(0xFFF8F3EA),
+        surface = Color(0xFF131110),
+        onSurface = Color(0xFFF8F3EA),
+        surfaceVariant = Color(0xFF1B1816),
+        onSurfaceVariant = Color(0xFFA39A8E),
+        outline = Color(0xFF35302C),
+        surfaceContainerHighest = Color(0xFF1B1816),
+    )
+    else -> darkColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF1C1410),
+        secondary = accent,
+        background = Color(0xFF030303),
+        onBackground = Color(0xFFF8F3EA),
+        surface = Color(0xFF0A0908),
+        onSurface = Color(0xFFF8F3EA),
+        surfaceVariant = Color(0xFF141110),
+        onSurfaceVariant = Color(0xFF9B9286),
+        outline = Color(0xFF302A26),
+        surfaceContainerHighest = Color(0xFF141110),
+    )
 }
 
 private val typography = Typography(
@@ -230,8 +135,20 @@ fun LiltTheme(
     content: @Composable () -> Unit,
 ) {
     val pack = themePackById(themePack)
-    val systemDark = isSystemInDarkTheme()
-    val minuteOfDay = currentMinuteOfDay()
+    val minuteOfDay = Calendar.getInstance().let {
+        it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
+    }
+    val chosen = when (theme) {
+        "system" -> if (isSystemInDarkTheme()) "dark" else "light"
+        "day_night" -> if (isDaylightMinutes(minuteOfDay)) "light" else "dark"
+        else -> theme
+    }
+    val dark = when (pack.fixedDark) {
+        true -> true
+        false -> false
+        null -> chosen != "light"
+    }
+    val accent = accentColor(accentId)
     val wallpaperTheme by produceState<WallpaperTheme?>(initialValue = null, customWallpaper) {
         val path = customWallpaper
         if (path.isNullOrBlank()) {
@@ -247,32 +164,33 @@ fun LiltTheme(
             )
         }
     }
-    val wallpaperAccent = remember(wallpaperTheme) {
-        wallpaperTheme?.colorScheme?.primary?.let(::colorToArgbLong)?.let { it or 0xFF000000L }
+    val colorScheme = remember(pack, chosen, accent, wallpaperTheme) {
+        if (pack == ThemePack.Custom) {
+            wallpaperTheme?.colorScheme ?: customColorScheme(null)
+        } else {
+            packColorScheme(pack, accent) ?: scheme(chosen, accent)
+        }
     }
-    val spec = remember(pack.id, theme, accentId, systemDark, minuteOfDay, wallpaperAccent) {
-        computeR1Palette(
-            pack = pack.id,
-            mode = theme,
-            accentId = accentId,
-            systemDark = systemDark,
-            daylight = isDaylightMinutes(minuteOfDay),
-            wallpaperAccent = wallpaperAccent,
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, pack) {
+        Density(
+            density = baseDensity.density * packDensityScale(pack),
+            fontScale = baseDensity.fontScale,
         )
     }
-    val colorScheme = remember(spec) { r1MaterialScheme(spec) }
     CompositionLocalProvider(
         LocalLanguage provides language,
         LocalThemePack provides pack,
         LocalCustomWallpaper provides customWallpaper,
         LocalWallpaperTheme provides wallpaperTheme,
         LocalReduceMotion provides rememberReduceMotion(),
-        LocalR1Colors provides spec.toCompose(),
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = typography,
-            content = content,
-        )
+        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = typography,
+                content = content,
+            )
+        }
     }
 }
