@@ -106,7 +106,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
 - **Single home dashboard.** The app opens on a KuGou-style home page instead of a tab
   row: a large listening-time card (today, this week and all time), four quick entries
   for Favorites / Library / Playlists / Folders, a horizontal **Recently played** row,
-  a top-three **Leaderboard** and the latest additions. Tapping an entry opens that
+  a top-three **Leaderboard**, the latest additions and an **Online & links** card at the
+  bottom that opens the Quark finder and offline link decoder. Tapping an entry opens that
   page with a back arrow; system back returns home. Favorites is a dedicated page and
   is no longer a filter inside Library. Library keeps songs, albums, artists, recently
   added, the play-count Leaderboard, history and bookmarks. Album and artist detail
@@ -187,16 +188,17 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   highlighted in the player, plain text, and import from a local `.lrc`/`.txt` document.
   The app does not write `.lrc` files into the music folders.
 - **Lyrics-first player.** The now-playing page uses the prototype order: cover, title and
-  artist with the favourite heart, real local/year/duration badges, a three-line lyric
-  strip, then the pinned seek bar and transport. The title and lyric strip are left aligned;
-  the active lyric fills from left to right with the accent colour as it is sung, while the
-  previous/next lines stay muted. Tapping
-  the strip opens the immersive full-screen lyrics page: one borderless header (back arrow,
+  artist with the favourite heart, real local/year/duration badges, a centered three-line
+  lyric strip, then the pinned seek bar and transport. The title stays left aligned while the
+  lyric strip is centered with a larger, bolder active line and no side chevron; the active
+  lyric fills from left to right with the accent colour as it is sung, while the
+  previous/next lines stay muted. Tapping the strip opens the immersive full-screen lyrics page: one borderless header (back arrow,
   cover, a wrapping title, artist · album, the source chip and the versions/edit actions)
   painted straight onto the same cover-derived backdrop as the lyrics, so there is no title
   bar, divider or second background; the lyric viewport is erased to transparent at its top
   and bottom edges, so lines dissolve into the backdrop instead of being cut off by a scrim
-  rectangle. The page keeps centred auto-scrolling lines, tap-to-seek, offset controls, seek
+  rectangle. The page keeps centred auto-scrolling lines with fixed-height row slots so the
+  active line stays steady while its text grows, tap-to-seek, offset controls, seek
   bar and transport; the pencil opens the editor. When a track has no lyrics, the page shows
   one centred empty state with the current fetch status (online off, searching, no match,
   multiple versions or error) and a primary **编辑或导入歌词** button; the header pencil is
