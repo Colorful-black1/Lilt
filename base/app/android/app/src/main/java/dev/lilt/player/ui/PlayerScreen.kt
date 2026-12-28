@@ -56,7 +56,6 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -490,6 +489,7 @@ fun PlayerScreen(
                             fontSize = lyricsFontSize,
                             opacity = lyricsOpacity,
                             reservedHeight = lyricsBlockHeight,
+                            enabled = state.mediaId > 0,
                             onOpen = { if (state.mediaId > 0) onOpenLyricsView(state.mediaId) },
                         )
                     }
@@ -1026,10 +1026,26 @@ private fun SleepStatus(sleep: SleepUiState) {
     )
 }
 
+private fun compactActiveFontSize(fontSize: Float): Float =
+    (fontSize + 3f).coerceIn(18f, 24f)
+
+private fun compactSideFontSize(fontSize: Float): Float =
+    (fontSize - 1f).coerceIn(12f, 16f)
+
+@Composable
+private fun compactLyricCellHeights(fontSize: Float): Pair<Dp, Dp> {
+    val density = LocalDensity.current
+    val activeLine = compactActiveFontSize(fontSize) * 1.30f
+    val sideLine = compactSideFontSize(fontSize) * 1.30f
+    val activeHeight = with(density) { activeLine.sp.toDp() } + 2.dp
+    val sideHeight = with(density) { sideLine.sp.toDp() } + 2.dp
+    return activeHeight to sideHeight
+}
+
 @Composable
 private fun compactLyricsHeight(fontSize: Float): Dp {
-    val line = (fontSize + 1f).coerceIn(14f, 20f) * 1.30f
-    return with(LocalDensity.current) { (line * 3f).sp.toDp() } + 8.dp
+    val (activeHeight, sideHeight) = compactLyricCellHeights(fontSize)
+    return activeHeight + sideHeight * 2 + 12.dp
 }
 
 @Composable
@@ -1041,6 +1057,7 @@ private fun CompactLyrics(
     fontSize: Float,
     opacity: Float,
     reservedHeight: Dp,
+    enabled: Boolean,
     onOpen: () -> Unit,
 ) {
     val document = remember(text) { parseLrc(text.orEmpty()) }
@@ -1052,17 +1069,18 @@ private fun CompactLyrics(
     }
     val activeIndex = lines.activeIndex
     val alpha = opacity.coerceIn(0.35f, 1f)
-    val activeSize = (fontSize + 3f).coerceIn(18f, 24f)
-    val sideSize = (fontSize - 1f).coerceIn(12f, 16f)
+    val activeSize = compactActiveFontSize(fontSize)
+    val sideSize = compactSideFontSize(fontSize)
+    val (activeCellHeight, sideCellHeight) = compactLyricCellHeights(fontSize)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha * 0.58f)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = reservedHeight)
+            .height(reservedHeight)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onOpen)
+            .clickable(enabled = enabled, onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.Start,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         if (document.isEmpty) {
@@ -1097,9 +1115,9 @@ private fun CompactLyrics(
         val instrumentalOnly = document.lines.all { it.text == INSTRUMENTAL_LYRIC_TEXT }
         if (instrumentalOnly) {
             // A pure-music placeholder is a complete sentence rather than a
-            // lyric line; centre it on the screen without the chevron offset.
+            // lyric line; centre it in the same fixed slot as an active line.
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(activeCellHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 ProgressLyricText(
@@ -1122,50 +1140,61 @@ private fun CompactLyrics(
             }
             return@Column
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.fillMaxWidth().height(sideCellHeight),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.weight(1f)) {
-                LyricStripLine(lines.before, sideSize, muted)
-                ProgressLyricText(
-                    text = lines.active.ifBlank { "♪" },
-                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    progressColor = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
-                    progress = {
-                        lyricLineProgress(document, activeIndex, playhead.position, offsetMs)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        fontSize = activeSize.sp,
-                        lineHeight = (activeSize * 1.30f).sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                LyricStripLine(lines.after, sideSize, muted)
-            }
-            Icon(
-                Icons.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = muted.copy(alpha = 0.7f),
-                modifier = Modifier.size(18.dp),
+            LyricStripLine(lines.before, sideSize, muted, Modifier.fillMaxWidth())
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(activeCellHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            ProgressLyricText(
+                text = lines.active.ifBlank { "♪" },
+                textAlign = TextAlign.Center,
+                baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                progressColor = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                progress = {
+                    lyricLineProgress(document, activeIndex, playhead.position, offsetMs)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontSize = activeSize.sp,
+                    lineHeight = (activeSize * 1.30f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier.fillMaxWidth(),
             )
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(sideCellHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            LyricStripLine(lines.after, sideSize, muted, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun LyricStripLine(text: String, size: Float, color: Color) {
+private fun LyricStripLine(
+    text: String,
+    size: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text.ifBlank { " " },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
         style = TextStyle(
             fontSize = size.sp,
             lineHeight = (size * 1.30f).sp,
         ),
         color = color,
+        modifier = modifier,
     )
 }
 
