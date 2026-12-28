@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -65,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +106,7 @@ fun HomeScreen(
     onOpenAlbum: (String, Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     onEditTags: (Long) -> Unit,
+    onOpenQuarkFinder: () -> Unit = {},
 ) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -236,6 +241,7 @@ fun HomeScreen(
                             },
                             onToggleFavorite = vm::toggleFavorite,
                             onSongAction = songAction,
+                            onOpenQuarkFinder = onOpenQuarkFinder,
                             modifier = Modifier.fillMaxSize(),
                         )
                         HomeSection.Library -> LibraryBrowser(
@@ -338,6 +344,7 @@ private fun HomeDashboard(
     onOpenRecent: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onSongAction: (SongEntity, SongAction) -> Unit,
+    onOpenQuarkFinder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val states by vm.songStates.collectAsStateWithLifecycle()
@@ -439,6 +446,60 @@ private fun HomeDashboard(
                     },
                     onAction = { onSongAction(song, it) },
                 )
+            }
+        }
+        item(key = "online-links") {
+            val shape = RoundedCornerShape(20.dp)
+            val primary = MaterialTheme.colorScheme.primary
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text(
+                    t("Online & links", "在线与链接"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = 2.dp, top = 18.dp, bottom = 8.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, primary.copy(alpha = 0.22f), shape)
+                        .liltClickable(pressedScale = 0.98f, onClick = onOpenQuarkFinder)
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t("Quark finder & local decoding", "夸克找歌与链接本地解码"),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            t(
+                                "The online finder page loads a third-party gequbao page; paste-link decoding stays offline.",
+                                "进入在线找歌页会加载第三方歌曲宝网页；粘贴链接本地解码不联网。",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
