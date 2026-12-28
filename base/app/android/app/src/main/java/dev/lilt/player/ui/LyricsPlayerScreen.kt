@@ -63,10 +63,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +77,7 @@ import dev.lilt.player.LiltViewModel
 import dev.lilt.player.PlayerUiState
 import dev.lilt.player.data.LyricsFetchStatus
 import dev.lilt.player.library.LrcDocument
+import dev.lilt.player.library.LrcLine
 import dev.lilt.player.library.activeLrcLine
 import dev.lilt.player.library.lyricLineProgress
 import dev.lilt.player.library.lyricsSeekMs
@@ -483,12 +487,65 @@ private fun LyricsLines(
     val active by remember(document, offsetMs, playhead) {
         derivedStateOf { activeLrcLine(document, playhead.position, offsetMs) }
     }
+    val activeTargetSize = (lyricsFontSize + 7f).coerceIn(20f, 32f)
+    val inactiveTargetSize = (lyricsFontSize + 2f).coerceIn(15f, 24f)
+    val activeTextStyle = TextStyle(
+        fontSize = activeTargetSize.sp,
+        lineHeight = (activeTargetSize * 1.45f).sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val activeTranslationStyle = TextStyle(
+        fontSize = (activeTargetSize * 0.72f).sp,
+        lineHeight = (activeTargetSize * 1.18f).sp,
+    )
+    val rowVerticalPadding = 5.dp
+    val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val viewportPx = with(density) { maxHeight.toPx() }
-        val centerOffset =
+        val textWidthPx = with(density) {
+            (maxWidth - 28.dp).roundToPx().coerceAtLeast(1)
+        }
+        fun activeMainHeight(line: LrcLine): Int = measurer.measure(
+            text = AnnotatedString(line.text),
+            style = activeTextStyle.copy(textAlign = TextAlign.Center),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 3,
+            constraints = Constraints(maxWidth = textWidthPx),
+        ).size.height
+        fun activeTranslationHeight(line: LrcLine): Int {
+            val translation = line.translation
+            if (!showTranslation || translation.isNullOrBlank()) return 0
+            return measurer.measure(
+                text = AnnotatedString(translation),
+                style = activeTranslationStyle.copy(textAlign = TextAlign.Center),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                constraints = Constraints(maxWidth = textWidthPx),
+            ).size.height
+        }
+        val targetHeightPx = remember(
+            active,
+            document,
+            showTranslation,
+            textWidthPx,
+            lyricsFontSize,
+            density,
+        ) {
+            val line = document.lines.getOrNull(active)
+            if (line == null) {
+                0
+            } else {
+                activeMainHeight(line) + activeTranslationHeight(line) +
+                    with(density) { (rowVerticalPadding * 2).roundToPx() }
+            }
+        }
+        val centerOffset = if (targetHeightPx > 0) {
+            ((targetHeightPx - viewportPx) * 0.5f).toInt()
+        } else {
             (-(viewportPx * 0.5f) + with(density) { 16.dp.toPx() }).toInt()
-        LaunchedEffect(active, viewportPx) {
+        }
+        LaunchedEffect(active, viewportPx, targetHeightPx) {
             if (active >= 0) {
                 listState.animateScrollToItem(
                     active + if (document.timed) 1 else 0,
@@ -510,11 +567,7 @@ private fun LyricsLines(
             ) { index, line ->
                 val isActive = index == active
                 val played = active >= 0 && index < active
-                val targetSize = if (isActive) {
-                    (lyricsFontSize + 7f).coerceIn(20f, 32f)
-                } else {
-                    (lyricsFontSize + 2f).coerceIn(15f, 24f)
-                }
+                val targetSize = if (isActive) activeTargetSize else inactiveTargetSize
                 val size by animateFloatAsState(
                     targetValue = targetSize,
                     animationSpec = tween(LiltMotion.StandardMs, easing = LiltMotion.EaseOut),
@@ -541,60 +594,96 @@ private fun LyricsLines(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                         .copy(alpha = alpha * emphasis)
                 }
+                // Reserve the active-size layout height even while this line is
+                // inactive. The row height then never changes when the active
+                // line switches, so animateScrollToItem's final snap cannot
+                // leave a visible jump.
+                val mainSlotPx = remember(line.text, activeTextStyle, textWidthPx, measurer) {
+                    activeMainHeight(line)
+                }
+                val translation = line.translation
+                val showLineTranslation = showTranslation && !translation.isNullOrBlank()
+                val translationSlotPx = remember(
+                    translation,
+                    showTranslation,
+                    activeTranslationStyle,
+                    textWidthPx,
+                    measurer,
+                ) {
+                    activeTranslationHeight(line)
+                }
+                val mainSlotHeight = with(density) {
+                    (mainSlotPx + 1).toDp()
+                }
+                val translationSlotHeight = with(density) {
+                    (translationSlotPx + if (translationSlotPx > 0) 1 else 0).toDp()
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(activeBackground, RoundedCornerShape(14.dp))
                         .clickable(enabled = document.timed) { onSeekLine(line.timeMs) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = rowVerticalPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (isActive) {
-                        ProgressLyricText(
-                            text = line.text,
-                            textAlign = TextAlign.Center,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            baseColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                .copy(alpha = alpha),
-                            progressColor = MaterialTheme.colorScheme.primary
-                                .copy(alpha = alpha),
-                            progress = {
-                                lyricLineProgress(document, index, playhead.position, offsetMs)
-                            },
-                            style = TextStyle(
-                                fontSize = size.sp,
-                                lineHeight = (size * 1.45f).sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        )
-                    } else {
-                        Text(
-                            line.text,
-                            textAlign = TextAlign.Center,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(
-                                fontSize = size.sp,
-                                lineHeight = (size * 1.45f).sp,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                            color = color,
-                        )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(mainSlotHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isActive) {
+                            ProgressLyricText(
+                                text = line.text,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                baseColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = alpha),
+                                progressColor = MaterialTheme.colorScheme.primary
+                                    .copy(alpha = alpha),
+                                progress = {
+                                    lyricLineProgress(document, index, playhead.position, offsetMs)
+                                },
+                                style = TextStyle(
+                                    fontSize = size.sp,
+                                    lineHeight = (size * 1.45f).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                line.text,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    fontSize = size.sp,
+                                    lineHeight = (size * 1.45f).sp,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                                color = color,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
-                    val translation = line.translation
-                    if (showTranslation && !translation.isNullOrBlank()) {
-                        Text(
-                            translation,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(
-                                fontSize = (size * 0.72f).sp,
-                                lineHeight = (size * 1.18f).sp,
-                            ),
-                            color = color.copy(alpha = color.alpha * 0.72f),
-                        )
+                    if (showLineTranslation) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(translationSlotHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                translation.orEmpty(),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    fontSize = (size * 0.72f).sp,
+                                    lineHeight = (size * 1.18f).sp,
+                                ),
+                                color = color.copy(alpha = color.alpha * 0.72f),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
