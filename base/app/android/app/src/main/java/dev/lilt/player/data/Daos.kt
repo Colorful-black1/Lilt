@@ -60,6 +60,9 @@ interface MusicDao {
     @Query("DELETE FROM removed_songs")
     suspend fun clearRemoved()
 
+    @Query("DELETE FROM removed_songs WHERE folder = :folder AND displayName = :displayName")
+    suspend fun deleteRemoved(folder: String, displayName: String)
+
     @Query("UPDATE history SET mediaId = :newId WHERE mediaId = :oldId")
     suspend fun remapHistory(oldId: Long, newId: Long)
 

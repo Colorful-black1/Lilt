@@ -34,6 +34,8 @@ data class QuarkDetailLinks(
     val title: String,
     val artist: String,
     val links: List<QuarkLinkInfo>,
+    val playId: String = "",
+    val mp3Type: Int = 0,
 )
 
 object QuarkLinks {
@@ -129,6 +131,8 @@ object QuarkLinks {
             title = cleanJsonString(obj.optString("title")),
             artist = cleanJsonString(obj.optString("artist")),
             links = links.values.toList(),
+            playId = cleanJsonString(obj.optString("play_id")),
+            mp3Type = obj.optInt("mp3_type", 0),
         )
     }
 
@@ -182,11 +186,138 @@ object QuarkLinks {
           return JSON.stringify({
             title: a.mp3_title ? String(a.mp3_title) : '',
             artist: a.mp3_author ? String(a.mp3_author) : '',
+            play_id: a.play_id === undefined || a.play_id === null ? '' : String(a.play_id),
+            mp3_type: Number(a.mp3_type) || 0,
             extras: extras,
             recommend: a.extra_recommend_wap_url ? String(a.extra_recommend_wap_url) : ''
           });
         })();
     """.trimIndent()
+
+    /**
+     * Observes the website's own download request while the user completes its
+     * normal web flow. It never calls the endpoint or starts a download itself;
+     * it only reports the response/URL that the site produces so the app can
+     * save the file locally.
+     */
+    fun buildDirectCaptureJs(): String {
+        val bridgeJs = jsStringLiteral(BRIDGE_NAME)
+        val dollar = "${'$'}"
+        return """
+            (function(){
+              if (window.__liltDirectCaptureInstalled) return;
+              window.__liltDirectCaptureInstalled = true;
+              var bridge = window[$bridgeJs];
+              function send(payload) {
+                try {
+                  if (window[$bridgeJs]) window[$bridgeJs].postMessage(JSON.stringify(payload));
+                } catch (e) {}
+              }
+              function isAudioUrl(value) {
+                try {
+                  var u = String(value || '');
+                  if (!/^https?:\/\//i.test(u)) return false;
+                  return /\.(mp3|flac|m4a|m4b|aac|ogg|opus|wav)([?#]|$dollar)/i.test(u);
+                } catch (e) { return false; }
+              }
+              function bodyText(body) {
+                try {
+                  if (body === undefined || body === null) return '';
+                  if (typeof body === 'string') return body;
+                  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return body.toString();
+                  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+                    var parts = [];
+                    body.forEach(function(value, key) { parts.push(String(key) + '=' + String(value)); });
+                    return parts.join('&');
+                  }
+                  return String(body);
+                } catch (e) { return ''; }
+              }
+              function reportApi(url, status, text, requestBody) {
+                try {
+                  var target = String(url || '');
+                  if (target.indexOf('/member/common-play-url') < 0) return;
+                  send({
+                    kind: 'direct',
+                    status: status || 0,
+                    body: String(text || '').slice(0, 20000),
+                    purpose: String(requestBody || '').slice(0, 400)
+                  });
+                } catch (e) {}
+              }
+              try {
+                var originalOpen = XMLHttpRequest.prototype.open;
+                var originalSend = XMLHttpRequest.prototype.send;
+                XMLHttpRequest.prototype.open = function(method, url) {
+                  try { this.__liltUrl = String(url || ''); } catch (e) {}
+                  return originalOpen.apply(this, arguments);
+                };
+                XMLHttpRequest.prototype.send = function(body) {
+                  try { this.__liltBody = bodyText(body); } catch (e) {}
+                  try {
+                    var url = String(this.__liltUrl || '');
+                    if (url.indexOf('/member/common-play-url') >= 0 && !this.__liltObserved) {
+                      this.__liltObserved = true;
+                      var xhr = this;
+                      xhr.addEventListener('load', function() {
+                        var text = '';
+                        try { text = xhr.responseText || ''; } catch (e) {}
+                        reportApi(url, xhr.status, text, xhr.__liltBody);
+                      });
+                    }
+                  } catch (e) {}
+                  return originalSend.apply(this, arguments);
+                };
+              } catch (e) {}
+              try {
+                if (window.fetch) {
+                  var originalFetch = window.fetch;
+                  window.fetch = function(input, init) {
+                    var url = typeof input === 'string' ? input : (input && input.url) || '';
+                    var body = bodyText(init && init.body);
+                    var promise = originalFetch.apply(this, arguments);
+                    if (String(url).indexOf('/member/common-play-url') >= 0) {
+                      promise.then(function(response) {
+                        try {
+                          response.clone().text().then(function(text) {
+                            reportApi(url, response.status, text, body);
+                          }, function() {});
+                        } catch (e) {}
+                      }, function() {});
+                    }
+                    return promise;
+                  };
+                }
+              } catch (e) {}
+              try {
+                var originalWindowOpen = window.open;
+                window.open = function(url) {
+                  try {
+                    var value = String(url || '');
+                    if (isAudioUrl(value)) {
+                      send({ kind: 'direct_url', url: value });
+                      return null;
+                    }
+                  } catch (e) {}
+                  return originalWindowOpen.apply(this, arguments);
+                };
+              } catch (e) {}
+              try {
+                document.addEventListener('click', function(event) {
+                  try {
+                    var target = event.target;
+                    var anchor = target && target.closest ? target.closest('a[href]') : null;
+                    if (!anchor) return;
+                    var href = anchor.href || anchor.getAttribute('href') || '';
+                    if (anchor.hasAttribute('download') || isAudioUrl(href)) {
+                      if (/^https?:\/\//i.test(href)) send({ kind: 'direct_url', url: href });
+                    }
+                  } catch (e) {}
+                }, true);
+              } catch (e) {}
+            })();
+        """.trimIndent()
+    }
 
     fun isChallengeUrlOrTitle(url: String?, title: String?): Boolean {
         val u = url.orEmpty()

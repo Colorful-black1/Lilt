@@ -477,7 +477,10 @@ private fun HomeDashboard(
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            t("Quark finder & local decoding", "夸克找歌与链接本地解码"),
+                            t(
+                                "Quark links, direct downloads & local decoding",
+                                "夸克链接、直链下载与本地解码",
+                            ),
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -486,8 +489,8 @@ private fun HomeDashboard(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             t(
-                                "The online finder page loads a third-party gequbao page; paste-link decoding stays offline.",
-                                "进入在线找歌页会加载第三方歌曲宝网页；粘贴链接本地解码不联网。",
+                                "The online page loads the third-party gequbao site; songs without a Quark link can use its own download flow. Paste-link decoding stays offline.",
+                                "在线页面会加载第三方歌曲宝网页，无夸克链接的歌曲可走站点自身下载流程；粘贴链接本地解码不联网。",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

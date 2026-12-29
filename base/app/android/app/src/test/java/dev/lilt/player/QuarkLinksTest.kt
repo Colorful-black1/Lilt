@@ -106,6 +106,8 @@ class QuarkLinksTest {
         val inner = JSONObject()
             .put("title", "晴天")
             .put("artist", "周杰伦")
+            .put("play_id", "play-4188")
+            .put("mp3_type", 0)
             .put(
                 "extras",
                 org.json.JSONArray().put(
@@ -124,6 +126,8 @@ class QuarkLinksTest {
         assertEquals("晴天", parsed!!.title)
         assertEquals("周杰伦", parsed.artist)
         assertEquals(listOf(QuarkLinkInfo(sampleQuarkUrl)), parsed.links)
+        assertEquals("play-4188", parsed.playId)
+        assertEquals(0, parsed.mp3Type)
 
         val withPwdInner = JSONObject()
             .put("title", "Song")
@@ -144,6 +148,21 @@ class QuarkLinksTest {
         val emptyLinks = QuarkLinks.parseDetailEvalResult(JSONObject.quote("{\"extras\":[]}"))
         assertNotNull(emptyLinks)
         assertTrue(emptyLinks!!.links.isEmpty())
+
+        val paid = JSONObject()
+            .put("title", "Song")
+            .put("artist", "Singer")
+            .put("play_id", "paid-1")
+            .put("mp3_type", 1)
+            .put("extras", org.json.JSONArray())
+            .toString()
+        val paidParsed = QuarkLinks.parseDetailEvalResult(JSONObject.quote(paid))
+        assertEquals("paid-1", paidParsed?.playId)
+        assertEquals(1, paidParsed?.mp3Type)
+
+        val readme = QuarkLinks.detailEvalJs()
+        assertTrue(readme.contains("play_id"))
+        assertTrue(readme.contains("mp3_type"))
         assertNull(QuarkLinks.parseDetailEvalResult("null"))
         assertNull(QuarkLinks.parseDetailEvalResult(null))
     }
@@ -155,6 +174,13 @@ class QuarkLinksTest {
         assertTrue(script.contains(QuarkLinks.BRIDGE_NAME))
         assertTrue(script.contains("a\\\"b\\nc\\u003Cd"))
         assertFalse(script.contains("keyword: \"a\"b"))
+
+        val capture = QuarkLinks.buildDirectCaptureJs()
+        assertTrue(capture.contains("/member/common-play-url"))
+        assertTrue(capture.contains(QuarkLinks.BRIDGE_NAME))
+        assertTrue(capture.contains("__liltDirectCaptureInstalled"))
+        assertTrue(capture.contains("(mp3|flac|m4a|m4b|aac|ogg|opus|wav)"))
+        assertFalse(capture.contains("purpose=download'"))
 
         assertEquals(
             "{\"k\":\"晴\",\"n\":\"hi\"}",

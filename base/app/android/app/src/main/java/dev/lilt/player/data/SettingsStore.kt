@@ -3,6 +3,8 @@ package dev.lilt.player.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.lilt.player.library.DEFAULT_DOWNLOAD_PATH
+import dev.lilt.player.library.DownloadDestination
 import dev.lilt.player.library.FLOATING_WIDTH_DEFAULT_DP
 import dev.lilt.player.library.clampFloatingFontSize
 import dev.lilt.player.library.clampFloatingWidthDp
@@ -104,6 +106,8 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getBoolean("lyrics_simplified", true))
     val lyricsTranslation: StateFlow<Boolean> =
         MutableStateFlow(prefs.getBoolean("lyrics_translation", true))
+    val downloadDestination: StateFlow<DownloadDestination> =
+        MutableStateFlow(readDownloadDestination())
 
     /**
      * The overlay service and the app share one preferences file. The service
@@ -385,6 +389,41 @@ class SettingsStore(context: Context) {
     fun setOnlineLyrics(value: Boolean) {
         prefs.edit { putBoolean("online_lyrics", value) }
         (onlineLyrics as MutableStateFlow).value = value
+    }
+
+    fun setDownloadDestination(value: DownloadDestination) {
+        val tree = value.treeUri?.trim()?.takeIf { it.isNotEmpty() }
+        val path = value.path.trim().trim('/')
+        val clean = DownloadDestination(
+            treeUri = tree,
+            path = if (tree == null) path.ifEmpty { DEFAULT_DOWNLOAD_PATH } else path,
+            label = value.label.trim().ifEmpty {
+                if (tree == null) path.ifEmpty { DEFAULT_DOWNLOAD_PATH } else path
+            },
+        )
+        prefs.edit {
+            if (clean.treeUri == null) remove("download_tree_uri")
+            else putString("download_tree_uri", clean.treeUri)
+            putString("download_path", clean.path)
+            putString("download_label", clean.label)
+        }
+        (downloadDestination as MutableStateFlow).value = clean
+    }
+
+    private fun readDownloadDestination(): DownloadDestination {
+        val tree = prefs.getString("download_tree_uri", null)?.takeIf { it.isNotBlank() }
+        val path = prefs.getString("download_path", DEFAULT_DOWNLOAD_PATH)?.trim().orEmpty()
+        val label = prefs.getString("download_label", null)?.trim().orEmpty()
+        return if (tree == null) {
+            val cleanPath = path.ifEmpty { DEFAULT_DOWNLOAD_PATH }
+            DownloadDestination(treeUri = null, path = cleanPath, label = label.ifEmpty { cleanPath })
+        } else {
+            DownloadDestination(
+                treeUri = tree,
+                path = path.trim('/'),
+                label = label.ifEmpty { path.ifEmpty { DEFAULT_DOWNLOAD_PATH } },
+            )
+        }
     }
 
     /** Resets lyric appearance without touching online/fetch switches. */

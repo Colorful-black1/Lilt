@@ -384,6 +384,11 @@ class MusicRepository(
         scanMutex.withLock { music.clearRemoved() }
     }
 
+    /** A newly downloaded file must be visible even if the same name was removed earlier. */
+    suspend fun clearRemovedEntry(folder: String, displayName: String) = withContext(Dispatchers.IO) {
+        music.deleteRemoved(folder.replace('\\', '/').trim('/'), displayName)
+    }
+
     suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {
         playlists.insertPlaylist(PlaylistEntity(name = name.trim(), createdAt = System.currentTimeMillis()))
     }

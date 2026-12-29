@@ -43,6 +43,7 @@ import dev.lilt.player.data.SettingsStore
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.data.songMediaItem
 import dev.lilt.player.data.SongStateEntity
+import dev.lilt.player.library.DownloadDestination
 import dev.lilt.player.library.EQ_PRESETS
 import dev.lilt.player.library.EqProfile
 import dev.lilt.player.library.LyricsSearchHit
@@ -225,6 +226,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     val lyricsProvider = settings.lyricsProvider
     val lyricsSimplified = settings.lyricsSimplified
     val lyricsTranslation = settings.lyricsTranslation
+    val downloadDestination = settings.downloadDestination
     val eqLayout: StateFlow<String> = settings.eqLayout
 
     private val _lyricsSearch = MutableStateFlow(LyricsSearchUiState())
@@ -470,6 +472,23 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     /** Startup, resume and MediaStore refreshes run without scan chrome. */
     fun scanSilently() {
         requestScan(silent = true)
+    }
+
+    fun setDownloadDestination(value: DownloadDestination) {
+        settings.setDownloadDestination(value)
+    }
+
+    /**
+     * Called after a website direct download was saved. The file itself was
+     * already written by the download service; this clears a stale removed-song
+     * marker and refreshes the library so the new track appears immediately.
+     */
+    fun onDirectDownloadSaved(folder: String?, displayName: String?) {
+        if (folder.isNullOrBlank() || displayName.isNullOrBlank()) return
+        viewModelScope.launch {
+            repository.clearRemovedEntry(folder, displayName)
+            scanSilently()
+        }
     }
 
     /** MediaStore can emit a burst while a file is copied; scan once it settles. */
