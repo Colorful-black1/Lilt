@@ -275,12 +275,13 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   Saved LRC lyrics appear below the title in a five-line
   window that highlights the current line and fills it with the accent colour from left to
   right as it is sung, then slides as playback advances; the line wraps
-  to two lines when needed; a three-line window is used when the lyric area is short. Swiping up
-  (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern screen; it
-  never bypasses the secure keyguard. The surface follows the finger while you drag (the whole
-  clock/cover/lyrics block moves, clamped a little past the threshold) and springs back when
-  the drag stops short, so the gesture answers before the screen changes; the large play
-  button takes the shared press scale.
+  to two lines when needed; a three-line window is used when the lyric area is short. Swiping
+  left or right (or tapping the unlock hint) closes Lilt and reveals the system PIN/pattern
+  screen; it never bypasses the secure keyguard. The surface follows the finger horizontally
+  while you drag (the whole clock/cover/lyrics block moves, clamped a little past the
+  threshold) and springs back when the drag stops short; touches starting on the seek bar,
+  transport controls or unlock hint stay with those controls; the large play button takes
+  the shared press scale.
   The setting defaults on and can be turned off or previewed in **Settings → Playback → Lock screen**.
   Automatic display uses the same display-over-other-apps permission as floating lyrics.
   With the system animator scale at 0 the unlock hint stops pulsing and lyric changes become
