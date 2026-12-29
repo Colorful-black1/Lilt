@@ -26,8 +26,9 @@ import kotlinx.coroutines.launch
 /**
  * Full-screen player shown over the system keyguard.
  *
- * Swiping up only leaves this activity, revealing the system PIN/pattern
- * prompt underneath. It never dismisses or bypasses the secure keyguard.
+ * Swiping left or right only leaves this activity, revealing the system
+ * PIN/pattern prompt underneath. It never dismisses or bypasses the secure
+ * keyguard.
  */
 class LockScreenActivity : ComponentActivity() {
     private var preview = false
