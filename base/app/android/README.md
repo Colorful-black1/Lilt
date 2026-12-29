@@ -107,7 +107,8 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   row: a large listening-time card (today, this week and all time), four quick entries
   for Favorites / Library / Playlists / Folders, a horizontal **Recently played** row,
   a top-three **Leaderboard**, the latest additions and an **Online & links** card at the
-  bottom that opens the Quark finder and offline link decoder. Tapping an entry opens that
+  bottom that opens the Quark finder, website direct-download flow and offline link decoder.
+  Tapping an entry opens that
   page with a back arrow; system back returns home. Favorites is a dedicated page and
   is no longer a filter inside Library. Library keeps songs, albums, artists, recently
   added, the play-count Leaderboard, history and bookmarks. Album and artist detail
@@ -169,14 +170,29 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   pass and collapses once connected, and otherwise stays transparent and hidden
   from accessibility (`NO_HIDE_DESCENDANTS` on a wrapper view). Submitted searches
   call `/api/pre-s` inside the page session (10-minute in-memory cache); tapping
-  a song opens `/music/{business_key}` once and reads `window.appData` (never the
-  play/download APIs or any audio stream — `.mp3`/`.flac`/`.m4a` requests are
-  intercepted with an empty response). Decoding `mp3_extra_urls` `share_link`
-  Base64 locally yields `https://pan.quark.cn/s/...` links with **Copy link** /
-  **Open** (and **Copy code** when a `pwd` is present), plus a **Song page**
-  shortcut for the external browser. A paste box at the bottom decodes `/dp/...`
-  or direct `pan.quark.cn/s/...` links offline. It never downloads audio, needs
-  no storage permissions and touches neither Room nor the library scanner.
+  a song opens `/music/{business_key}` once and reads `window.appData`. Decoding
+  `mp3_extra_urls` `share_link` Base64 locally yields `https://pan.quark.cn/s/...`
+  links with **Copy link** / **Open** (and **Copy code** when a `pwd` is present),
+  plus a **Song page** shortcut for the external browser. A paste box at the
+  bottom decodes `/dp/...` or direct `pan.quark.cn/s/...` links offline.
+  - **Direct download when there is no Quark link.** If a song has no Quark share
+    entry, the detail card offers **Download to this device**. The song page expands
+    in the WebView and the user completes gequbao's own download flow (its wait,
+    captcha, paid-song and daily-quota rules are left intact; the app only observes
+    the site's own `/member/common-play-url` response and final audio URL instead of
+    calling the API or bypassing verification). The downloaded audio is saved with
+    the default filename `Artist - Title.ext` (duplicates get ` (1)`, ` (2)`…), with
+    progress, cancel and a foreground notification (`DirectDownloadService`). The
+    destination is configurable in **Save downloads to**: the default `Music/Lilt`,
+    a visible library folder, an include-rule folder, or any folder chosen with the
+    system document picker (persisted SAF permission). Android 10+ writes through
+    MediaStore for local shared-storage folders with no new storage permission;
+    Android 8–9 reuses the existing `WRITE_EXTERNAL_STORAGE` permission or the SAF
+    tree. MediaStore indexing and a silent library scan make the track appear
+    automatically; files written outside the system media library (for example a
+    non-storage document provider) show a warning instead. Only HTTP(S) audio
+    responses are accepted, returned links are never persisted, `.lrc` files are
+    not written and the Room schema is unchanged.
 - **Settings.** The settings page keeps the newer single-page layout in the same
   visual language as the rest of the app: a search field across all settings,
   seven category capsules (Appearance, Playback & audio, Library & scan, Lyrics,
