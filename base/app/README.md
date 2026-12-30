@@ -317,6 +317,31 @@ Set `LILT_DATA_DIR` to use a different data folder.
 - **Stop after this song.** The now-playing panel has a one-shot **Stop after this song**
   button. It drops an already queued gapless track, pauses when the current song ends and
   keeps the queue in place; pressing prev/next or starting another context cancels it.
+- **Phone library over local Wi-Fi or phone hotspot.** The Android app can share its
+  read-only library to this PC from **Settings → Connect to computer → Start sharing**.
+  The PC discovers the phone on the same LAN and pairs with the 6-digit matching code shown
+  on the phone; the phone then displays the
+  paired computer and the PC stores a trusted-device credential so later sessions only
+  need the phone to start sharing again. A single SSE long connection carries library and
+  statistics change notifications plus heartbeats, while ordinary HTTP requests fetch
+  snapshots, covers, saved lyrics and whole audio files into a 1 GB LRU cache under the
+  app data folder; the current and next songs are prefetched and played through the
+  normal local audio engine, EQ, spectrum and gapless pipeline. Phone-library songs live
+  in a runtime-only queue that is never written to `state.json`, backups or the saved
+  queues page. Covers and lyrics come from the phone (its saved lyrics stay read-only);
+  playlist, favorite, tag-edit and delete controls are hidden for remote songs and local
+  queues never mix with the phone queue. Playback statistics are authoritative on the
+  phone: `play_started` and `play_counted` events (the latter uses the phone's play-count
+  threshold) are deduplicated by event id and retried from a persistent outbox, while
+  listening time is sent as cumulative millisecond checkpoints per play instance so even
+  a 1–2 second listen is credited, with sub-second remainders carried across tracks on
+  the phone. Reconnects use `POST /v1/session/resume`, exponential backoff and a fresh LAN
+  discovery; stopping sharing leaves already cached tracks playable and keeps unsynced
+  statistics for the next connection. Pairing credentials and the outbox live in
+  `lan.json`, the cache in `lan-cache/`, separate from library state and backups. No
+  account, internet relay, Webhook or PC listening port is involved; QR camera scanning is
+  intentionally left as an optional future addition (the 6-digit code is the supported
+  pairing path).
 - **Duplicate songs.** **Settings → Library → Duplicate songs** groups tracks with the same
   normalised title and artist and a length within two seconds (case, spaces and punctuation
   are ignored). Each group puts the highest-bitrate, then largest copy first and marks it

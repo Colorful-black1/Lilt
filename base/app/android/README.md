@@ -72,7 +72,7 @@ configure `signingConfigs` in `app/build.gradle.kts`.
 
 ## Put it on a phone
 
-1. Copy `app/Lilt-0.3.1-debug.apk` to the phone by USB or a local file transfer.
+1. Copy `app/Lilt-0.4.0-debug.apk` to the phone by USB or a local file transfer.
 2. Tap the file in the phone's file manager. If Android asks, allow that file manager to
    install unknown apps.
 3. Open Lilt and allow audio access. The first scan starts automatically in the background;
@@ -474,6 +474,27 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   memory, playback speed 0.50–3.00× with a one-tap reset to 1.00×, search, warm
   light/dark/black/day-night/system themes, six accents, and a switchable English/Chinese
   interface.
+- **Phone library sharing to Lilt on a PC (LAN only).** **Settings → Connect to computer**
+  starts a user-initiated foreground service (`connectedDevice` type, not the Android 15
+  time-limited `dataSync` type) with a Wi-Fi lock and a short partial wake lock so the
+  phone can stay locked while sharing. The phone embeds a Ktor CIO HTTP server on port
+  47823 and a UDP discovery responder on 47821, and displays a 6-digit matching code that
+  rotates every two minutes and after five failed attempts. A PC on the same Wi-Fi or
+  phone hotspot discovers it, pairs with the code, and then talks directly to the phone:
+  SSE `/v1/events` carries `ready`, `library.changed`, `stats.changed` and `session.bye`
+  plus a five-second `: ping` heartbeat; HTTP endpoints serve the visible read-only
+  library snapshot (songs with resolved tag overrides, playlists, favorites, stats),
+  covers, Room-saved lyrics and whole audio files from MediaStore, while
+  `POST /v1/playback-events` records `play_started`, `play_counted` and cumulative
+  millisecond `listen` checkpoints. PC playback is therefore counted in the phone's real
+  `history`, `song_state` and `listen_daily` data; a `playId → applied ms` ledger and a
+  bounded event-id set in SharedPreferences make retries idempotent, and sub-second
+  listening time is carried in Preferences until it reaches a whole Room second. No Room
+  schema change, no `.lrc` writes and no MediaStore edits are involved. One paired PC is
+  accepted at a time; paired credentials and the phone's LAN id live in
+  `lilt_lan_share`, while plain HTTP is intended only for a trusted home/hotspot LAN.
+  QR-code scanning is an optional future addition; the 6-digit code is the supported
+  pairing path.
 
 ## Deliberately not in this build
 
@@ -489,7 +510,12 @@ implemented.
 The manifest requests media reading, notifications, the media-playback foreground service,
 wake lock, `SYSTEM_ALERT_WINDOW` for floating lyrics and the automatic lock-screen player,
 and `INTERNET` plus `ACCESS_NETWORK_STATE` for the optional online lyrics feature. The
-overlay permission is optional, is only requested when the user turns the feature on, and
+phone-library sharing service additionally declares the `connectedDevice` foreground
+service with its prerequisite `CHANGE_NETWORK_STATE` / `CHANGE_WIFI_STATE` permissions;
+it only runs after the user taps **Start sharing**, is not started at boot, and keeps all
+pairing, library and transfer traffic on the local network. It uses no account and no
+cloud relay. The overlay permission is optional, is only requested when the user turns
+the feature on, and
 is never needed for playback. Online lyrics are optional and can be turned off in Settings;
 the app sends only the track title, artist, album and duration to NetEase, QQ Music or
 LRCLIB. It contains no advertising, analytics or crash-reporting SDK. Media3 also
