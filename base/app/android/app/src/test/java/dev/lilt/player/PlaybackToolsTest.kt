@@ -5,6 +5,7 @@ import dev.lilt.player.library.abLoopReady
 import dev.lilt.player.library.abLoopShouldJump
 import dev.lilt.player.library.miniPlayerNeighborIds
 import dev.lilt.player.library.miniSwipeDirection
+import dev.lilt.player.library.playNextInsertIndex
 import dev.lilt.player.library.projectPlaybackPosition
 import dev.lilt.player.library.stopAfterShouldStop
 import org.junit.Assert.assertEquals
@@ -62,6 +63,29 @@ class PlaybackToolsTest {
             miniPlayerNeighborIds(emptyList(), nextIndex = -1, previousIndex = -1, wrapNext = true)
                 .let { it.previousId to it.nextId },
         )
+    }
+
+    @Test
+    fun playNextInsertsAfterExistingPendingBlock() {
+        // Queue: P(current) A B. No pending block: insert right after P.
+        assertEquals(1, playNextInsertIndex(3, 0) { false })
+        // Queue: P X* Y* A B. Append after Y, before A/first normal item.
+        val pendingAfterCurrent = setOf(1, 2)
+        assertEquals(3, playNextInsertIndex(5, 0) { it in pendingAfterCurrent })
+        // Queue: P X* Y* A. Current is X*; append after Y.
+        assertEquals(3, playNextInsertIndex(4, 1) { it in pendingAfterCurrent })
+        // Queue: X* P Y* A. Pending marker before current is ignored, Y* is
+        // the contiguous block after P, so insert between Y* and A.
+        assertEquals(3, playNextInsertIndex(4, 1) { it == 0 || it == 2 })
+        // A non-pending item ends the block: append before it.
+        // Queue: P X* A B, inserting Z* yields P X* Z* A B (index 2).
+        assertEquals(2, playNextInsertIndex(5, 0) { it == 1 })
+        // At the tail of the queue, append at the end.
+        assertEquals(3, playNextInsertIndex(3, 2) { false })
+        assertEquals(3, playNextInsertIndex(3, 2) { it == 2 })
+        // Empty or invalid current index starts at the end (defensive).
+        assertEquals(0, playNextInsertIndex(0, -1) { false })
+        assertEquals(3, playNextInsertIndex(3, -1) { false })
     }
 
     @Test

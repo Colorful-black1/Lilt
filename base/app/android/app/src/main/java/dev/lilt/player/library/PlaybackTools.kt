@@ -1,5 +1,21 @@
 package dev.lilt.player.library
 
+/**
+ * Index where a new "Play next" item goes: after the current item and after a
+ * contiguous block of already-pending "Play next" items, so successive calls
+ * keep FIFO order instead of pushing the newest item to the front.
+ */
+fun playNextInsertIndex(
+    itemCount: Int,
+    currentIndex: Int,
+    isPendingPlayNext: (Int) -> Boolean,
+): Int {
+    if (itemCount <= 0 || currentIndex < 0) return itemCount.coerceAtLeast(0)
+    var index = (currentIndex + 1).coerceAtMost(itemCount)
+    while (index < itemCount && isPendingPlayNext(index)) index += 1
+    return index
+}
+
 /** Same strict ten-second boundary as the desktop previous button. */
 fun restartOnPrevious(positionMs: Long, alwaysPrevious: Boolean): Boolean =
     !alwaysPrevious && positionMs > 10_000L

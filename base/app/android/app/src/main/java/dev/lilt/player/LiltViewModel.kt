@@ -42,6 +42,7 @@ import dev.lilt.player.data.SearchHistoryEntity
 import dev.lilt.player.data.SettingsStore
 import dev.lilt.player.data.SongEntity
 import dev.lilt.player.data.songMediaItem
+import dev.lilt.player.data.playNextToken
 import dev.lilt.player.data.SongStateEntity
 import dev.lilt.player.library.DownloadDestination
 import dev.lilt.player.library.EQ_PRESETS
@@ -51,6 +52,7 @@ import dev.lilt.player.library.LyricsSource
 import dev.lilt.player.library.PreampMode
 import dev.lilt.player.library.ProviderStatus
 import dev.lilt.player.library.miniPlayerNeighborIds
+import dev.lilt.player.library.playNextInsertIndex
 import dev.lilt.player.library.presetNameFor
 import dev.lilt.player.library.queueStart
 import dev.lilt.player.playback.PlaybackService
@@ -301,13 +303,14 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             if (SystemClock.elapsedRealtime() >= queueSaveGuardUntil) {
                 saveActiveQueuePosition(force = true)
             }
-            if (playNextRestoresShuffle) {
-                // The queued-up song has started; put shuffle back the way the
-                // user had it.
-                playNextRestoresShuffle = false
-                controller?.let {
-                    it.shuffleModeEnabled = true
-                    publish(it)
+            controller?.let { player ->
+                prunePendingPlayNext(player)
+                if (playNextRestoresShuffle && pendingPlayNextTokens.isEmpty()) {
+                    // The whole inserted play-next block has been reached; put
+                    // shuffle back the way the user had it for what follows.
+                    playNextRestoresShuffle = false
+                    player.shuffleModeEnabled = true
+                    publish(player)
                 }
             }
         }
@@ -558,6 +561,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
         queueSaveGuardUntil = SystemClock.elapsedRealtime() + 1_500
         countedMediaId = -1L
         _stopAfterNotice.value = false
+        clearPlayNextState(player)
         queueIdsDirty = true
         player.setMediaItems(
             songs.map(::songMediaItem),
@@ -612,29 +616,64 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * True while a "play next" insert has temporarily turned shuffle off so the
-     * requested song really is next. Media3's default shuffle order places a
-     * newly added item at a random position, so the mode is dropped for exactly
-     * one transition and restored when that transition happens.
+     * requested block really plays in order. Media3's default shuffle order
+     * places newly added items at random positions, so shuffle is dropped until
+     * every pending play-next item has been reached, then restored.
      */
     private var playNextRestoresShuffle = false
+    private val pendingPlayNextTokens = mutableSetOf<String>()
+    private var playNextTokenSeq = 0L
+
+    private fun isPendingPlayNext(player: Player, index: Int): Boolean {
+        if (index !in 0 until player.mediaItemCount) return false
+        val token = player.getMediaItemAt(index).playNextToken() ?: return false
+        return token in pendingPlayNextTokens
+    }
+
+    /** Drops tokens that are no longer ahead of the current item. */
+    private fun prunePendingPlayNext(player: Player) {
+        if (pendingPlayNextTokens.isEmpty()) return
+        val current = player.currentMediaItemIndex
+        val ahead = HashSet<String>()
+        for (index in current + 1 until player.mediaItemCount) {
+            val token = player.getMediaItemAt(index).playNextToken() ?: continue
+            if (token in pendingPlayNextTokens) ahead += token
+        }
+        pendingPlayNextTokens.retainAll(ahead)
+    }
+
+    private fun clearPlayNextState(player: Player? = null) {
+        pendingPlayNextTokens.clear()
+        if (playNextRestoresShuffle) {
+            playNextRestoresShuffle = false
+            if (player != null) player.shuffleModeEnabled = true
+        }
+    }
 
     fun enqueueNext(song: SongEntity) {
         val player = controller ?: return
-        val item = songMediaItem(song)
         val index = player.currentMediaItemIndex
         if (player.mediaItemCount == 0 || index < 0) {
-            player.setMediaItem(item)
+            clearPlayNextState(player)
+            player.setMediaItem(songMediaItem(song))
             player.prepare()
             player.play()
             queueIdsDirty = true
             publish(player)
             return
         }
-        player.addMediaItem(index + 1, item)
         if (player.shuffleModeEnabled) {
             playNextRestoresShuffle = true
             player.shuffleModeEnabled = false
         }
+        val insertAt = playNextInsertIndex(
+            itemCount = player.mediaItemCount,
+            currentIndex = player.currentMediaItemIndex,
+            isPendingPlayNext = { at -> isPendingPlayNext(player, at) },
+        )
+        val token = "pn-${++playNextTokenSeq}"
+        pendingPlayNextTokens += token
+        player.addMediaItem(insertAt, songMediaItem(song, token))
         queueIdsDirty = true
         publish(player)
     }
@@ -896,6 +935,7 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
     fun cyclePlaybackMode() {
         val player = controller ?: return
         val next = playbackMode(shuffleState(player), player.repeatMode).next()
+        pendingPlayNextTokens.clear()
         playNextRestoresShuffle = false
         player.shuffleModeEnabled = next.shuffleEnabled
         player.repeatMode = next.effectiveRepeatMode
@@ -1280,6 +1320,8 @@ class LiltViewModel(application: Application) : AndroidViewModel(application) {
             pushEq()
         }
         controller?.let { player ->
+            pendingPlayNextTokens.clear()
+            playNextRestoresShuffle = false
             player.setPlaybackParameters(PlaybackParameters(settings.playbackSpeed.value))
             val mode = playbackMode(
                 settings.shuffle.value,
