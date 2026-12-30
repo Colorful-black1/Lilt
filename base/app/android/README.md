@@ -231,8 +231,11 @@ needs a release signing key and an `.aab` produced with `bundleRelease`.
   The top-bar queue button saves the current queue as a named queue, and the bottom **队列**
   quick action opens the live queue sheet (with its own **Manage queues** entry) instead of
   leaving the player; the third quick action is a **添加到** playlist picker, while the
-  bookmark entry moved to the overflow menu. **Play next** from any song menu queues a song
-  right behind the current one and works in shuffle too.
+  bookmark entry moved to the overflow menu. **Play next** from any song menu appends a song
+  to the end of the pending play-next block right behind the current track, so several
+  successive choices play in the order they were added before the normal queue resumes.
+  In shuffle mode the whole inserted block still plays in that order, and shuffle resumes
+  after the last inserted track starts.
 - **Immersive player motion and real spectrum.** The player and full-screen lyrics keep
   the current cover's colours for Classic, while the named theme packs supply their own
   light parchment / white paper / hazard / neon backdrop so the player reads as part of

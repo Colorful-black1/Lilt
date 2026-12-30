@@ -160,6 +160,11 @@ Set `LILT_DATA_DIR` to use a different data folder.
   ReplayGain tag application, the target's 0–4000 ms play/pause volume fades (250 ms
   steps) with its own quadratic curves, and a sleep timer with custom hours/minutes, N
   songs, the five-entry histories, "wait until the song ends" and "fade out the last song".
+- **FIFO Play next.** Choosing **Play next** appends the song to the end of the pending
+  block behind the current track instead of pushing it to the front, so several
+  successive choices play in the order they were added before the normal queue resumes.
+  Shuffle stays suspended until the whole inserted block has been reached, then resumes
+  for the remaining queue.
 - **Playback and window restore.** Shuffle and repeat are saved with the playback
   settings, so they survive a restart along with the active queue, song, position,
   volume and speed. The main window size/position, desktop-lyrics geometry and
