@@ -348,9 +348,10 @@ pub struct LiltApp {
     pub shuffle: bool,
     pub repeat: RepeatMode,
     pub pending_next: Option<usize>,
-    /// Queue index inserted by "Play next" that must be chosen before shuffle
-    /// resumes its normal order. Ephemeral like the active queue position.
-    forced_next: Option<usize>,
+    /// Number of consecutive "Play next" items queued right after the current
+    /// track. They play in insertion order before shuffle resumes. Ephemeral
+    /// like the active queue position, never part of the persisted state.
+    forced_next_remaining: usize,
     pub counted_current: bool,
     listen_mark: Instant,
     listen_position: f64,
@@ -597,7 +598,7 @@ impl LiltApp {
             shuffle: saved_shuffle,
             repeat: saved_repeat,
             pending_next: None,
-            forced_next: None,
+            forced_next_remaining: 0,
             counted_current: false,
             listen_mark: Instant::now(),
             listen_position: 0.0,
@@ -1780,7 +1781,9 @@ impl LiltApp {
         if auto && self.repeat == RepeatMode::One {
             return Some(current);
         }
-        if let Some(next) = forced_next_candidate(&mut self.forced_next, queue_len) {
+        if let Some(next) =
+            pending_play_next_index(&mut self.forced_next_remaining, current, queue_len)
+        {
             return Some(next);
         }
         if self.shuffle {
@@ -1831,6 +1834,7 @@ impl LiltApp {
             self.record_search(&searched);
         }
         self.clear_stop_after_current();
+        self.forced_next_remaining = 0;
         let existing: Vec<String> = keys
             .iter()
             .filter(|key| self.song_by_key(key).is_some())
@@ -1884,13 +1888,14 @@ impl LiltApp {
 
     pub fn play_active_queue_at(&mut self, index: usize) {
         self.clear_stop_after_current();
+        self.forced_next_remaining = 0;
         if self.active_queue().is_some() {
             self.start_index(index, 0.0);
         }
     }
 
     fn start_index(&mut self, index: usize, position: f64) {
-        self.forced_next = None;
+        let previous_index = self.active_queue().map(|queue| queue.index);
         let was_playing = self.playing;
         let Some(queue) = self.active_queue() else {
             return;
@@ -1907,6 +1912,10 @@ impl LiltApp {
         let duration = song.duration;
         let path = song.path.clone();
         let position = position.clamp(0.0, (duration - 0.15).max(0.0));
+        self.forced_next_remaining = match previous_index {
+            Some(previous) => consume_play_next(self.forced_next_remaining, previous, index),
+            None => 0,
+        };
         self.sync_shuffle_position(index, queue_len);
         self.current_key = Some(key.clone());
         self.pending_next = None;
@@ -2166,6 +2175,7 @@ impl LiltApp {
         }
         if self.state.settings.jump_queues {
             if let Some(next_queue) = self.next_queue_id() {
+                self.forced_next_remaining = 0;
                 self.state.active_queue = next_queue;
                 if let Some(q) = self.active_queue() {
                     if !q.songs.is_empty() {
@@ -2230,10 +2240,13 @@ impl LiltApp {
         let current = current.min(len - 1);
         if self.shuffle {
             let previous = self.shuffle_prev_index(current, len);
+            self.forced_next_remaining = 0;
             self.start_index(previous, 0.0);
         } else if current > 0 {
+            self.forced_next_remaining = 0;
             self.start_index(current - 1, 0.0);
         } else if self.repeat == RepeatMode::All {
+            self.forced_next_remaining = 0;
             self.start_index(len - 1, 0.0);
         } else {
             self.seek_to(0.0);
@@ -2830,12 +2843,16 @@ impl LiltApp {
             false
         };
         if let Some(index) = take_pending_transition(&mut self.pending_next, transition_started) {
+            let previous_index = self.active_queue().map(|queue| queue.index);
             if let Some(queue) = self.state.active_queue_mut() {
                 queue.index = index;
                 queue.position = 0.0;
                 queue.updated = now_secs();
             }
-            self.forced_next = None;
+            if let Some(previous) = previous_index {
+                self.forced_next_remaining =
+                    consume_play_next(self.forced_next_remaining, previous, index);
+            }
             let queue_len = self.active_queue().map(|q| q.songs.len()).unwrap_or(0);
             self.sync_shuffle_position(index, queue_len);
             if let Some(key) = self
@@ -2998,7 +3015,7 @@ impl LiltApp {
     }
 
     pub fn switch_queue(&mut self, id: u64, resume: bool) {
-        self.forced_next = None;
+        self.forced_next_remaining = 0;
         let old_position = self.position();
         if let Some(old) = self.state.active_queue_mut() {
             old.position = old_position;
@@ -3033,7 +3050,7 @@ impl LiltApp {
     }
 
     pub fn delete_queue(&mut self, id: u64) {
-        self.forced_next = None;
+        self.forced_next_remaining = 0;
         self.state.queues.retain(|q| q.id != id);
         if self.state.active_queue == id {
             self.state.active_queue = self.state.queues.first().map(|q| q.id).unwrap_or(0);
@@ -3132,7 +3149,7 @@ impl LiltApp {
             .active_queue()
             .is_some_and(|queue| queue.songs.get(queue.index).is_some_and(|item| item == key));
         if was_current {
-            self.forced_next = None;
+            self.forced_next_remaining = 0;
             self.pending_next = None;
             self.fade = None;
             self.ab_loop = None;
@@ -3145,6 +3162,7 @@ impl LiltApp {
         }
         self.songs.retain(|song| song.key != key);
         let active_next_index = remove_song_references(&mut self.state, key, active_was_current);
+        self.forced_next_remaining = 0;
         self.selected.remove(key);
         if delete_file {
             self.state.songs.remove(key);
@@ -3221,7 +3239,7 @@ impl LiltApp {
 
     pub fn remove_from_queue(&mut self, id: u64, key: &str) {
         if id == self.state.active_queue {
-            self.forced_next = None;
+            self.forced_next_remaining = 0;
         }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == id) {
             if let Some(pos) = queue.songs.iter().position(|k| k == key) {
@@ -3240,7 +3258,7 @@ impl LiltApp {
 
     pub fn move_in_queue(&mut self, id: u64, from: usize, to: usize) {
         if id == self.state.active_queue {
-            self.forced_next = None;
+            self.forced_next_remaining = 0;
         }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == id) {
             if from < queue.songs.len() {
@@ -3303,7 +3321,7 @@ impl LiltApp {
         let songs = playlist.songs.clone();
         let policy = self.state.settings.queue_conflict;
         if queue_id == self.state.active_queue {
-            self.forced_next = None;
+            self.forced_next_remaining = 0;
         }
         if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == queue_id) {
             match policy {
@@ -3330,9 +3348,10 @@ impl LiltApp {
         );
     }
 
-    /// Inserts a song right behind the current one and plays it next, matching
-    /// Android's "Play next". When there is no playable queue yet, starts
-    /// playing the song immediately instead.
+    /// Inserts a song at the end of the pending "Play next" block right behind
+    /// the current track, so repeated calls keep FIFO order before the normal
+    /// queue (and before shuffle resumes). When there is no playable queue yet,
+    /// starts playing the song immediately instead.
     pub fn play_next(&mut self, key: &str) -> bool {
         if self.song_by_key(key).is_none() {
             return false;
@@ -3341,17 +3360,19 @@ impl LiltApp {
             .active_queue()
             .map(|queue| (queue.songs.len(), queue.index));
         match active {
-            Some((len, _)) if len > 0 => {
+            Some((len, index)) if len > 0 => {
                 if self.pending_next.is_some() {
                     self.drop_queued_next();
                 }
-                let insert_at = {
+                let available = len.saturating_sub(index.saturating_add(1));
+                let pending = self.forced_next_remaining.min(available);
+                {
                     let Some(queue) = self.state.active_queue_mut() else {
                         return false;
                     };
-                    insert_after_current(queue, key.to_owned(), now_secs())
-                };
-                self.forced_next = Some(insert_at);
+                    insert_after_pending(queue, key.to_owned(), pending, now_secs());
+                }
+                self.forced_next_remaining = pending + 1;
                 self.dirty = true;
                 if self.playing && self.state.settings.gapless {
                     self.queue_next();
@@ -3366,7 +3387,7 @@ impl LiltApp {
                     queue.position = 0.0;
                     queue.updated = now_secs();
                 }
-                self.forced_next = None;
+                self.forced_next_remaining = 0;
                 self.dirty = true;
                 self.clear_stop_after_current();
                 self.start_index(0, 0.0);
@@ -3380,7 +3401,7 @@ impl LiltApp {
                     &default_name,
                     now_secs(),
                 );
-                self.forced_next = None;
+                self.forced_next_remaining = 0;
                 self.dirty = true;
                 self.clear_stop_after_current();
                 self.start_index(0, 0.0);
@@ -4357,6 +4378,7 @@ impl LiltApp {
     pub fn jump_to_bookmark(&mut self, key: &str, position: f64) {
         if let Some(queue) = self.active_queue() {
             if let Some(index) = queue.songs.iter().position(|k| k == key) {
+                self.forced_next_remaining = 0;
                 self.start_index(index, position);
                 return;
             }
@@ -4709,6 +4731,7 @@ impl LiltApp {
         self.fade = None;
         self.current_key = None;
         self.pending_next = None;
+        self.forced_next_remaining = 0;
         self.lyrics = None;
         self.lyrics_for = None;
         self.selected.clear();
@@ -5996,24 +6019,44 @@ fn record_recent_search(state: &mut Persisted, query: &str) -> bool {
     true
 }
 
-/// Inserts `key` right behind the queue's current position, leaving the
-/// playhead untouched and allowing duplicate entries. Returns the new index.
-fn insert_after_current(queue: &mut Queue, key: String, now: u64) -> usize {
-    let insert_at = queue.index.saturating_add(1).min(queue.songs.len());
+/// Inserts `key` at the end of the pending "Play next" block right behind the
+/// queue's current position, leaving the playhead untouched and allowing
+/// duplicate entries. Returns the new index.
+fn insert_after_pending(queue: &mut Queue, key: String, pending: usize, now: u64) -> usize {
+    let after_current = queue.index.saturating_add(1).min(queue.songs.len());
+    let insert_at = after_current.saturating_add(pending).min(queue.songs.len());
     queue.songs.insert(insert_at, key);
     queue.updated = now;
     insert_at
 }
 
-/// Peeks a pending "Play next" index while it is still in range and clears
-/// stale values so a removed/reordered queue cannot point past its end.
-fn forced_next_candidate(forced: &mut Option<usize>, queue_len: usize) -> Option<usize> {
-    let index = (*forced)?;
-    if index < queue_len {
-        Some(index)
+/// Peeks the next queued "Play next" item. The count is capped to the items
+/// actually available after `current`; once the end is reached a stale count
+/// is cleared so shuffle can resume normally.
+fn pending_play_next_index(
+    remaining: &mut usize,
+    current: usize,
+    queue_len: usize,
+) -> Option<usize> {
+    if *remaining == 0 {
+        return None;
+    }
+    let available = queue_len.saturating_sub(current.saturating_add(1));
+    if available == 0 {
+        *remaining = 0;
+        return None;
+    }
+    *remaining = (*remaining).min(available);
+    Some(current + 1)
+}
+
+/// Updates the pending count after moving from `from` to `to`. A forward step
+/// consumes one queued "Play next" item; any jump or restart clears the block.
+fn consume_play_next(remaining: usize, from: usize, to: usize) -> usize {
+    if remaining > 0 && to == from.saturating_add(1) {
+        remaining - 1
     } else {
-        *forced = None;
-        None
+        0
     }
 }
 
@@ -6804,43 +6847,61 @@ mod tests {
     }
 
     #[test]
-    fn insert_after_current_keeps_playhead_and_allows_duplicates() {
+    fn play_next_inserts_append_in_fifo_order_after_existing_block() {
         let mut queue = Queue {
             id: 1,
             name: "Active".to_owned(),
-            songs: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
-            index: 1,
+            songs: vec!["p".to_owned(), "a".to_owned(), "b".to_owned()],
+            index: 0,
             position: 12.5,
             updated: 1,
         };
-        let inserted = insert_after_current(&mut queue, "b".to_owned(), 99);
-        assert_eq!(inserted, 2);
-        assert_eq!(
-            queue.songs,
-            vec!["a", "b", "b", "c"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        );
-        assert_eq!(queue.index, 1);
+        // First play-next: right after P.
+        assert_eq!(insert_after_pending(&mut queue, "x".to_owned(), 0, 99), 1);
+        // Second and third append after X, keeping FIFO order.
+        assert_eq!(insert_after_pending(&mut queue, "y".to_owned(), 1, 100), 2);
+        assert_eq!(insert_after_pending(&mut queue, "z".to_owned(), 2, 101), 3);
+        assert_eq!(queue.songs, vec!["p", "x", "y", "z", "a", "b"]);
+        assert_eq!(queue.index, 0);
         assert_eq!(queue.position, 12.5);
-        assert_eq!(queue.updated, 99);
+        assert_eq!(queue.updated, 101);
+        // Duplicate entries are allowed and still append at the block's end.
+        assert_eq!(insert_after_pending(&mut queue, "x".to_owned(), 3, 102), 4);
+        assert_eq!(queue.songs, vec!["p", "x", "y", "z", "x", "a", "b"]);
 
-        queue.index = 3;
-        let last = insert_after_current(&mut queue, "d".to_owned(), 100);
-        assert_eq!(last, 4);
-        assert_eq!(queue.songs.last().map(String::as_str), Some("d"));
-        assert_eq!(queue.index, 3);
+        // Once the playhead reaches X (remaining Y Z X), a new item still
+        // appends after the whole pending block.
+        queue.index = 1;
+        assert_eq!(insert_after_pending(&mut queue, "w".to_owned(), 3, 103), 5);
+        assert_eq!(queue.songs, vec!["p", "x", "y", "z", "x", "w", "a", "b"]);
+        assert_eq!(queue.index, 1);
     }
 
     #[test]
-    fn forced_next_candidate_clears_stale_indexes() {
-        let mut forced = Some(2);
-        assert_eq!(forced_next_candidate(&mut forced, 3), Some(2));
-        assert_eq!(forced, Some(2));
-        assert_eq!(forced_next_candidate(&mut forced, 2), None);
-        assert_eq!(forced, None);
-        assert_eq!(forced_next_candidate(&mut None, 4), None);
+    fn pending_play_next_candidate_stays_linear_and_clears_at_end() {
+        let mut remaining = 2;
+        assert_eq!(pending_play_next_index(&mut remaining, 0, 4), Some(1));
+        assert_eq!(remaining, 2);
+        // Counts beyond the available tail are capped instead of overflowing.
+        let mut stale = 5;
+        assert_eq!(pending_play_next_index(&mut stale, 1, 4), Some(2));
+        assert_eq!(stale, 2);
+        assert_eq!(pending_play_next_index(&mut stale, 3, 4), None);
+        assert_eq!(stale, 0);
+        let mut none = 0;
+        assert_eq!(pending_play_next_index(&mut none, 0, 4), None);
+    }
+
+    #[test]
+    fn consume_play_next_only_advances_on_forward_steps() {
+        assert_eq!(consume_play_next(3, 0, 1), 2);
+        assert_eq!(consume_play_next(2, 1, 2), 1);
+        assert_eq!(consume_play_next(1, 2, 3), 0);
+        // Jumping elsewhere, restarting, or going back clears the block.
+        assert_eq!(consume_play_next(2, 0, 2), 0);
+        assert_eq!(consume_play_next(2, 2, 2), 0);
+        assert_eq!(consume_play_next(2, 2, 1), 0);
+        assert_eq!(consume_play_next(0, 0, 1), 0);
     }
 
     #[test]
