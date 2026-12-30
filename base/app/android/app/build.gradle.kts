@@ -22,8 +22,8 @@ android {
         applicationId = "dev.lilt.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.3.1"
+        versionCode = 11
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -101,6 +101,10 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.1")
     ksp("androidx.room:room-compiler:2.7.1")
     implementation("androidx.profileinstaller:profileinstaller:1.4.0")
+
+    // Local-only phone-to-PC library sharing: embedded HTTP/SSE server.
+    implementation("io.ktor:ktor-server-core:3.1.3")
+    implementation("io.ktor:ktor-server-cio:3.1.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

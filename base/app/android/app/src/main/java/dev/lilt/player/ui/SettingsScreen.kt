@@ -178,6 +178,7 @@ private class R1SettingsSnapshot(
     val onOpenMissingFiles: () -> Unit,
     val onOpenDuplicates: () -> Unit,
     val onOpenEqualizer: () -> Unit,
+    val onOpenLanShare: () -> Unit,
     val onPickWallpaper: () -> Unit,
     val onExportBackup: () -> Unit,
     val onRestoreBackupClick: () -> Unit,
@@ -200,6 +201,7 @@ fun SettingsScreen(
     onOpenDuplicates: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenLanShare: () -> Unit = {},
     initialCategory: String? = null,
 ) {
     val theme by vm.theme.collectAsStateWithLifecycle()
@@ -347,7 +349,7 @@ fun SettingsScreen(
     val appVersionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.3.1" }
+        }.getOrNull().orEmpty().ifBlank { "0.4.0" }
     }
 
     val snapshot = R1SettingsSnapshot(
@@ -395,6 +397,7 @@ fun SettingsScreen(
         onOpenMissingFiles = onOpenMissingFiles,
         onOpenDuplicates = onOpenDuplicates,
         onOpenEqualizer = onOpenEqualizer,
+        onOpenLanShare = onOpenLanShare,
         onPickWallpaper = { wallpaperPicker.launch("image/*") },
         onExportBackup = {
             if (!backupBusy) {
@@ -1916,6 +1919,33 @@ private fun dataGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1Setting
         )
     }
 
+    val lanTitle = t("Connect to computer", "连接电脑")
+    val lanSub = t(
+        "Share this phone's library with Lilt on the same Wi-Fi or hotspot",
+        "在同一 Wi-Fi 或手机热点下把本机曲库共享给电脑版 Lilt",
+    )
+    groups.add(
+        R1SettingGroupSpec(
+            id = "data_lan",
+            title = t("Phone library sharing", "手机曲库共享"),
+            items = listOf(
+                R1SettingItemSpec(
+                    id = "connect_computer",
+                    title = lanTitle,
+                    subtitle = lanSub,
+                    searchExtra = "connect computer lan wifi hotspot share library sse pairing 连接电脑 局域网 共享 曲库 热点 匹配码 电脑",
+                    content = {
+                        R1LinkRow(
+                            title = lanTitle,
+                            sub = lanSub,
+                            onClick = s.onOpenLanShare,
+                        )
+                    },
+                ),
+            ),
+        ),
+    )
+
     val exportTitle = t("Export backup", "导出备份")
     val exportSub = t("JSON backup of playlists, queues, tags & settings", "导出歌单、队列、标签与设置 JSON")
     val restoreTitle = t("Restore backup", "恢复备份")
@@ -2150,10 +2180,10 @@ private fun aboutGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1Settin
                     id = "privacy_network",
                     title = privacyTitle,
                     subtitle = t(
-                        "Local by default · online lyrics · Quark finder · update check",
-                        "默认本地 · 在线歌词 · 夸克在线找歌 · 检查更新",
+                        "Local by default · online lyrics · Quark finder · LAN sharing · update check",
+                        "默认本地 · 在线歌词 · 夸克在线找歌 · 局域网共享 · 检查更新",
                     ),
-                    searchExtra = "privacy network online lyrics quark gequbao update 隐私 联网 本地 在线歌词 夸克 歌曲宝 更新",
+                    searchExtra = "privacy network online lyrics quark gequbao lan wifi hotspot share 隐私 联网 本地 在线歌词 夸克 歌曲宝 局域网 手机曲库 共享 更新",
                     content = {
                         val colorScheme = MaterialTheme.colorScheme
                         Column(
@@ -2179,7 +2209,7 @@ private fun aboutGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1Settin
                                 color = colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                t("When network is used:", "会联网的三个明确入口："),
+                                t("When network is used:", "会使用网络的明确入口："),
                                 fontSize = 12.5.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2207,6 +2237,15 @@ private fun aboutGroups(vm: LiltViewModel, s: R1SettingsSnapshot): List<R1Settin
                                 "3. " + t(
                                     "Update check: only when you tap \"Check for updates\".",
                                     "检查更新：仅在手动点击「检查更新」时。",
+                                ),
+                                fontSize = 12.5.sp,
+                                lineHeight = 19.sp,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "4. " + t(
+                                    "Phone library sharing: only after you start sharing; the PC talks to this phone directly over the local Wi-Fi/hotspot and no data goes to the internet.",
+                                    "连接电脑 / 手机曲库共享：仅在你手动开启共享后，电脑通过本地 Wi-Fi 或手机热点直接访问本机；不经过互联网，也不会上传到云端。",
                                 ),
                                 fontSize = 12.5.sp,
                                 lineHeight = 19.sp,

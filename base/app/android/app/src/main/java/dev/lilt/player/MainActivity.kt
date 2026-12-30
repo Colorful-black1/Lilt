@@ -84,6 +84,7 @@ import dev.lilt.player.ui.ArtistDetailScreen
 import dev.lilt.player.ui.DeleteSongDialog
 import dev.lilt.player.ui.DuplicatesScreen
 import dev.lilt.player.ui.HomeScreen
+import dev.lilt.player.ui.LanShareScreen
 import dev.lilt.player.ui.LiltMotion
 import dev.lilt.player.ui.LiltTheme
 import dev.lilt.player.ui.LiltThemeBackground
@@ -554,7 +555,11 @@ private fun LiltNavHost(vm: LiltViewModel, nav: NavHostController) {
                 onOpenDuplicates = { nav.navigate("duplicates") },
                 onOpenAbout = { nav.navigate("about") },
                 onOpenEqualizer = { nav.navigate("equalizer") },
+                onOpenLanShare = { nav.navigate("lan-share") },
             )
+        }
+        composable("lan-share") {
+            LanShareScreen(onBack = { nav.popBackStack() })
         }
         composable("missing") {
             MissingFilesScreen(vm, onBack = { nav.popBackStack() })

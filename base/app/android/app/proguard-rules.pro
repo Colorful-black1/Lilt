@@ -9,3 +9,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# Ktor's debugger detector references JVM-only management classes that do not
+# exist on Android; the detector is unused by the embedded LAN server.
+-dontwarn java.lang.management.**
+-dontwarn io.ktor.util.debug.**

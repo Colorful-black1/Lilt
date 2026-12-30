@@ -97,6 +97,29 @@ class MusicRepository(
 
     suspend fun song(id: Long): SongEntity? = music.song(id)
 
+    /**
+     * Visible library snapshot for LAN sharing. Uses the same tag overrides and
+     * folder rules as the in-app list, and never alters Room state.
+     */
+    suspend fun lanVisibleSongs(): List<SongEntity> = withContext(Dispatchers.IO) {
+        val overrides = tagOverrides.all().associateBy { it.mediaId }
+        filterSongs(
+            music.allSongs().withTagOverrides(overrides),
+            music.rules(),
+            settings.includeOnly.value,
+        )
+    }
+
+    suspend fun lanPlaylists(): List<Pair<PlaylistEntity, List<Long>>> =
+        withContext(Dispatchers.IO) {
+            val songs = playlists.allPlaylistSongs().groupBy { it.playlistId }
+            playlists.allPlaylists().map { playlist ->
+                playlist to songs[playlist.id].orEmpty()
+                    .sortedBy { it.position }
+                    .map { it.mediaId }
+            }
+        }
+
     suspend fun songWithTags(id: Long): SongEntity? = withContext(Dispatchers.IO) {
         music.song(id)?.withTagOverride(tagOverrides.get(id))
     }
@@ -576,6 +599,22 @@ class MusicRepository(
 
     suspend fun recordHistory(mediaId: Long) = withContext(Dispatchers.IO) {
         music.addHistory(HistoryEntity(mediaId = mediaId, playedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun recordHistoryAt(mediaId: Long, playedAt: Long) = withContext(Dispatchers.IO) {
+        music.addHistory(HistoryEntity(mediaId = mediaId, playedAt = playedAt.coerceAtLeast(1L)))
+    }
+
+    suspend fun recordPlayedAt(mediaId: Long, playedAt: Long) = withContext(Dispatchers.IO) {
+        val at = playedAt.coerceAtLeast(1L)
+        db.withTransaction {
+            val current = songStates.state(mediaId)
+            val next = (current ?: SongStateEntity(mediaId = mediaId)).copy(
+                playCount = (current?.playCount ?: 0) + 1,
+                lastPlayedAt = maxOf(current?.lastPlayedAt ?: 0L, at),
+            )
+            songStates.upsert(next)
+        }
     }
 
     suspend fun recordPlayed(mediaId: Long) = withContext(Dispatchers.IO) {
