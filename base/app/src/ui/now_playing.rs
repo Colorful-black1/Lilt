@@ -860,34 +860,36 @@ fn left_column(
     ui.add_space(if compact { 4.0 } else { 9.0 });
     ui.horizontal(|ui| {
         if let Some(song) = current {
-            if icons::icon_button_toggle(
-                ui,
-                Icon::Heart,
-                30.0 * text_scale,
-                if song.favorite {
-                    FAVORITE_RED
-                } else {
-                    with_alpha(ink, 150)
-                },
-                with_alpha(ink, 18),
-                app.t("Favorite", "收藏"),
-                song.favorite,
-            )
-            .clicked()
-            {
-                *toggle_fav = true;
-            }
-            if icons::icon_button(
-                ui,
-                Icon::PlaylistAdd,
-                30.0 * text_scale,
-                with_alpha(ink, 175),
-                with_alpha(ink, 18),
-                app.t("Add to playlist", "加入歌单"),
-            )
-            .clicked()
-            {
-                *open_playlist = true;
+            if !app.is_remote_key(&song.key) {
+                if icons::icon_button_toggle(
+                    ui,
+                    Icon::Heart,
+                    30.0 * text_scale,
+                    if song.favorite {
+                        FAVORITE_RED
+                    } else {
+                        with_alpha(ink, 150)
+                    },
+                    with_alpha(ink, 18),
+                    app.t("Favorite", "收藏"),
+                    song.favorite,
+                )
+                .clicked()
+                {
+                    *toggle_fav = true;
+                }
+                if icons::icon_button(
+                    ui,
+                    Icon::PlaylistAdd,
+                    30.0 * text_scale,
+                    with_alpha(ink, 175),
+                    with_alpha(ink, 18),
+                    app.t("Add to playlist", "加入歌单"),
+                )
+                .clicked()
+                {
+                    *open_playlist = true;
+                }
             }
         }
         let queue_tooltip = if app.queue_drawer {
@@ -1086,7 +1088,12 @@ fn compact_header(
     // Quick actions hug the right edge, like the row under the wide cover.
     let action = 30.0;
     let gap = 6.0;
-    let action_count = if current.is_some() { 5.0 } else { 3.0 };
+    let remote_song = current.is_some_and(|song| app.is_remote_key(&song.key));
+    let action_count = if current.is_some() && !remote_song {
+        5.0
+    } else {
+        3.0
+    };
     let actions_w = action_count * action + (action_count - 1.0) * gap;
     let text_w = (width - 32.0 - 14.0 - cover - 14.0 - actions_w - 12.0).max(140.0);
 
@@ -1219,46 +1226,48 @@ fn compact_header(
             actions.queue = true;
         }
         if let Some(song) = current {
-            if icons::icon_button(
-                ui,
-                Icon::PlaylistAdd,
-                action,
-                with_alpha(ink, 175),
-                with_alpha(ink, 18),
-                app.t("Add to playlist", "加入歌单"),
-            )
-            .clicked()
-            {
-                actions.playlist = true;
-            }
-            if icons::icon_button_toggle(
-                ui,
-                Icon::Heart,
-                action,
-                if song.favorite {
-                    FAVORITE_RED
-                } else {
-                    with_alpha(ink, 150)
-                },
-                with_alpha(ink, 18),
-                app.t("Favorite", "收藏"),
-                song.favorite,
-            )
-            .clicked()
-            {
-                actions.favorite = true;
-            }
-            if icons::icon_button(
-                ui,
-                Icon::Trash,
-                action,
-                with_alpha(app.palette.danger, 190),
-                with_alpha(ink, 18),
-                app.t("Delete", "删除"),
-            )
-            .clicked()
-            {
-                actions.delete = true;
+            if !app.is_remote_key(&song.key) {
+                if icons::icon_button(
+                    ui,
+                    Icon::PlaylistAdd,
+                    action,
+                    with_alpha(ink, 175),
+                    with_alpha(ink, 18),
+                    app.t("Add to playlist", "加入歌单"),
+                )
+                .clicked()
+                {
+                    actions.playlist = true;
+                }
+                if icons::icon_button_toggle(
+                    ui,
+                    Icon::Heart,
+                    action,
+                    if song.favorite {
+                        FAVORITE_RED
+                    } else {
+                        with_alpha(ink, 150)
+                    },
+                    with_alpha(ink, 18),
+                    app.t("Favorite", "收藏"),
+                    song.favorite,
+                )
+                .clicked()
+                {
+                    actions.favorite = true;
+                }
+                if icons::icon_button(
+                    ui,
+                    Icon::Trash,
+                    action,
+                    with_alpha(app.palette.danger, 190),
+                    with_alpha(ink, 18),
+                    app.t("Delete", "删除"),
+                )
+                .clicked()
+                {
+                    actions.delete = true;
+                }
             }
         }
     });
@@ -1325,19 +1334,21 @@ fn right_pane(
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if *show_lyrics {
-                if icons::icon_button(
-                    ui,
-                    Icon::Edit,
-                    28.0,
-                    with_alpha(ink, 175),
-                    with_alpha(ink, 18),
-                    app.t("Edit lyrics", "编辑歌词"),
-                )
-                .clicked()
+                let remote_lyrics = current.is_some_and(|song| app.is_remote_key(&song.key));
+                if !remote_lyrics
+                    && icons::icon_button(
+                        ui,
+                        Icon::Edit,
+                        28.0,
+                        with_alpha(ink, 175),
+                        with_alpha(ink, 18),
+                        app.t("Edit lyrics", "编辑歌词"),
+                    )
+                    .clicked()
                 {
                     *open_lyrics_editor = true;
                 }
-                if app.state.settings.online_lyrics && current.is_some() {
+                if !remote_lyrics && app.state.settings.online_lyrics && current.is_some() {
                     let searching = current
                         .map(|song| app.lyrics_inflight.contains(&song.key))
                         .unwrap_or(false);
@@ -1607,11 +1618,15 @@ fn right_pane(
 fn quality_chip(ui: &mut Ui, theme: &PlayerTheme, current: Option<&Song>, playing: bool, now: f32) {
     let label = current
         .map(|song| {
-            format!(
-                "{:.1} kHz · {} kb/s",
-                song.sample_rate as f32 / 1000.0,
-                song.bitrate
-            )
+            if song.sample_rate == 0 {
+                "PHONE · LAN".to_owned()
+            } else {
+                format!(
+                    "{:.1} kHz · {} kb/s",
+                    song.sample_rate as f32 / 1000.0,
+                    song.bitrate
+                )
+            }
         })
         .unwrap_or_else(|| "LOCAL · LOSSLESS".to_owned());
     let galley =
@@ -1931,18 +1946,35 @@ fn empty_lyrics(
             }
         }
         LyricsStatus::Idle => {
-            ui.label(
-                RichText::new(app.t(
-                    "No lyrics found for this track. Add a .lrc file to the Lyrics subfolder or write them here.",
-                    "这首歌没有歌词。可以把 .lrc 文件放进 Lyrics 子目录，或直接编辑。",
-                ))
-                .size(12.0)
-                .color(ink_muted),
-            );
-            online_actions(ui, app, op, false, actions);
+            let remote_song = app
+                .current_song()
+                .is_some_and(|song| app.is_remote_key(&song.key));
+            if remote_song {
+                ui.label(
+                    RichText::new(app.t(
+                        "No lyrics are saved for this song on the phone.",
+                        "手机上没有保存这首歌的歌词。",
+                    ))
+                    .size(12.0)
+                    .color(ink_muted),
+                );
+            } else {
+                ui.label(
+                    RichText::new(app.t(
+                        "No lyrics found for this track. Add a .lrc file to the Lyrics subfolder or write them here.",
+                        "这首歌没有歌词。可以把 .lrc 文件放进 Lyrics 子目录，或直接编辑。",
+                    ))
+                    .size(12.0)
+                    .color(ink_muted),
+                );
+                online_actions(ui, app, op, false, actions);
+            }
         }
     }
-    if !app.state.settings.online_lyrics {
+    let remote_song = app
+        .current_song()
+        .is_some_and(|song| app.is_remote_key(&song.key));
+    if !remote_song && !app.state.settings.online_lyrics {
         ui.add_space(4.0);
         ui.label(
             RichText::new(app.t(

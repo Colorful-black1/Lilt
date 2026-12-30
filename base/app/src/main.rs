@@ -9,6 +9,7 @@ mod duplicates;
 mod i18n;
 mod icon;
 mod icons;
+mod lan;
 mod library;
 mod library_watch;
 mod lyrics_fetch;

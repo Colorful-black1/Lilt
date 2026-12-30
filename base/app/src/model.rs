@@ -1231,6 +1231,7 @@ pub enum Page {
     Recent,
     History,
     Bookmarks,
+    PhoneLibrary,
     Equalizer,
     Settings,
 }

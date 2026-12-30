@@ -3,6 +3,7 @@ use crate::backup;
 use crate::desktop::{self, DesktopAction, DesktopIntegration, MediaInfo};
 use crate::duplicates;
 use crate::i18n::tr;
+use crate::lan::{LanEvent, LibrarySnapshot, OutboxEvent, RemoteSong, StatsSnapshot};
 use crate::library;
 use crate::lyrics_fetch::{
     self, FetchCache, FetchCommand, FetchEvent, LyricsCandidate, LyricsFetcher, LyricsSearchHit,
@@ -16,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, RwLock};
+use std::thread;
 use std::time::{Duration, Instant};
 
 /// How long file-system events are collected before one background rescan.
@@ -274,6 +276,18 @@ pub struct AbLoop {
 }
 
 #[derive(Clone, Debug)]
+pub enum LanMediaFetch {
+    Cover {
+        media_id: u64,
+        result: Result<Vec<u8>, String>,
+    },
+    Lyrics {
+        key: String,
+        result: Result<crate::lan::LyricsPayload, String>,
+    },
+}
+
+#[derive(Clone, Debug)]
 pub struct MissingFile {
     pub key: String,
     pub title: String,
@@ -357,6 +371,29 @@ pub struct LiltApp {
     listen_position: f64,
     listen_key: Option<String>,
     listen_pending: f64,
+    /// Phone-library (LAN) state. Remote songs live in a runtime-only map and
+    /// never enter the scanned library, backups or saved queues.
+    pub lan: crate::lan::LanController,
+    pub lan_songs: HashMap<String, Song>,
+    pub lan_pending_media: Option<u64>,
+    pub lan_play_id: Option<String>,
+    pub lan_play_media: Option<u64>,
+    pub lan_play_listened_ms: f64,
+    pub lan_last_checkpoint: Instant,
+    pub lan_lyrics_cache: HashMap<String, Option<(String, i64)>>,
+    pub lan_lyrics_inflight: HashSet<String>,
+    pub lan_lyrics_offset: HashMap<String, i64>,
+    pub lan_remote_meta: HashMap<u64, crate::lan::RemoteSong>,
+    pub lan_cover_inflight: HashSet<u64>,
+    pub lan_tab: usize,
+    pub lan_query: String,
+    pub lan_pair_target: Option<crate::lan::DiscoveredPhone>,
+    pub lan_pair_code: String,
+    pub lan_playlist_view: Option<u64>,
+    pub lan_album_view: Option<String>,
+    pub lan_artist_view: Option<String>,
+    lan_media_tx: std::sync::mpsc::Sender<LanMediaFetch>,
+    lan_media_rx: std::sync::mpsc::Receiver<LanMediaFetch>,
     pub ab_loop: Option<AbLoop>,
     /// One-shot "pause at the end of the current track" flag.
     pub stop_after_current: bool,
@@ -537,6 +574,7 @@ impl LiltApp {
             "playlists" => Page::Playlists,
             "songs" => Page::Songs,
             "favorites" => Page::Favorites,
+            "phone" => Page::PhoneLibrary,
             _ => Page::Folders,
         };
         let initial_settings_tab = match std::env::var("LILT_SETTINGS_TAB")
@@ -553,6 +591,7 @@ impl LiltApp {
 
         let saved_shuffle = state.settings.shuffle;
         let saved_repeat = state.settings.repeat;
+        let (media_tx, media_rx) = std::sync::mpsc::channel();
         let mut app = Self {
             state,
             songs: Vec::new(),
@@ -604,6 +643,27 @@ impl LiltApp {
             listen_position: 0.0,
             listen_key: None,
             listen_pending: 0.0,
+            lan: crate::lan::LanController::new(),
+            lan_songs: HashMap::new(),
+            lan_pending_media: None,
+            lan_play_id: None,
+            lan_play_media: None,
+            lan_play_listened_ms: 0.0,
+            lan_last_checkpoint: Instant::now(),
+            lan_lyrics_cache: HashMap::new(),
+            lan_lyrics_inflight: HashSet::new(),
+            lan_lyrics_offset: HashMap::new(),
+            lan_remote_meta: HashMap::new(),
+            lan_cover_inflight: HashSet::new(),
+            lan_tab: 0,
+            lan_query: String::new(),
+            lan_pair_target: None,
+            lan_pair_code: String::new(),
+            lan_playlist_view: None,
+            lan_album_view: None,
+            lan_artist_view: None,
+            lan_media_tx: media_tx,
+            lan_media_rx: media_rx,
             ab_loop: None,
             stop_after_current: false,
             lyrics: None,
@@ -708,6 +768,7 @@ impl LiltApp {
                 "queues" => Page::Queues,
                 "equalizer" => Page::Equalizer,
                 "settings" => Page::Settings,
+                "phone" => Page::PhoneLibrary,
                 "bookmarks" => Page::Bookmarks,
                 "most" => Page::MostPlayed,
                 "history" => Page::History,
@@ -717,6 +778,12 @@ impl LiltApp {
             if start == "now" {
                 app.now_playing = true;
             }
+        }
+        if let Ok(code) = std::env::var("LILT_LAN_PAIR_CODE") {
+            let host =
+                std::env::var("LILT_LAN_PAIR_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned());
+            app.page = Page::PhoneLibrary;
+            app.lan.pair_manual(&host, 47823, &code);
         }
         app
     }
@@ -1553,10 +1620,664 @@ impl LiltApp {
     }
 
     pub fn song_by_key(&self, key: &str) -> Option<&Song> {
+        if let Some(song) = self.lan_songs.get(key) {
+            return Some(song);
+        }
         self.song_index
             .get(key)
             .and_then(|index| self.songs.get(*index))
             .filter(|song| song.key == key)
+    }
+
+    pub fn is_remote_key(&self, key: &str) -> bool {
+        key.starts_with(crate::lan::LAN_KEY_PREFIX)
+    }
+
+    pub fn key_media_id(key: &str) -> Option<u64> {
+        key.strip_prefix(crate::lan::LAN_KEY_PREFIX)?
+            .rsplit_once(':')?
+            .1
+            .parse()
+            .ok()
+    }
+
+    pub fn remote_media_id(&self, key: &str) -> Option<u64> {
+        Self::key_media_id(key)
+    }
+
+    pub fn remote_phone_id<'a>(&self, key: &'a str) -> Option<&'a str> {
+        let rest = key.strip_prefix(crate::lan::LAN_KEY_PREFIX)?;
+        rest.rsplit_once(':').map(|(phone, _)| phone)
+    }
+
+    fn lan_key(phone_id: &str, media_id: u64) -> String {
+        format!("{}{phone_id}:{media_id}", crate::lan::LAN_KEY_PREFIX)
+    }
+
+    fn remote_to_song(key: &str, remote: &RemoteSong, path: Option<PathBuf>) -> Song {
+        let extension = Path::new(&remote.display_name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("audio")
+            .to_ascii_lowercase();
+        Song {
+            key: key.to_owned(),
+            path: path.unwrap_or_default(),
+            title: remote.title.clone(),
+            artist: remote.artist.clone(),
+            album: remote.album.clone(),
+            album_artist: remote.artist.clone(),
+            genre: String::new(),
+            year: if remote.year > 0 {
+                remote.year.to_string()
+            } else {
+                String::new()
+            },
+            track: remote.track,
+            disc: 0,
+            duration: remote.duration_secs(),
+            sample_rate: 0,
+            channels: 0,
+            bitrate: 0,
+            format: extension,
+            size: remote.size,
+            modified: remote.date_added / 1000,
+            added: remote.date_added / 1000,
+            favorite: remote.favorite,
+            favorite_at: remote.favorite_at / 1000,
+            play_count: remote.play_count,
+            last_played: (remote.last_played_at > 0).then_some(remote.last_played_at / 1000),
+            last_position: 0.0,
+            lyrics_override: None,
+            lyrics_source: LyricsSource::Local,
+            lyrics_provider: String::new(),
+            lyrics_autofetch: false,
+            cover_path: None,
+            replay_gain: None,
+            bookmarks: Vec::new(),
+        }
+    }
+
+    fn lan_apply_library(&mut self, snapshot: LibrarySnapshot) {
+        let Some(phone_id) = self
+            .lan
+            .ui
+            .paired
+            .as_ref()
+            .map(|phone| phone.phone_id.clone())
+            .or_else(|| (!snapshot.phone_id.is_empty()).then(|| snapshot.phone_id.clone()))
+        else {
+            return;
+        };
+        let old_current = self.current_key.clone();
+        let mut new_songs = HashMap::new();
+        let mut new_meta = HashMap::new();
+        for remote in &snapshot.songs {
+            let key = Self::lan_key(&phone_id, remote.id);
+            let cached = self.lan.cached_file_now(&phone_id, remote);
+            new_songs.insert(key.clone(), Self::remote_to_song(&key, remote, cached));
+            new_meta.insert(remote.id, remote.clone());
+        }
+        // Keep the currently playing remote track alive even if it was just
+        // removed from the phone library; the cached file can finish.
+        if let Some(current) = old_current.as_ref().filter(|key| self.is_remote_key(key)) {
+            if !new_songs.contains_key(current) {
+                if let Some(old) = self.lan_songs.get(current).cloned() {
+                    new_songs.insert(current.clone(), old);
+                }
+            }
+        }
+        self.lan_songs = new_songs;
+        self.lan_remote_meta = new_meta;
+        // Apply current phone statistics to runtime songs.
+        if let Some(stats) = self.lan.ui.stats.clone() {
+            self.lan_apply_stats(&stats);
+        }
+        // Prune the runtime-only LAN queue of songs that vanished from the
+        // phone, preserving the current track if it is still cached.
+        let current = self.current_key.clone();
+        if let Some(queue) = self
+            .state
+            .queues
+            .iter_mut()
+            .find(|queue| queue.id == crate::lan::LAN_QUEUE_ID)
+        {
+            let before = queue.index;
+            let mut index = 0usize;
+            let mut songs = Vec::with_capacity(queue.songs.len());
+            for (position, key) in queue.songs.iter().enumerate() {
+                if self.lan_songs.contains_key(key) || Some(key) == current.as_ref() {
+                    if position < before {
+                        index += 1;
+                    }
+                    songs.push(key.clone());
+                }
+            }
+            queue.songs = songs;
+            queue.index = index.min(queue.songs.len().saturating_sub(1));
+            queue.updated = now_secs();
+        }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+        self.now_playing_media_key = None;
+        self.queue_scroll_to_current = true;
+    }
+
+    fn lan_apply_stats(&mut self, stats: &StatsSnapshot) {
+        if self.lan_songs.is_empty() {
+            return;
+        }
+        for state in &stats.states {
+            for song in self.lan_songs.values_mut() {
+                if Self::key_media_id(&song.key) == Some(state.id) {
+                    song.play_count = state.play_count;
+                    song.favorite = state.favorite;
+                    song.favorite_at = state.favorite_at / 1000;
+                    if state.last_played_at > 0 {
+                        song.last_played = Some(state.last_played_at / 1000);
+                    }
+                }
+            }
+            if let Some(meta) = self.lan_remote_meta.get_mut(&state.id) {
+                meta.play_count = state.play_count;
+                meta.favorite = state.favorite;
+                meta.favorite_at = state.favorite_at;
+                meta.last_played_at = state.last_played_at;
+            }
+        }
+    }
+
+    /// Starts a queue made of songs from the currently connected phone. The
+    /// queue is runtime-only (hidden from queue lists and stripped on save).
+    pub fn play_remote_songs(&mut self, songs: Vec<RemoteSong>, index: usize, name: &str) {
+        let Some(phone_id) = self
+            .lan
+            .ui
+            .paired
+            .as_ref()
+            .map(|phone| phone.phone_id.clone())
+        else {
+            self.notify(self.t("Connect a phone first", "请先连接手机").to_owned());
+            return;
+        };
+        let mut keys = Vec::new();
+        for remote in songs {
+            let key = Self::lan_key(&phone_id, remote.id);
+            if !self.lan_songs.contains_key(&key) {
+                let cached = self.lan.cached_file_now(&phone_id, &remote);
+                self.lan_songs
+                    .insert(key.clone(), Self::remote_to_song(&key, &remote, cached));
+                self.lan_remote_meta.insert(remote.id, remote);
+            }
+            keys.push(key);
+        }
+        if keys.is_empty() {
+            return;
+        }
+        let start = index.min(keys.len().saturating_sub(1));
+        self.clear_stop_after_current();
+        self.forced_next_remaining = 0;
+        if !self.search.trim().is_empty() {
+            let searched = self.search.trim().to_owned();
+            self.record_search(&searched);
+        }
+        let queue_name = name.trim();
+        let queue_name = if queue_name.is_empty() {
+            self.t("Phone library", "手机曲库").to_owned()
+        } else {
+            queue_name.to_owned()
+        };
+        if let Some(queue) = self
+            .state
+            .queues
+            .iter_mut()
+            .find(|queue| queue.id == crate::lan::LAN_QUEUE_ID)
+        {
+            queue.name = queue_name;
+            queue.songs = keys;
+            queue.index = start;
+            queue.position = 0.0;
+            queue.updated = now_secs();
+        } else {
+            self.state.queues.push(Queue {
+                id: crate::lan::LAN_QUEUE_ID,
+                name: queue_name,
+                songs: keys,
+                index: start,
+                position: 0.0,
+                updated: now_secs(),
+            });
+        }
+        self.state.active_queue = crate::lan::LAN_QUEUE_ID;
+        self.start_index(start, 0.0);
+    }
+
+    pub fn remote_play_next(&mut self, remote: &RemoteSong) -> bool {
+        let Some(phone_id) = self
+            .lan
+            .ui
+            .paired
+            .as_ref()
+            .map(|phone| phone.phone_id.clone())
+        else {
+            return false;
+        };
+        let key = Self::lan_key(&phone_id, remote.id);
+        if !self.lan_songs.contains_key(&key) {
+            let cached = self.lan.cached_file_now(&phone_id, remote);
+            self.lan_songs
+                .insert(key.clone(), Self::remote_to_song(&key, remote, cached));
+            self.lan_remote_meta.insert(remote.id, remote.clone());
+        }
+        if self.state.active_queue != crate::lan::LAN_QUEUE_ID {
+            self.notify(
+                self.t(
+                    "Start playing from the phone library first",
+                    "请先从手机曲库开始播放",
+                )
+                .to_owned(),
+            );
+            return false;
+        }
+        self.play_next(&key)
+    }
+
+    // ---- phone library playback/statistics helpers -------------------------
+
+    fn lan_finish_play_instance(&mut self) {
+        self.lan_flush_listen_checkpoint();
+        self.lan_play_id = None;
+        self.lan_play_media = None;
+        self.lan_play_listened_ms = 0.0;
+    }
+
+    fn lan_flush_listen_checkpoint(&mut self) {
+        let (Some(play_id), Some(media_id)) = (self.lan_play_id.clone(), self.lan_play_media)
+        else {
+            self.lan_last_checkpoint = Instant::now();
+            return;
+        };
+        let total_ms = self.lan_play_listened_ms.max(0.0).floor() as u64;
+        if total_ms > 0 {
+            self.lan.queue_event(OutboxEvent::listen(
+                crate::lan::new_event_id("chk"),
+                play_id,
+                media_id,
+                total_ms,
+                crate::lan::now_millis(),
+            ));
+        }
+        self.lan_last_checkpoint = Instant::now();
+    }
+
+    fn lan_on_remote_play_started(&mut self, key: &str) {
+        let Some(media_id) = self.remote_media_id(key) else {
+            return;
+        };
+        if self.lan_play_id.is_some() {
+            self.lan_finish_play_instance();
+        }
+        self.lan_play_id = Some(crate::lan::new_event_id("play"));
+        self.lan_play_media = Some(media_id);
+        self.lan_play_listened_ms = 0.0;
+        self.lan_last_checkpoint = Instant::now();
+        self.lan.queue_event(OutboxEvent::play_started(
+            crate::lan::new_event_id("evt"),
+            media_id,
+            crate::lan::now_millis(),
+        ));
+        self.lan_prefetch_next();
+    }
+
+    fn lan_mark_counted(&mut self, key: &str) {
+        let Some(media_id) = self.remote_media_id(key) else {
+            return;
+        };
+        self.lan.queue_event(OutboxEvent::play_counted(
+            crate::lan::new_event_id("evt"),
+            media_id,
+            crate::lan::now_millis(),
+        ));
+    }
+
+    fn lan_prefetch_next(&mut self) {
+        let Some((len, current)) = self.active_queue().map(|q| (q.songs.len(), q.index)) else {
+            return;
+        };
+        if self.state.active_queue != crate::lan::LAN_QUEUE_ID || len == 0 {
+            return;
+        }
+        let Some(phone_id) = self.lan.active_phone_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(next_index) = self.upcoming_index(current, len, true) else {
+            return;
+        };
+        if next_index == current {
+            return;
+        }
+        let Some(next_key) = self
+            .active_queue()
+            .and_then(|queue| queue.songs.get(next_index))
+            .cloned()
+        else {
+            return;
+        };
+        if !self.is_remote_key(&next_key) {
+            return;
+        }
+        let Some(media_id) = self.remote_media_id(&next_key) else {
+            return;
+        };
+        let Some(remote) = self.lan_remote_meta.get(&media_id).cloned() else {
+            return;
+        };
+        if let Some(path) = self.lan.cached_file_now(&phone_id, &remote) {
+            if let Some(song) = self.lan_songs.get_mut(&next_key) {
+                song.path = path;
+            }
+            if self.playing && self.state.settings.gapless && self.pending_next.is_none() {
+                self.queue_next();
+            }
+        } else {
+            self.lan.request_download(&remote, true);
+        }
+    }
+
+    fn lan_begin_remote_load(&mut self, index: usize, key: String, media_id: u64) {
+        if let Some(old) = self.lan_pending_media.take() {
+            if old != media_id {
+                self.lan.cancel_download(old);
+            }
+        }
+        if let Some(audio) = &mut self.audio {
+            audio.stop();
+        }
+        self.pending_next = None;
+        self.fade = None;
+        self.ab_loop = None;
+        self.counted_current = false;
+        self.lyrics = None;
+        self.lyrics_for = None;
+        self.last_play_pos = 0.0;
+        self.last_pos_save = Instant::now();
+        self.playing = false;
+        self.current_key = Some(key);
+        if let Some(queue) = self.state.active_queue_mut() {
+            queue.index = index;
+            queue.position = 0.0;
+            queue.updated = now_secs();
+        }
+        self.lan_pending_media = Some(media_id);
+        if let Some(remote) = self.lan_remote_meta.get(&media_id).cloned() {
+            self.lan.request_download(&remote, false);
+        } else {
+            self.lan_pending_media = None;
+            self.notify(
+                self.t(
+                    "This song is no longer on the phone",
+                    "手机曲库中已没有这首歌",
+                )
+                .to_owned(),
+            );
+        }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+    }
+
+    fn lan_handle_download_ready(&mut self, media_id: u64, path: PathBuf) {
+        for song in self.lan_songs.values_mut() {
+            if Self::key_media_id(&song.key) == Some(media_id) {
+                song.path = path.clone();
+            }
+        }
+        if self.lan_pending_media == Some(media_id) {
+            self.lan_pending_media = None;
+            let Some(index) = self.active_queue().map(|queue| queue.index) else {
+                return;
+            };
+            let matches = self.state.active_queue == crate::lan::LAN_QUEUE_ID
+                && self
+                    .active_queue()
+                    .and_then(|queue| queue.songs.get(index))
+                    .and_then(|key| self.remote_media_id(key))
+                    == Some(media_id);
+            if matches {
+                self.start_index(index, 0.0);
+            }
+        } else if self.playing
+            && self.state.active_queue == crate::lan::LAN_QUEUE_ID
+            && self.state.settings.gapless
+            && self.pending_next.is_none()
+        {
+            self.queue_next();
+        }
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+    }
+
+    fn lan_handle_download_failed(&mut self, media_id: u64, message: String) {
+        if self.lan_pending_media == Some(media_id) {
+            self.lan_pending_media = None;
+            self.playing = false;
+            self.notify(format!(
+                "{}: {message}",
+                self.t(
+                    "Could not read the song from the phone",
+                    "从手机读取歌曲失败"
+                )
+            ));
+        }
+    }
+
+    fn lan_cover_bytes(&mut self, song: &Song) -> Option<Vec<u8>> {
+        let media_id = self.remote_media_id(&song.key)?;
+        let phone_id = self.remote_phone_id(&song.key)?.to_owned();
+        let cache_path = crate::lan::cover_cache_path(&phone_id, media_id);
+        if let Ok(bytes) = std::fs::read(&cache_path) {
+            if !bytes.is_empty() {
+                return Some(bytes);
+            }
+        }
+        // The cached audio file may carry embedded art; show that immediately
+        // while the phone's album cover arrives in the background.
+        if song.path.is_file() {
+            if let Some(bytes) = library::read_cover(&song.path) {
+                return Some(bytes);
+            }
+        }
+        if self.lan_cover_inflight.contains(&media_id) {
+            return None;
+        }
+        let Some((base, token)) = self.lan.media_target() else {
+            return None;
+        };
+        self.lan_cover_inflight.insert(media_id);
+        let tx = self.lan_media_tx.clone();
+        thread::spawn(move || {
+            let result = crate::lan::fetch_cover_blocking(&base, &token, media_id);
+            if let Ok(bytes) = &result {
+                if let Some(parent) = cache_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(&cache_path, bytes);
+            }
+            let _ = tx.send(LanMediaFetch::Cover { media_id, result });
+        });
+        None
+    }
+
+    fn request_lan_lyrics(&mut self, song: &Song) {
+        let key = song.key.clone();
+        if self.lan_lyrics_inflight.contains(&key) || self.lan_lyrics_cache.contains_key(&key) {
+            return;
+        }
+        let Some(media_id) = self.remote_media_id(&key) else {
+            return;
+        };
+        let Some((base, token)) = self.lan.media_target() else {
+            return;
+        };
+        self.lan_lyrics_inflight.insert(key.clone());
+        let tx = self.lan_media_tx.clone();
+        thread::spawn(move || {
+            let result = crate::lan::fetch_lyrics_blocking(&base, &token, media_id);
+            let _ = tx.send(LanMediaFetch::Lyrics { key, result });
+        });
+    }
+
+    fn lan_reset_for_phone(&mut self, phone_id: &str) {
+        let belongs_to_phone = self
+            .lan_songs
+            .keys()
+            .next()
+            .and_then(|key| self.remote_phone_id(key))
+            .is_some_and(|existing| existing == phone_id);
+        if belongs_to_phone {
+            return;
+        }
+        let current_remote = self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key));
+        if current_remote {
+            self.lan_finish_play_instance();
+            if let Some(audio) = &mut self.audio {
+                audio.stop();
+            }
+            self.playing = false;
+            self.current_key = None;
+        }
+        self.lan_songs.clear();
+        self.lan_remote_meta.clear();
+        self.lan_lyrics_cache.clear();
+        self.lan_lyrics_offset.clear();
+        self.lan_pending_media = None;
+        self.lan_play_id = None;
+        self.lan_play_media = None;
+        self.state
+            .queues
+            .retain(|queue| queue.id != crate::lan::LAN_QUEUE_ID);
+        if self.state.active_queue == crate::lan::LAN_QUEUE_ID {
+            self.state.active_queue = self.state.queues.first().map(|q| q.id).unwrap_or(0);
+        }
+        self.cover_cache.clear();
+        self.cover_palette_cache.clear();
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+    }
+
+    fn lan_clear_runtime(&mut self) {
+        self.lan_finish_play_instance();
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            if let Some(audio) = &mut self.audio {
+                audio.stop();
+            }
+            self.playing = false;
+            self.current_key = None;
+        }
+        self.lan_songs.clear();
+        self.lan_remote_meta.clear();
+        self.lan_lyrics_cache.clear();
+        self.lan_lyrics_offset.clear();
+        self.lan_pending_media = None;
+        self.state
+            .queues
+            .retain(|queue| queue.id != crate::lan::LAN_QUEUE_ID);
+        if self.state.active_queue == crate::lan::LAN_QUEUE_ID {
+            self.state.active_queue = self.state.queues.first().map(|q| q.id).unwrap_or(0);
+        }
+        self.cover_cache.clear();
+        self.cover_palette_cache.clear();
+        self.song_display_rev = self.song_display_rev.wrapping_add(1);
+    }
+
+    fn poll_lan(&mut self, ctx: &egui::Context) {
+        self.lan.tick();
+        while let Ok(fetch) = self.lan_media_rx.try_recv() {
+            match fetch {
+                LanMediaFetch::Cover { media_id, result } => {
+                    self.lan_cover_inflight.remove(&media_id);
+                    if result.is_ok() {
+                        self.clear_cover_cache();
+                    }
+                    ctx.request_repaint();
+                }
+                LanMediaFetch::Lyrics { key, result } => {
+                    self.lan_lyrics_inflight.remove(&key);
+                    match result {
+                        Ok(payload) => {
+                            self.lan_lyrics_offset
+                                .insert(key.clone(), payload.offset_ms);
+                            let entry = if payload.text.trim().is_empty() {
+                                None
+                            } else {
+                                Some((payload.text, payload.offset_ms))
+                            };
+                            self.lan_lyrics_cache.insert(key.clone(), entry);
+                        }
+                        Err(_) => {
+                            self.lan_lyrics_cache.insert(key.clone(), None);
+                        }
+                    }
+                    if self.current_key.as_deref() == Some(key.as_str()) {
+                        self.lyrics_for = None;
+                    }
+                    ctx.request_repaint();
+                }
+            }
+        }
+        let events = self.lan.poll();
+        for event in events {
+            match event {
+                LanEvent::Connected(session) => {
+                    self.lan_reset_for_phone(&session.phone_id);
+                    self.lan_pair_target = None;
+                    self.lan_pair_code.clear();
+                }
+                LanEvent::Disconnected { message } => {
+                    if let Some(message) = message {
+                        self.notify(message);
+                    }
+                }
+                LanEvent::Unpaired => {
+                    self.lan_clear_runtime();
+                }
+                LanEvent::LibraryUpdated(snapshot) => {
+                    self.lan_apply_library(snapshot);
+                    ctx.request_repaint();
+                }
+                LanEvent::StatsUpdated(stats) => {
+                    self.lan_apply_stats(&stats);
+                    self.song_display_rev = self.song_display_rev.wrapping_add(1);
+                    ctx.request_repaint();
+                }
+                LanEvent::DownloadProgress { .. } => {
+                    ctx.request_repaint_after(Duration::from_millis(150));
+                }
+                LanEvent::DownloadReady { media_id, path } => {
+                    self.lan_handle_download_ready(media_id, path);
+                    ctx.request_repaint();
+                }
+                LanEvent::DownloadFailed { media_id, message } => {
+                    self.lan_handle_download_failed(media_id, message);
+                    ctx.request_repaint();
+                }
+            }
+        }
+        if std::env::var_os("LILT_LAN_AUTOPLAY").is_some()
+            && self
+                .current_key
+                .as_deref()
+                .is_none_or(|key| !self.is_remote_key(key))
+        {
+            if let Some(snapshot) = self.lan.ui.library.clone() {
+                if !snapshot.songs.is_empty() {
+                    let songs = snapshot.songs;
+                    self.play_remote_songs(songs, 0, "Phone library");
+                }
+            }
+        }
     }
 
     pub fn current_song(&self) -> Option<&Song> {
@@ -1816,6 +2537,9 @@ impl LiltApp {
             if let Some(key) = self.active_queue().and_then(|q| q.songs.get(next_index)) {
                 if let Some(song) = self.song_by_key(key) {
                     let path = song.path.clone();
+                    if self.is_remote_key(key) && !path.is_file() {
+                        return;
+                    }
                     if self.ensure_audio() {
                         if let Some(audio) = &mut self.audio {
                             if matches!(audio.append_next(&path), Ok(true)) {
@@ -1906,17 +2630,47 @@ impl LiltApp {
         }
         let index = index.min(queue_len - 1);
         let key = queue.songs[index].clone();
-        let Some(song) = self.song_by_key(&key) else {
+        let Some(song) = self.song_by_key(&key).cloned() else {
             return;
         };
+        let remote = self.is_remote_key(&key);
         let duration = song.duration;
         let path = song.path.clone();
+        let media_id = self.remote_media_id(&key);
         let position = position.clamp(0.0, (duration - 0.15).max(0.0));
+        let path_ready = !path.as_os_str().is_empty() && path.is_file();
+        if let Some(pending) = self.lan_pending_media {
+            if !remote || media_id != Some(pending) || !path_ready {
+                self.lan_pending_media = None;
+                self.lan.cancel_download(pending);
+            }
+        }
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|current| self.is_remote_key(current))
+        {
+            self.lan_finish_play_instance();
+        }
         self.forced_next_remaining = match previous_index {
             Some(previous) => consume_play_next(self.forced_next_remaining, previous, index),
             None => 0,
         };
         self.sync_shuffle_position(index, queue_len);
+        if remote && !path_ready {
+            if let Some(media_id) = media_id {
+                self.lan_begin_remote_load(index, key, media_id);
+            } else {
+                self.notify(
+                    self.t(
+                        "This song is no longer on the phone",
+                        "手机曲库中已没有这首歌",
+                    )
+                    .to_owned(),
+                );
+            }
+            return;
+        }
         self.current_key = Some(key.clone());
         self.pending_next = None;
         self.ab_loop = None;
@@ -1974,21 +2728,33 @@ impl LiltApp {
         if self.sleep_fade && self.sleep_songs_left == Some(1) {
             self.begin_sleep_fade();
         }
+        if !remote {
+            if let Some(extra) = self.state.songs.get_mut(&key) {
+                extra.last_position = position;
+                extra.last_played = Some(now_secs());
+            }
+            if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
+                song.last_played = Some(now_secs());
+            }
+        }
         if self.state.settings.gapless && position < 0.1 {
             self.queue_next();
         }
-        if let Some(extra) = self.state.songs.get_mut(&key) {
-            extra.last_position = position;
-            extra.last_played = Some(now_secs());
-        }
-        if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
-            song.last_played = Some(now_secs());
+        if remote {
+            self.lan_on_remote_play_started(&key);
         }
         self.song_display_rev = self.song_display_rev.wrapping_add(1);
     }
 
     pub fn toggle_play(&mut self) {
         if self.playing {
+            if self
+                .current_key
+                .as_deref()
+                .is_some_and(|key| self.is_remote_key(key))
+            {
+                self.lan_flush_listen_checkpoint();
+            }
             // `MusicService.W` pause path: `ac.M(k_b_fdod, 2, null)`.
             // A positive fade duration ramps the volume down first and pauses
             // when `vb.run` reaches the end; 0 pauses at once.
@@ -2142,6 +2908,13 @@ impl LiltApp {
     }
 
     fn pause_now(&mut self) {
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            self.lan_flush_listen_checkpoint();
+        }
         if let Some(audio) = &self.audio {
             audio.pause();
         }
@@ -2173,7 +2946,7 @@ impl LiltApp {
             self.start_index(next, 0.0);
             return;
         }
-        if self.state.settings.jump_queues {
+        if self.state.settings.jump_queues && self.state.active_queue != crate::lan::LAN_QUEUE_ID {
             if let Some(next_queue) = self.next_queue_id() {
                 self.forced_next_remaining = 0;
                 self.state.active_queue = next_queue;
@@ -2189,6 +2962,14 @@ impl LiltApp {
         }
         if let Some(audio) = &self.audio {
             audio.pause();
+        }
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            self.lan_finish_play_instance();
+            self.lan_pending_media = None;
         }
         self.fade = None;
         self.playing = false;
@@ -2207,7 +2988,7 @@ impl LiltApp {
             .state
             .queues
             .iter()
-            .filter(|q| !q.songs.is_empty())
+            .filter(|q| !q.songs.is_empty() && q.id != crate::lan::LAN_QUEUE_ID)
             .collect();
         queues.sort_by_key(|q| q.id);
         if queues.is_empty() {
@@ -2411,6 +3192,13 @@ impl LiltApp {
         if let Some(audio) = &self.audio {
             audio.pause();
         }
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            self.lan_finish_play_instance();
+        }
         self.fade = None;
         self.playing = false;
         self.stop_after_current = false;
@@ -2564,6 +3352,16 @@ impl LiltApp {
     }
 
     pub fn toggle_favorite(&mut self, key: &str) {
+        if self.is_remote_key(key) {
+            self.notify(
+                self.t(
+                    "Songs in the phone library are read-only",
+                    "手机曲库为只读，不能在电脑端收藏",
+                )
+                .to_owned(),
+            );
+            return;
+        }
         let now = now_secs();
         let (value, favorite_at) = {
             let extra = self.state.extra_mut(key);
@@ -2605,6 +3403,10 @@ impl LiltApp {
             .max(0.0);
         if self.position() + 0.2 >= threshold {
             self.counted_current = true;
+            if self.is_remote_key(&key) {
+                self.lan_mark_counted(&key);
+                return;
+            }
             let now = now_secs();
             {
                 let extra = self.state.extra_mut(&key);
@@ -2675,6 +3477,13 @@ impl LiltApp {
     fn stop_for_sleep(&mut self) {
         if let Some(audio) = &self.audio {
             audio.pause();
+        }
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            self.lan_finish_play_instance();
         }
         self.fade = None;
         self.playing = false;
@@ -2788,24 +3597,43 @@ impl LiltApp {
     fn track_listening(&mut self, position: f64) {
         let now = Instant::now();
         let elapsed = now.duration_since(self.listen_mark).as_secs_f64();
+        let mut added = 0.0f64;
         if elapsed > 0.0 {
             if self.listen_key == self.current_key {
                 let advance = position - self.listen_position;
                 if advance > 0.0 {
                     let speed = self.state.settings.playback_speed.clamp(0.5, 3.0) as f64;
-                    self.listen_pending += elapsed.min(advance / speed + 0.25);
+                    added = elapsed.min(advance / speed + 0.25);
                 }
             } else {
                 // A track change between samples (for example while the main
                 // window was minimised) proves playback kept going. Count the
                 // wall time, capped so a suspended machine cannot add hours.
-                self.listen_pending += elapsed.min(6.0 * 3600.0);
+                added = elapsed.min(6.0 * 3600.0);
             }
         }
         self.listen_mark = now;
         self.listen_position = position;
         self.listen_key = self.current_key.clone();
 
+        let remote = self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key));
+        if remote {
+            // Phone-library playback is measured in real output milliseconds
+            // and reported as cumulative checkpoints; PC-local listening stats
+            // stay untouched.
+            if self.lan_play_id.is_some() {
+                self.lan_play_listened_ms += added.max(0.0) * 1000.0;
+                if self.lan_last_checkpoint.elapsed() >= Duration::from_secs(1) {
+                    self.lan_flush_listen_checkpoint();
+                }
+            }
+            return;
+        }
+
+        self.listen_pending += added;
         while self.listen_pending >= 1.0 {
             self.listen_pending -= 1.0;
             let day = crate::model::listen_day_key();
@@ -2844,6 +3672,13 @@ impl LiltApp {
         };
         if let Some(index) = take_pending_transition(&mut self.pending_next, transition_started) {
             let previous_index = self.active_queue().map(|queue| queue.index);
+            if self
+                .current_key
+                .as_deref()
+                .is_some_and(|key| self.is_remote_key(key))
+            {
+                self.lan_finish_play_instance();
+            }
             if let Some(queue) = self.state.active_queue_mut() {
                 queue.index = index;
                 queue.position = 0.0;
@@ -2864,10 +3699,15 @@ impl LiltApp {
                 self.counted_current = false;
                 self.lyrics = None;
                 self.lyrics_for = None;
-                if let Some(extra) = self.state.songs.get_mut(&key) {
-                    extra.last_position = 0.0;
+                if !self.is_remote_key(&key) {
+                    if let Some(extra) = self.state.songs.get_mut(&key) {
+                        extra.last_position = 0.0;
+                    }
                 }
                 self.queue_next();
+                if self.is_remote_key(&key) {
+                    self.lan_on_remote_play_started(&key);
+                }
             }
             return;
         }
@@ -2920,14 +3760,16 @@ impl LiltApp {
             self.last_pos_save = Instant::now();
             let key = self.current_key.clone();
             if let Some(key) = key {
-                let pos = self.position();
-                if let Some(extra) = self.state.songs.get_mut(&key) {
-                    extra.last_position = pos;
+                if !self.is_remote_key(&key) {
+                    let pos = self.position();
+                    if let Some(extra) = self.state.songs.get_mut(&key) {
+                        extra.last_position = pos;
+                    }
+                    if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
+                        song.last_position = pos;
+                    }
+                    self.dirty = true;
                 }
-                if let Some(song) = self.songs.iter_mut().find(|s| s.key == key) {
-                    song.last_position = pos;
-                }
-                self.dirty = true;
             }
         }
     }
@@ -2946,7 +3788,7 @@ impl LiltApp {
             .state
             .queues
             .iter()
-            .find(|q| q.name == name)
+            .find(|q| q.id != crate::lan::LAN_QUEUE_ID && q.name == name)
             .map(|q| q.id)
         {
             if let Some(queue) = self.state.queues.iter_mut().find(|q| q.id == existing_id) {
@@ -2966,13 +3808,31 @@ impl LiltApp {
                 return existing_id;
             }
         }
-        // A unique name is required for named queues.
-        while self.state.queues.iter().any(|q| q.name == name) {
+        // A unique name is required for named queues (the runtime phone queue
+        // is never treated as a saved queue).
+        while self
+            .state
+            .queues
+            .iter()
+            .any(|q| q.id != crate::lan::LAN_QUEUE_ID && q.name == name)
+        {
             name.push(' ');
             name.push('2');
         }
-        if self.state.queues.len() >= MAX_QUEUES {
-            let victim = self.state.queues.iter().min_by_key(|q| q.id).map(|q| q.id);
+        let saved_queue_count = self
+            .state
+            .queues
+            .iter()
+            .filter(|q| q.id != crate::lan::LAN_QUEUE_ID)
+            .count();
+        if saved_queue_count >= MAX_QUEUES {
+            let victim = self
+                .state
+                .queues
+                .iter()
+                .filter(|q| q.id != crate::lan::LAN_QUEUE_ID)
+                .min_by_key(|q| q.id)
+                .map(|q| q.id);
             if let Some(id) = victim {
                 self.state.queues.retain(|q| q.id != id);
                 self.notify(format!(
@@ -3008,6 +3868,9 @@ impl LiltApp {
     pub fn selected_or_current_keys(&self) -> Vec<String> {
         if !self.selected.is_empty() {
             return self.selected.iter().cloned().collect();
+        }
+        if self.state.active_queue == crate::lan::LAN_QUEUE_ID {
+            return Vec::new();
         }
         self.active_queue()
             .map(|q| q.songs.clone())
@@ -3050,10 +3913,19 @@ impl LiltApp {
     }
 
     pub fn delete_queue(&mut self, id: u64) {
+        if id == crate::lan::LAN_QUEUE_ID {
+            return;
+        }
         self.forced_next_remaining = 0;
         self.state.queues.retain(|q| q.id != id);
         if self.state.active_queue == id {
-            self.state.active_queue = self.state.queues.first().map(|q| q.id).unwrap_or(0);
+            self.state.active_queue = self
+                .state
+                .queues
+                .iter()
+                .find(|q| q.id != crate::lan::LAN_QUEUE_ID)
+                .map(|q| q.id)
+                .unwrap_or(0);
             self.playing = false;
             self.pending_next = None;
             self.fade = None;
@@ -3356,6 +4228,19 @@ impl LiltApp {
         if self.song_by_key(key).is_none() {
             return false;
         }
+        let target_remote = self.is_remote_key(key);
+        if self.active_queue().is_some()
+            && (self.state.active_queue == crate::lan::LAN_QUEUE_ID) != target_remote
+        {
+            self.notify(
+                self.t(
+                    "The phone queue and local queues stay separate",
+                    "手机曲库与本地曲库使用独立队列，不能互相插队",
+                )
+                .to_owned(),
+            );
+            return false;
+        }
         let active = self
             .active_queue()
             .map(|queue| (queue.songs.len(), queue.index));
@@ -3414,9 +4299,19 @@ impl LiltApp {
     /// one-tap add-to-queue: no auto-play, no queue switch and duplicates are
     /// kept. Creates a plain active queue only when none exists yet.
     pub fn add_to_active_queue(&mut self, keys: Vec<String>) -> usize {
+        if self.state.active_queue == crate::lan::LAN_QUEUE_ID {
+            self.notify(
+                self.t(
+                    "The phone queue and local queues stay separate",
+                    "手机曲库与本地曲库使用独立队列，不能互相加入",
+                )
+                .to_owned(),
+            );
+            return 0;
+        }
         let valid: Vec<String> = keys
             .into_iter()
-            .filter(|key| self.song_by_key(key).is_some())
+            .filter(|key| self.song_by_key(key).is_some() && !self.is_remote_key(key))
             .collect();
         if valid.is_empty() {
             return 0;
@@ -3449,6 +4344,20 @@ impl LiltApp {
     }
 
     pub fn open_add_to_playlist(&mut self, keys: Vec<String>) {
+        let keys: Vec<String> = keys
+            .into_iter()
+            .filter(|key| !self.is_remote_key(key))
+            .collect();
+        if keys.is_empty() {
+            self.notify(
+                self.t(
+                    "Songs in the phone library cannot be added to local playlists",
+                    "手机曲库为只读，不能加入电脑本地歌单",
+                )
+                .to_owned(),
+            );
+            return;
+        }
         let favorite = keys
             .iter()
             .all(|key| self.song_by_key(key).is_some_and(|song| song.favorite));
@@ -3634,13 +4543,21 @@ impl LiltApp {
     }
 
     pub fn lyrics_offset_for(&self, key: &str) -> i64 {
+        if self.is_remote_key(key) {
+            return *self.lan_lyrics_offset.get(key).unwrap_or(&0);
+        }
         self.state.extra(key).lyrics_offset_ms
     }
 
     /// Positive values delay the lyrics. The value is stored per song, so
-    /// different masters can keep different timing corrections.
+    /// different masters can keep different timing corrections. Remote songs
+    /// keep the adjustment only for the current PC session.
     pub fn set_lyrics_offset(&mut self, key: &str, offset_ms: i64) {
         let cleaned = library::clamp_lyrics_offset(offset_ms);
+        if self.is_remote_key(key) {
+            self.lan_lyrics_offset.insert(key.to_owned(), cleaned);
+            return;
+        }
         if self.state.extra(key).lyrics_offset_ms == cleaned {
             return;
         }
@@ -3649,6 +4566,16 @@ impl LiltApp {
     }
 
     pub fn save_lyrics_for(&mut self, key: &str, text: String) {
+        if self.is_remote_key(key) {
+            self.notify(
+                self.t(
+                    "Lyrics from the phone cannot be edited on this computer",
+                    "手机曲库的歌词不能在电脑端修改",
+                )
+                .to_owned(),
+            );
+            return;
+        }
         let auto = !text.trim().is_empty();
         if let Some(song) = self.song_by_key(key).cloned() {
             if auto {
@@ -4359,6 +5286,16 @@ impl LiltApp {
     }
 
     pub fn set_bookmark(&mut self, key: &str, note: String) {
+        if self.is_remote_key(key) {
+            self.notify(
+                self.t(
+                    "Songs in the phone library are read-only",
+                    "手机曲库为只读，不能在电脑端添加书签",
+                )
+                .to_owned(),
+            );
+            return;
+        }
         let position = if self.current_key.as_deref() == Some(key) {
             self.position()
         } else {
@@ -4416,6 +5353,16 @@ impl LiltApp {
     pub fn open_tag_editor(&mut self) {
         let keys = self.selection_or_current();
         if keys.is_empty() {
+            return;
+        }
+        if keys.iter().any(|key| self.is_remote_key(key)) {
+            self.notify(
+                self.t(
+                    "Songs in the phone library are read-only",
+                    "手机曲库为只读，不能在电脑端编辑标签",
+                )
+                .to_owned(),
+            );
             return;
         }
         let first = self.song_by_key(&keys[0]);
@@ -5279,7 +6226,9 @@ impl LiltApp {
         if let Some(cached) = self.cover_cache.get(&key) {
             return cached.clone();
         }
-        let bytes = if let Some(path) = &song.cover_path {
+        let bytes = if self.is_remote_key(&song.key) {
+            self.lan_cover_bytes(&song)
+        } else if let Some(path) = &song.cover_path {
             std::fs::read(path).ok()
         } else {
             library::read_cover(&song.path)
@@ -5855,6 +6804,19 @@ impl LiltApp {
         self.lyrics_fetcher
             .send(FetchCommand::Focus(song.key.clone()));
         self.lyrics_status.remove(&song.key);
+        if self.is_remote_key(&song.key) {
+            // Remote lyrics come from the phone; never write them into the PC
+            // library or trigger the local online-lyrics writer for them.
+            self.lyrics = match self.lan_lyrics_cache.get(&song.key).cloned() {
+                Some(Some((text, _))) => Some(Arc::new(library::parse_lrc(&text))),
+                Some(None) => None,
+                None => {
+                    self.request_lan_lyrics(&song);
+                    None
+                }
+            };
+            return;
+        }
         self.lyrics = library::load_lyrics(&song).map(|text| Arc::new(library::parse_lrc(&text)));
         if self.lyrics.is_none() {
             self.maybe_auto_fetch_lyrics(&song);
@@ -5981,6 +6943,9 @@ impl LiltApp {
 }
 
 fn cover_key(song: &Song) -> String {
+    if song.key.starts_with(crate::lan::LAN_KEY_PREFIX) {
+        return format!("remote:{}", song.key);
+    }
     format!(
         "album:{}:{}",
         song.album.to_lowercase(),
@@ -6089,8 +7054,19 @@ fn append_to_active_queue_state(
         return (added, false);
     }
     let mut evicted_oldest = false;
-    if state.queues.len() >= MAX_QUEUES {
-        if let Some(victim) = state.queues.iter().min_by_key(|q| q.id).map(|q| q.id) {
+    let saved_count = state
+        .queues
+        .iter()
+        .filter(|queue| queue.id != crate::lan::LAN_QUEUE_ID)
+        .count();
+    if saved_count >= MAX_QUEUES {
+        if let Some(victim) = state
+            .queues
+            .iter()
+            .filter(|queue| queue.id != crate::lan::LAN_QUEUE_ID)
+            .min_by_key(|q| q.id)
+            .map(|q| q.id)
+        {
             state.queues.retain(|q| q.id != victim);
             evicted_oldest = true;
         }
@@ -6460,6 +7436,7 @@ impl eframe::App for LiltApp {
         self.poll_library_watcher(ctx);
         self.poll_scan();
         self.poll_lyrics_fetch();
+        self.poll_lan(ctx);
         self.update_sleep_timer();
         self.update_play_fade();
         self.update_playback();
@@ -6496,6 +7473,17 @@ impl eframe::App for LiltApp {
 
         // Keep one delayed frame scheduled while a settings/lyric edit is waiting
         // for `maybe_save`, even when playback is paused and nothing else repaints.
+        let lan_active = matches!(
+            self.lan.ui.status,
+            crate::lan::LanStatus::Connecting
+                | crate::lan::LanStatus::Connected
+                | crate::lan::LanStatus::Reconnecting
+        ) || self.lan.ui.discovering
+            || self.lan.ui.session.is_some()
+            || self.lan_pending_media.is_some()
+            || !self.lan.ui.downloads.is_empty()
+            || !self.lan_lyrics_inflight.is_empty()
+            || !self.lan_cover_inflight.is_empty();
         if self.dirty
             || self.playing
             || self.scanning
@@ -6503,6 +7491,7 @@ impl eframe::App for LiltApp {
             || self.scan_rx.is_some()
             || !self.lyrics_inflight.is_empty()
             || self.update_rx.is_some()
+            || lan_active
             || (self.desktop.is_none() && self.screenshot.is_none() && self.desktop_attempts < 3)
         {
             ctx.request_repaint_after(Duration::from_millis(if self.now_playing {
@@ -6580,6 +7569,13 @@ impl eframe::App for LiltApp {
 
 impl Drop for LiltApp {
     fn drop(&mut self) {
+        if self
+            .current_key
+            .as_deref()
+            .is_some_and(|key| self.is_remote_key(key))
+        {
+            self.lan_finish_play_instance();
+        }
         let _ = library::save_state(&self.state);
         crate::console::shutdown();
     }

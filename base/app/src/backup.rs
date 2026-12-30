@@ -82,25 +82,27 @@ impl RestoreSummary {
 /// Builds a backup from the current in-memory state. Call `save_now` first so
 /// the last playback position is included.
 pub fn make_backup(state: &Persisted) -> BackupFile {
+    let mut state = state.clone();
+    crate::library::sanitize_ephemeral_state(&mut state);
     BackupFile {
         app: BACKUP_APP.to_owned(),
         format: BACKUP_FORMAT,
         platform: BACKUP_PLATFORM.to_owned(),
         created: now_secs(),
         data: BackupData {
-            settings: state.settings.clone(),
-            library_roots: state.library_roots.clone(),
-            excluded: state.excluded.clone(),
-            included: state.included.clone(),
-            removed_songs: state.removed_songs.clone(),
-            playlists: state.playlists.clone(),
-            queues: state.queues.clone(),
+            settings: state.settings,
+            library_roots: state.library_roots,
+            excluded: state.excluded,
+            included: state.included,
+            removed_songs: state.removed_songs,
+            playlists: state.playlists,
+            queues: state.queues,
             active_queue: state.active_queue,
-            songs: state.songs.clone(),
-            eq_profiles: state.eq_profiles.clone(),
+            songs: state.songs,
+            eq_profiles: state.eq_profiles,
             next_id: state.next_id,
-            recent_searches: state.recent_searches.clone(),
-            listen_days: state.listen_days.clone(),
+            recent_searches: state.recent_searches,
+            listen_days: state.listen_days,
         },
     }
 }
@@ -494,5 +496,31 @@ mod tests {
         assert!(text.contains("1 favourite"));
         assert!(text.contains("1 lyric file"));
         assert!(text.contains("1 bookmark"));
+    }
+
+    #[test]
+    fn phone_library_queue_is_never_written_to_backups() {
+        let mut state = Persisted::default();
+        state.queues.push(Queue {
+            id: 7,
+            name: "Local".to_owned(),
+            songs: vec!["a.mp3".to_owned()],
+            index: 0,
+            position: 0.0,
+            updated: 1,
+        });
+        state.queues.push(Queue {
+            id: crate::lan::LAN_QUEUE_ID,
+            name: "Phone library".to_owned(),
+            songs: vec!["lan:phone:1".to_owned()],
+            index: 0,
+            position: 0.0,
+            updated: 2,
+        });
+        state.active_queue = crate::lan::LAN_QUEUE_ID;
+        let backup = make_backup(&state);
+        assert_eq!(backup.data.queues.len(), 1);
+        assert_eq!(backup.data.queues[0].id, 7);
+        assert_eq!(backup.data.active_queue, 7);
     }
 }

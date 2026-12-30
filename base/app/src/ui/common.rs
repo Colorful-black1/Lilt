@@ -1806,6 +1806,7 @@ pub fn nav_page(page: Page) -> Page {
         Page::Recent => Page::Recent,
         Page::History => Page::History,
         Page::Bookmarks => Page::Bookmarks,
+        Page::PhoneLibrary => Page::PhoneLibrary,
         Page::Equalizer => Page::Equalizer,
         Page::Settings => Page::Settings,
     }
@@ -1833,6 +1834,7 @@ pub fn title_for_page(app: &LiltApp, page: Page) -> String {
         Page::Recent => app.t("Recently added", "最近添加").to_owned(),
         Page::History => app.t("History", "播放历史").to_owned(),
         Page::Bookmarks => app.t("Bookmarks & notes", "书签与笔记").to_owned(),
+        Page::PhoneLibrary => app.t("Phone library", "手机曲库").to_owned(),
         Page::Equalizer => app.t("Equalizer", "均衡器").to_owned(),
         Page::Settings => app.t("Settings", "设置").to_owned(),
     }

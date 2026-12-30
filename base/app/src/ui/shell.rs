@@ -580,6 +580,17 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     app,
                     ui,
                     palette,
+                    Icon::Link,
+                    "Phone",
+                    "手机",
+                    Page::PhoneLibrary,
+                    current_page,
+                    true,
+                );
+                nav_item(
+                    app,
+                    ui,
+                    palette,
                     Icon::Queue,
                     "Queues",
                     "队列",
@@ -713,6 +724,19 @@ fn sidebar(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: bool) {
                     false,
                 );
                 ui.add_space(12.0);
+                widgets::section_label(ui, app.t("Devices", "设备"), palette);
+                nav_item(
+                    app,
+                    ui,
+                    palette,
+                    Icon::Link,
+                    app.t("Phone library", "手机曲库"),
+                    app.t("Phone library", "手机曲库"),
+                    Page::PhoneLibrary,
+                    current_page,
+                    false,
+                );
+                ui.add_space(10.0);
                 nav_item(
                     app,
                     ui,
@@ -1130,6 +1154,9 @@ fn player_bar(
     let center_w = 330.0;
     let side_w = ((width - center_w - gap * 2.0) / 2.0).max(120.0);
     let mode = PlaybackMode::from_settings(app.shuffle, app.repeat);
+    let remote_current = current
+        .as_ref()
+        .is_some_and(|song| app.is_remote_key(&song.key));
     let favorite = current.as_ref().is_some_and(|song| song.favorite);
     let favorite_label = if favorite {
         app.t("Remove favorite", "取消收藏")
@@ -1249,7 +1276,7 @@ fn player_bar(
                             ui,
                             app.playing,
                             mode,
-                            Some(favorite),
+                            if remote_current { None } else { Some(favorite) },
                             palette,
                             44.0,
                             [
@@ -1611,7 +1638,9 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, pa
                         if pos.x > rect.right() - 30.0 {
                             app.remove_from_queue(queue_id, key);
                         } else {
-                            app.switch_queue(queue_id, false);
+                            if queue_id != crate::lan::LAN_QUEUE_ID {
+                                app.switch_queue(queue_id, false);
+                            }
                             app.play_active_queue_at(index);
                         }
                     }
@@ -1659,13 +1688,14 @@ pub(crate) fn queue_drawer(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, pa
         app.queue_drawer = false;
         app.navigate(Page::Queues);
     }
-    if crate::widgets::ghost_button(
-        ui,
-        app.t("New queue", "新建队列"),
-        Some(Icon::Plus),
-        palette,
-    )
-    .clicked()
+    if queue_id != crate::lan::LAN_QUEUE_ID
+        && crate::widgets::ghost_button(
+            ui,
+            app.t("New queue", "新建队列"),
+            Some(Icon::Plus),
+            palette,
+        )
+        .clicked()
     {
         app.new_queue_dialog();
     }

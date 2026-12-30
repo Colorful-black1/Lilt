@@ -43,7 +43,8 @@ pub fn state_path() -> PathBuf {
 pub fn load_state() -> Persisted {
     let path = state_path();
     if let Ok(text) = fs::read_to_string(&path) {
-        if let Ok(state) = serde_json::from_str::<Persisted>(&text) {
+        if let Ok(mut state) = serde_json::from_str::<Persisted>(&text) {
+            sanitize_ephemeral_state(&mut state);
             return state;
         }
         let backup = path.with_extension("json.bak");
@@ -52,12 +53,31 @@ pub fn load_state() -> Persisted {
     Persisted::default()
 }
 
+/// The phone-library play queue lives only in memory while the phone is
+/// connected. Strip it before writing state, backups or caches so a restart
+/// never resurrects unresolvable `lan:` keys.
+pub fn sanitize_ephemeral_state(state: &mut Persisted) {
+    state
+        .queues
+        .retain(|queue| queue.id != crate::lan::LAN_QUEUE_ID);
+    if state.active_queue == crate::lan::LAN_QUEUE_ID
+        || !state
+            .queues
+            .iter()
+            .any(|queue| queue.id == state.active_queue)
+    {
+        state.active_queue = state.queues.first().map(|queue| queue.id).unwrap_or(0);
+    }
+}
+
 pub fn save_state(state: &Persisted) -> std::io::Result<()> {
+    let mut state = state.clone();
+    sanitize_ephemeral_state(&mut state);
     let dir = data_dir();
     fs::create_dir_all(&dir)?;
     let path = state_path();
     let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(state).unwrap_or_else(|_| "{}".to_owned());
+    let text = serde_json::to_string_pretty(&state).unwrap_or_else(|_| "{}".to_owned());
     {
         let mut file = File::create(&tmp)?;
         file.write_all(text.as_bytes())?;

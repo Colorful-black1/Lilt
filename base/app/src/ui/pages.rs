@@ -49,6 +49,7 @@ pub fn render_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette, compact: b
         Page::Recent => played_page(app, ui, palette, PlayedKind::Recent),
         Page::History => played_page(app, ui, palette, PlayedKind::History),
         Page::Bookmarks => bookmarks_page(app, ui, palette),
+        Page::PhoneLibrary => crate::ui::lan::phone_library_page(app, ui, palette),
         Page::Equalizer => equalizer_page(app, ui, palette),
         Page::Settings => settings_page(app, ui, palette, compact),
     }
@@ -834,6 +835,12 @@ fn artists_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
 }
 
 fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
+    let saved_queue_count = app
+        .state
+        .queues
+        .iter()
+        .filter(|queue| queue.id != crate::lan::LAN_QUEUE_ID)
+        .count();
     page_header(
         app,
         ui,
@@ -841,7 +848,7 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         app.t("Queues", "队列"),
         &format!(
             "{} / {}  ·  {}",
-            app.state.queues.len(),
+            saved_queue_count,
             MAX_QUEUES,
             app.t(
                 "Each queue remembers its own place",
@@ -861,7 +868,7 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
             }
         },
     );
-    if app.state.queues.is_empty() {
+    if saved_queue_count == 0 {
         widgets::empty_state(
             ui,
             Icon::Queue,
@@ -874,7 +881,13 @@ fn queues_page(app: &mut LiltApp, ui: &mut Ui, palette: &Palette) {
         );
         return;
     }
-    let queues = app.state.queues.clone();
+    let queues: Vec<Queue> = app
+        .state
+        .queues
+        .iter()
+        .filter(|queue| queue.id != crate::lan::LAN_QUEUE_ID)
+        .cloned()
+        .collect();
     egui::ScrollArea::vertical()
         .id_salt("queues_scroll")
         .max_height(ui.available_height())
