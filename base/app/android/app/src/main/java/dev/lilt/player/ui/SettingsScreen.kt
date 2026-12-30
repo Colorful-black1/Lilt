@@ -349,7 +349,7 @@ fun SettingsScreen(
     val appVersionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.4.0" }
+        }.getOrNull().orEmpty().ifBlank { "0.4.1" }
     }
 
     val snapshot = R1SettingsSnapshot(

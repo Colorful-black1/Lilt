@@ -600,7 +600,7 @@ class LanServer(
 
     private fun appVersionName(): String = runCatching {
         appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-    }.getOrNull().orEmpty().ifBlank { "0.4.0" }
+    }.getOrNull().orEmpty().ifBlank { "0.4.1" }
 
     private suspend fun loadAlbumCover(albumId: Long): ByteArray? {
         if (albumId <= 0L) return null
