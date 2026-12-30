@@ -338,7 +338,8 @@ Set `LILT_DATA_DIR` to use a different data folder.
   the phone. Reconnects use `POST /v1/session/resume`, exponential backoff and a fresh LAN
   discovery; stopping sharing leaves already cached tracks playable and keeps unsynced
   statistics for the next connection. Pairing credentials and the outbox live in
-  `lan.json`, the cache in `lan-cache/`, separate from library state and backups. No
+  `lan.json` (the device token is DPAPI-protected for the current Windows user),
+  the cache in `lan-cache/`, separate from library state and backups. No
   account, internet relay, Webhook or PC listening port is involved; QR camera scanning is
   intentionally left as an optional future addition (the 6-digit code is the supported
   pairing path).

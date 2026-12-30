@@ -106,6 +106,22 @@ fn load_config() -> LanConfig {
         .ok()
         .and_then(|text| serde_json::from_str::<LanConfig>(&text).ok())
         .unwrap_or_default();
+    if let Some(encoded) = config.device_token.strip_prefix("dpapi:") {
+        let decoded = decode_hex(encoded)
+            .and_then(|bytes| unprotect_secret(&bytes))
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        match decoded {
+            Some(token) => config.device_token = token,
+            None => {
+                // The credential was protected for another Windows user or
+                // machine: forget the pairing instead of leaking an unusable
+                // ciphertext as a bearer token.
+                config.device_token.clear();
+                config.paired = None;
+                config.outbox.clear();
+            }
+        }
+    }
     config.ensure_identity();
     config
 }
@@ -115,12 +131,100 @@ fn save_config(config: &LanConfig) {
     let _ = fs::create_dir_all(&dir);
     let path = config_path();
     let tmp = path.with_extension("json.tmp");
-    if let Ok(text) = serde_json::to_string_pretty(config) {
+    let mut stored = config.clone();
+    if !stored.device_token.is_empty() && !stored.device_token.starts_with("dpapi:") {
+        if let Some(protected) = protect_secret(stored.device_token.as_bytes()) {
+            stored.device_token = format!("dpapi:{}", encode_hex(&protected));
+        }
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&stored) {
         if fs::write(&tmp, text).is_ok() {
             let _ = fs::remove_file(&path);
             let _ = fs::rename(&tmp, &path);
         }
     }
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn decode_hex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&text[index..index + 2], 16).ok())
+        .collect()
+}
+
+/// Protect a secret for the current Windows user with DPAPI (no extra prompt).
+#[cfg(target_os = "windows")]
+fn protect_secret(data: &[u8]) -> Option<Vec<u8>> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    unsafe {
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB::default();
+        CryptProtectData(
+            &input,
+            PCWSTR::null(),
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .ok()?;
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(output.pbData as *mut core::ffi::c_void)));
+        Some(bytes)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn unprotect_secret(data: &[u8]) -> Option<Vec<u8>> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    unsafe {
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB::default();
+        CryptUnprotectData(
+            &input,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .ok()?;
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(output.pbData as *mut core::ffi::c_void)));
+        Some(bytes)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn protect_secret(_data: &[u8]) -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn unprotect_secret(_data: &[u8]) -> Option<Vec<u8>> {
+    None
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1951,6 +2055,25 @@ mod tests {
         assert_eq!(message.event, "ready");
         let value: serde_json::Value = serde_json::from_str(&message.data).unwrap();
         assert_eq!(value["libraryRevision"], "a");
+    }
+
+    #[test]
+    fn hex_helpers_round_trip() {
+        let bytes = vec![0u8, 1, 15, 16, 127, 128, 255];
+        let encoded = encode_hex(&bytes);
+        assert_eq!(encoded, "00010f107f80ff");
+        assert_eq!(decode_hex(&encoded), Some(bytes));
+        assert_eq!(decode_hex("abc"), None);
+        assert_eq!(decode_hex("zz"), None);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn dpapi_round_trips_device_credentials() {
+        let secret = b"0123456789abcdef0123456789abcdef";
+        let protected = protect_secret(secret).expect("DPAPI protect");
+        assert_ne!(protected, secret);
+        assert_eq!(unprotect_secret(&protected).as_deref(), Some(&secret[..]));
     }
 
     #[test]
